@@ -454,20 +454,10 @@ def _install_os_deps(env, progress, deps=_os_deps.keys()) -> List[Task]:
     return tasks
   tasks = []
 
-  # Comment out deb http://raspbian.raspberrypi.org/raspbian/ buster main contrib non-free rpi from /etc/apt/sources.list to avoid hitting up a now empty apt source
-  tasks += print_progress([Task('Deactivate apt updates for outdated OS',
-                                args='file=/etc/apt/sources.list; '
-                                'if grep -q "buster" "$file" && [ "$(head -c 1 "$file")" != "#" ]; then '  # If file is for rasbian buster and the first line isn't already commented out, comment out the first line
-                                '  sudo sed -i "s@^deb http://raspbian.raspberrypi.org/raspbian/ buster@#deb http://raspbian.raspberrypi.org/raspbian/ buster@g" "$file"; '
-                                'fi',
-                                shell=True
-                                ).run()])
-
   # TODO: add extra apt repos
-  # find latest apt packages. --allow-releaseinfo-change automatically allows the following change:
-  # Repository 'http://raspbian.raspberrypi.org/raspbian buster InRelease' changed its 'Suite' value from 'stable' to 'oldstable'
+  # find latest apt packages
   tasks += print_progress([Task('get latest debian packages',
-                                'sudo apt-get update --allow-releaseinfo-change'.split()).run()])
+                                'sudo apt-get update'.split()).run()])
 
   # Upgrade current packages
   print_progress(
@@ -512,7 +502,7 @@ def _install_os_deps(env, progress, deps=_os_deps.keys()) -> List[Task]:
         [Task(f"copy {_from} to {_to}", f"sudo cp {_from} {_to}".split()).run()])
     # copy boot_config.txt RPi firmware configuration file
     _boot_config_from = f"{env['base_dir']}/config/boot_config.txt"
-    _boot_config_to = "/boot/config.txt"
+    _boot_config_to = "/boot/firmware/config.txt"
     tasks += print_progress([Task(f"copy {_boot_config_from} to {_boot_config_to}",
                             f"sudo cp {_boot_config_from} {_boot_config_to}".split()).run()])
     # fix usb soundcard name

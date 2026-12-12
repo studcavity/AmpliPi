@@ -10,7 +10,7 @@ to compile the Preamp Board's firmware directly on the Raspberry Pi.
 
 ### Install CMake
 
-On Raspbian Buster or Ubuntu 20.04:
+On Raspberry Pi OS Bookworm or Ubuntu 20.04:
 
 ```sh
 sudo apt update

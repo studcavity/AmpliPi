@@ -112,8 +112,6 @@ const ZoneListItem = ({ zone }: { zone: Zone }) => {
                             control={<Switch
                                 className="zones-input"
                                 type="checkbox"
-                                // @ts-expect-error BUG: Switch has no "label" prop (it is ignored, FormControlLabel already labels it); intended fix: remove it
-                                label="Disabled"
                                 checked={disabled}
                                 onChange={(e) => {
                                     setDisabled(e.target.checked);

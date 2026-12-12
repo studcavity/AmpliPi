@@ -121,8 +121,6 @@ const PresetsModal = ({ onClose, onApply = () => {} }: PresetsModalProps) => {
 
     return (
         <ModalCard
-            // @ts-expect-error BUG: ModalCard has no className prop so "presets-modal" is silently ignored; intended fix: add className support to ModalCard or drop it
-            className="presets-modal"
             onClose={onClose}
             buttons={[
                 [ "Create Preset", () => {setCreateModalOpen(true);} ],

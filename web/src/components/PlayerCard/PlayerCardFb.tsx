@@ -122,8 +122,6 @@ const PlayerCardFb = ({ sourceId, setVol }: PlayerCardFbProps) => {
             {zoneModalOpen && (
                 <ZonesModal
                     sourceId={sourceId}
-                    // @ts-expect-error BUG: ZonesModal has no setZoneModalOpen prop, it is ignored; intended fix: remove the prop
-                    setZoneModalOpen={setZoneModalOpen}
                     onClose={() => setZoneModalOpen(false)}
                 />
             )}

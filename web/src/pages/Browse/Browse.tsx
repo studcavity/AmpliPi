@@ -55,8 +55,6 @@ const Browse = () => {
                             "content-type": "application/json",
                         },
                         method: "post",
-                        // @ts-expect-error BUG: "datatype" is not a fetch option and is ignored; intended fix: remove it
-                        datatype: "json",
                         body: JSON.stringify({
                             "item": item,
                         })

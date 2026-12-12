@@ -49,7 +49,7 @@ import uvicorn
 # models
 from pydantic import BaseModel
 
-from ..auth import CookieOrParamAPIKey, router as auth_router, set_password_hash, unset_password_hash,\
+from ..auth import CookieOrParamAPIKey, router as auth_router, set_password_hash, unset_password_hash, \
   NotAuthenticatedException, not_authenticated_exception_handler, create_access_key
 
 app = FastAPI()

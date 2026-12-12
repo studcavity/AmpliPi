@@ -101,7 +101,7 @@ Below are a couple of different ways you can start developing for the AmpliPi wi
   * Streams integration and testing
 
   Requires:
-  * Raspberry Pi OS with ALSA support (any 32-bit image before December 2020) (we recommend: https://downloads.raspberrypi.org/raspios_lite_armhf/images/raspios_lite_armhf-2020-08-24/)
+  * Raspberry Pi OS Bookworm, 32-bit (we recommend: https://downloads.raspberrypi.com/raspios_lite_armhf/images/raspios_lite_armhf-2024-11-19/)
   * A cmedia based, usb, 7.1 channel audio device (we have tested with this connected: https://www.amazon.com/Vantec-NBA-200U-External-Channel-Adapter/dp/B004HXGJ3S)
 
 * Actual system

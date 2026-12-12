@@ -20,6 +20,7 @@
   * Add warning for older versions of the webapp running on newer backends
   * Solve bug relating to single-zone groups
 * System
+  * Changed the base OS from Raspberry Pi OS Buster to Bookworm (`bootstrap_pi` image, `/boot/firmware` boot partition path, new `pi` user via `userconf.txt`); the updater is not yet adapted
   * Cleaned up all pylint warnings (explicit file encodings, a request timeout on stream and updater downloads, and a fix for removing items from a list while iterating it when deleting unused temporary streams)
   * Upgraded volume calculations to preserve relative positions when hitting the min or max setting via source volume bar
   * Update our spotify provider `go-librespot` to `0.7.3`

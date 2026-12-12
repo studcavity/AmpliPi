@@ -162,21 +162,21 @@ fi
 
 if [[ -z $img_file ]]; then
   if $lite; then
-    release=2020-08-20-raspios-buster-armhf-lite
-    url=http://downloads.raspberrypi.org/raspios_lite_armhf/images/raspios_lite_armhf-2020-08-24/$release.zip
+    release=2024-11-19-raspios-bookworm-armhf-lite
+    url=https://downloads.raspberrypi.com/raspios_lite_armhf/images/raspios_lite_armhf-2024-11-19/$release.img.xz
   else
-    release=2020-08-20-raspios-buster-armhf
-    url=http://downloads.raspberrypi.org/raspios_armhf/images/raspios_armhf-2020-08-24/$release.zip
+    release=2024-11-19-raspios-bookworm-armhf
+    url=https://downloads.raspberrypi.com/raspios_armhf/images/raspios_armhf-2024-11-19/$release.img.xz
   fi
-  zip_file=$HOME/Downloads/$release.zip
-  if [[ ! -f $zip_file ]]; then
+  xz_file=$HOME/Downloads/$release.img.xz
+  if [[ ! -f $xz_file ]]; then
     echo "Downloading Raspberry Pi OS"
-    wget $url -O $zip_file # save for later
+    wget $url -O $xz_file # save for later
   fi
   mkdir $release
   pushd $release
   echo "Extracting Raspberry Pi OS"
-  unzip $zip_file
+  xz --decompress --keep --stdout $xz_file > $release.img
   popd # $release
   img_file=$release/$release.img
 else
@@ -210,6 +210,9 @@ config_boot () {
 
   echo "Enabling SSH access"
   sudo touch ssh
+
+  # Bookworm images ship without a default user, create pi (password: raspberry)
+  echo "pi:$(openssl passwd -6 raspberry)" | sudo tee userconf.txt >/dev/null
 
   # extra config to make sure the USB serial tty is disabled
   # (we use this to communicate with the AmpliPi preamp)

@@ -1,7 +1,7 @@
 # AmpliPi WebApp Version 2
 
 ## Architecture
-index.html is the entry point. It first checks if the nullish operator works then loads /src/main.jsx.
+index.html is the entry point. It first checks if the nullish operator works then loads /src/main.tsx.
 
 main.jsx handles page routing, MUI themeing, and wraps the whole app in the "Poller" component which launches an interval that polls status from amplipi and displays the LoadingPage while state is still null or when we are unable to poll state from amplipi.
 

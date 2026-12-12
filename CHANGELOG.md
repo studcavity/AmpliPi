@@ -21,8 +21,7 @@
   * Changed `AGENTS.md` to require a `CHANGELOG.md` line per material change in every PR and to log changes there instead of `okf/log.md`
   * Documented a preference for conventional commits in `docs/DEVELOPING.md`, added the documentation that lived outside the OKF bundle to it, and told agents to keep that documentation as the source of truth
   * Split `CHANGELOG.md` at the commit this work branched from, with a new Future Release section above it
-  * Added automated releases: after every push to `main`, `release.yml` picks the version from the conventional commits since the last release, fills it into `CHANGELOG.md` and `pyproject.toml` (committed directly to `main`), builds and tags the release commit and publishes a full GitHub release once an upgrade rehearsal passes
-  * Added an upgrade rehearsal (`scripts/upgrade_rehearsal`) that updates the newest and the oldest updatable release to a new release in a Debian bookworm container (units currently run Buster), the way the updater does, and an informational 32-bit ARM run under QEMU
+  * Added automated releases: after every push to `main`, `release.yml` picks the version from the conventional commits since the last release, fills it into `CHANGELOG.md` and `pyproject.toml` (committed directly to `main`), builds and tags the release commit and publishes a full GitHub release
   * Added a test that configs saved by older releases still load (`tests/test_config_migration.py`) and an API spec check (`scripts/check_api_spec`) to the Python CI job, and regenerated `docs/amplipi_api.yaml`, which had fallen behind the code
   * Added Chrome, Firefox and WebKit runs of the Cypress integration specs to CI
 

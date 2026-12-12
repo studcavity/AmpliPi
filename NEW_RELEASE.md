@@ -17,16 +17,12 @@ Every push to `main` runs [`release.yml`](.github/workflows/release.yml). It rea
 The workflow then:
 1. moves the "Future Release" entries of `CHANGELOG.md` under the new version and sets it in `pyproject.toml`,
 2. builds the web app into a release commit and tags it (the same as the manual steps below),
-3. rehearses updating older releases to it ([`upgrade-rehearsal.yml`](.github/workflows/upgrade-rehearsal.yml)),
-4. only if that passes: commits the changelog directly to `main`, pushes the tag and creates the release,
+3. commits the changelog directly to `main`, pushes the tag and creates the release,
    using the changelog section as the notes.
 
-Use *Actions > Release > Run workflow* with `dry_run` to see the next version and rehearse it without publishing.
+Use *Actions > Release > Run workflow* with `dry_run` to see the next version without publishing.
 So the version is right, PR titles (squash merges) and commits should follow conventional commits, and
 a PR's changelog entries belong under "Future Release", never under a version heading.
-
-The rehearsal runs in a Debian bookworm container, but units currently run Raspberry Pi OS based on Debian Buster (10)
-(Python 3.7), so it cannot catch problems specific to Buster's Python or system libraries.
 
 What CI cannot check is what the checklist below is for: hardware, audio, apps and the touchscreen.
 Do it **after** the automatic release on a real unit, and fix forward with a new PR (a `fix` commit releases the next patch).

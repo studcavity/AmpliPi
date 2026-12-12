@@ -22,10 +22,16 @@ or the code.
 
 ## Keep the OKF current
 
-At the end of every milestone, **just before committing**, update `okf/` for any
-detail your change altered (behavior, ids, ports, files, rationale), and run the OKF validator
-(`python3 <okf-generate skill>/scripts/validate.py okf`). Do not mark content you
-wrote as human-verified. Only record facts you can source; mark inference as
+**Every commit** that changes behavior, ids, ports, files, paths, versions, tooling or rationale
+updates `okf/` in that same commit, however small; "milestone" is not a reason to batch it later.
+Before committing:
+
+1. `rg -i` the OKF for every term you changed (old and new names, paths, versions, tools) and fix
+   each hit; add a new section if the OKF is silent on something that is now true.
+2. Run the OKF validator (`python3 <okf-generate skill>/scripts/validate.py okf`) and fix what it reports.
+3. If you really changed nothing the OKF covers, say so in the commit message instead of staying silent.
+
+Do not mark content you wrote as human-verified. Only record facts you can source; mark inference as
 inference. Changes are logged in `CHANGELOG.md`, not in an OKF log file.
 
 ## Constitution: ponytail

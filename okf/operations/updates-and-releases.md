@@ -31,6 +31,12 @@ sources:
   - id: changelog
     resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/CHANGELOG.md
     title: CHANGELOG.md
+  - id: bootstrap
+    resource: https://github.com/micro-nova/AmpliPi/blob/main/scripts/bootstrap_pi
+    title: scripts/bootstrap_pi
+  - id: configure
+    resource: https://github.com/micro-nova/AmpliPi/blob/main/scripts/configure.py
+    title: scripts/configure.py
 generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 ---
 
@@ -63,9 +69,20 @@ CI also keeps older configs loading (`tests/test_config_migration.py`, fixtures 
 # Pitfalls seen in the field
 
 * Forum threads document upgrades from 0.2.x/0.3.x that errored or left the unit without audio ("Problems with upgrades to 0.3.x", "Upgrading to 0.4 went horribly"); some users say they held back from later minors because of such reports. Ask for the persisted logs first.[^forum-287][^forum-324]
-* Since 0.3.2 the installer **overwrites `/boot/config.txt`** with its own version (release notes carried a special note for a year).[^changelog]
+* Since 0.3.2 the installer **overwrites the Pi's `config.txt`** with its own version (release notes carried a special note for a year).[^changelog] On Bookworm images the boot partition is mounted at `/boot/firmware`, so `configure.py` now writes `/boot/firmware/config.txt`.[^configure]
 * After an update, browsers/apps may run a *stale* web build against a new backend; caching rules were changed in 0.4.11 and a version-mismatch warning added in 0.4.12 ([alerts](alerts-and-error-surfacing.md)).
-* 0.4.10 changed the apt source from `raspbian.raspberrypi.org` to `archive.raspberrypi.org` (the release note gives no reason); older base images may still reference the old host.
+* 0.4.10 changed the apt source from `raspbian.raspberrypi.org` to `archive.raspberrypi.org` (the release note gives no reason); older base images may still reference the old host. `configure.py` used to comment out the dead Buster `raspbian.raspberrypi.org` source and pass `--allow-releaseinfo-change` to `apt-get update`; both were removed with the move to Bookworm.[^configure]
+
+# Base OS
+
+This checkout targets **32-bit Raspberry Pi OS Bookworm** (Python 3.11), no longer Buster (Python 3.7). Differences that matter for the install scripts:[^bootstrap][^configure]
+
+* [`scripts/bootstrap_pi`](../../scripts/bootstrap_pi) downloads the 2024-11-19 Bookworm image, which ships as `.img.xz` (Buster's was `.zip`).
+* Bookworm images have **no default `pi` user**, so `bootstrap_pi` writes `userconf.txt` into the boot partition to create `pi` (password `raspberry`, the old Buster default). Its `dialout` edit of `/etc/group` still works: the group lists `pi` before the user exists.
+* The boot partition mounts at `/boot/firmware` (`config.txt`, `cmdline.txt`; also [`first_boot_partitioning`](../../scripts/first_boot_partitioning)).
+* Bookworm's polkit reads JavaScript rules, so the udisks permission for removable-drive mounting is [`config/10-udisks.rules`](../../config/10-udisks.rules) in `/etc/polkit-1/rules.d/`, replacing the `.pkla` file.
+* The desktop audio server is PipeWire rather than PulseAudio; `configure.py` masks `pipewire`, `pipewire-pulse` and `wireplumber` user units (AmpliPi uses ALSA directly, see [audio signal path](../architecture/audio-signal-path.md)). Inference: the original mask existed because Pulse muted some inputs; whether PipeWire does the same was not observed.
+* The **updater was not adapted** in this change and has not been run against Bookworm; neither has `configure.py` on a real Bookworm unit.
 
 # In flight upstream (not in this checkout)
 
@@ -80,3 +97,5 @@ PR #1106 (open July 2026) reworks the system for **64-bit Raspberry Pi OS trixie
 [^changelog]: CHANGELOG.md
 [^gh-1106]: PR #1106 (open): Raspbian trixie / A:B tryboot updates
 [^forum-301]: Forum: CM4/CM5 and 64-bit plans
+[^bootstrap]: scripts/bootstrap_pi
+[^configure]: scripts/configure.py

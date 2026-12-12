@@ -26,7 +26,7 @@ The UI is a Vite-built **React** app (MUI components, zustand stores, SCSS) unde
 
 # Structure
 
-* `main.jsx` wraps everything in a **Poller** that fetches `GET /api` on an interval and shows a loading page when the backend is unreachable; `App.jsx` holds `useStatusStore` (latest status) and a persistent store remembering the selected player. Pages: Home, Player, Settings (sub-sections: About, Config, Groups, Presets, Sessions, Streams, Zones) and Browse for browsable streams. Player-per-source mirrors the 4-source model ([domain](../domain/sources-zones-groups-presets.md)).[^web-readme]
+* `main.tsx` wraps everything in a **Poller** that fetches `GET /api` on an interval and shows a loading page when the backend is unreachable; `App.tsx` holds `useStatusStore` (latest status) and a persistent store remembering the selected player. Pages: Home, Player, Settings (sub-sections: About, Config, Groups, Presets, Sessions, Streams, Zones) and Browse for browsable streams. Player-per-source mirrors the 4-source model ([domain](../domain/sources-zones-groups-presets.md)).[^web-readme]
 * Because there is no push channel, latency and "volume slider fights" come from polling vs. user input; several releases added volume-slider safeguards and mobile layout changes (0.4.6; PRs #1011 "One-handed mobile control", #1062 "Volume Delta Expansion").
 * Settings hosts system config, stream and preset management, About (versions, serials, firmware), and links to the updater (renamed Admin Panel in 0.4.5).
 

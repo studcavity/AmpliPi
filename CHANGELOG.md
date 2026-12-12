@@ -1,6 +1,9 @@
 # AmpliPi Software Releases
 
 # Future Release
+* Developing
+  * Split the test and lint tools (pytest, mypy, ruff, type stubs) out of `requirements.txt` into `requirements-dev.txt`; CI installs it and units no longer install them
+  * Added a test that fails when a PR edits `CHANGELOG.md` below a version heading, and clarified in `AGENTS.md` where entries go
 
 # 1.0.0
 * System

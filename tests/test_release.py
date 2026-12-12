@@ -7,6 +7,7 @@ Run with pytest, ie. pytest tests/test_release.py
 
 import importlib.util
 import os
+import subprocess
 
 import pytest
 
@@ -110,3 +111,35 @@ def test_apply_pyproject():
       '[tool.poetry]\nname = "a"\nversion = "0.4.12"\n'
   with pytest.raises(ValueError):
     release.apply_pyproject('[tool.poetry]\nname = "a"\n', '0.4.12')
+
+
+def released_part(changelog):
+  """ The changelog from the newest version heading on, which a PR must not touch """
+  lines = changelog.splitlines()
+  return lines[next(i for i, line in enumerate(lines) if release.RELEASED_HEADING.match(line)):]
+
+
+def test_released_part_excludes_future_release():
+  text = '# T\n\n# Future Release\n* System\n  * New\n\n# 0.4.1\n* System\n  * Old\n'
+  assert released_part(text) == ['# 0.4.1', '* System', '  * Old']
+
+
+def git(*args):
+  root = os.path.join(os.path.dirname(__file__), '..')
+  return subprocess.run(['git', *args], cwd=root, capture_output=True, text=True, check=True).stdout
+
+
+def test_changelog_entries_are_under_future_release():
+  """ A PR must add its entries under Future Release, not under an already released version """
+  try:
+    base = git('merge-base', 'HEAD', 'origin/main').strip()
+    head = git('rev-parse', 'HEAD').strip()
+    old = git('show', f'{base}:CHANGELOG.md')
+  except (subprocess.CalledProcessError, FileNotFoundError):
+    pytest.skip('no origin/main to compare CHANGELOG.md with')
+  if base == head:
+    pytest.skip('on origin/main, so the release workflow may edit released sections')
+  with open(os.path.join(os.path.dirname(__file__), '..', 'CHANGELOG.md'), encoding='utf-8') as f:
+    new = f.read()
+  assert released_part(new) == released_part(old), \
+      'CHANGELOG.md changed below a version heading: add entries under "# Future Release" instead'

@@ -79,11 +79,15 @@ integration where they apply:
 
 ## Conventions that apply everywhere
 
-* Every PR updates `CHANGELOG.md` under the top "Future Release" heading: one line per
-  material change (user-visible behavior, bug fixes, dependency or CI changes), grouped under
-  the existing `* System` / `* Web App` bullets, written like the entries around it. Skip pure
-  refactors and docs-only changes. Never edit version headings or the `pyproject.toml` version:
-  the release workflow fills them in after a push to `main`.
+* Every PR updates `CHANGELOG.md` under the first heading, `# Future Release`, and never under a
+  version heading such as `# 0.4.13`: those are already released. The section is empty right after a
+  release, so create the group there instead of reusing one from a released version. One line per
+  material change (user-visible behavior, bug fixes, dependency or CI changes), written like the
+  entries around it, as a `  * ` sub-bullet under a `* Group` bullet. Use the group that fits:
+  `Web App`, `System`, `Streams`, `API`, `Audio`, `Hardware`, `Display`, `Developing`, `Testing`,
+  `Docs`, `Security`, `Storage`, `Updates`, `Manufacturing` or `LMS`, or a new one if none does.
+  Skip pure refactors and docs-only changes. Never edit version headings or the `pyproject.toml`
+  version: the release workflow fills them in after a push to `main`.
 * Write commit subjects (and squash-merge PR titles) as conventional commits (`feat:`, `fix:`,
   `docs:`, `test:`, `ci:`, `chore:`): they decide whether and how `main` is released.
 * Python uses **2-space indentation** (see `.editorconfig`, `pycodestyle` flags in

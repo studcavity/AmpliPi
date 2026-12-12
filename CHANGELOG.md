@@ -1,6 +1,24 @@
 # AmpliPi Software Releases
 
 # Future Release
+* Web App
+  * Converted the web app from JavaScript to TypeScript with strict type checking
+  * Fixed moving a digital source's contents to another source sending the zone update at the same time as the source update instead of after it
+  * Fixed digital sources (stream ids of 1000 and up) being misclassified because the stream id was compared as a string
+  * Fixed zone minimum and maximum volume limits being sent to the API as strings
+  * Fixed successful zone updates always showing a failure message
+  * Fixed API errors from creating a preset never being shown
+  * Fixed source and stream id comparisons in the menu bar and browse page that compared numbers to strings
+  * Fixed a crash when applying zones returned no result
+  * Fixed the zone list being compared to `0` instead of checking its length in the player volume slider
+  * Fixed the volume icon size not being applied
+  * Fixed the scrolling song title not reassessing its width when the window is resized
+  * Fixed the Accept header missing when loading a preset
+  * Removed dead code: ignored props and fetch options, unused volume handlers, an unused output setter, a no-op default loop in the stream modal and the unused `VolumesDrawer` component
+  * Added typescript-eslint and a `tsgo` type check to the ESLint CI job
+  * Added self-hosted Cypress visual and integration regression tests against a stubbed API (`npm run cy:run`) and end to end tests against the mock-controller backend (`npm run cy:backend`), run in CI
+
+# [micro-nova/AmpliPi#f3e7db81](https://github.com/micro-nova/AmpliPi/commit/f3e7db81d8d3403184cd3d2936f307ee6c3ea823)
 * System
   * Upgraded volume calculations to preserve relative positions when hitting the min or max setting via source volume bar
   * Update our spotify provider `go-librespot` to `0.7.3`
@@ -10,9 +28,7 @@
   * Disabled USB autosuspend for the CM6206 USB audio device
 * Web App
   * Add warning for older versions of the webapp running on newer backends
-  * Converted the web app from JavaScript to TypeScript with a CI type check (`npm run typecheck`, using the native `tsgo` compiler) and typescript-eslint, and fixed bugs it exposed (digital source move ordering, preset creation error reporting, zone volume limits sent as strings, zone update alert always showing failure, marquee resize listener)
   * Solve bug relating to single-zone groups
-  * Added self-hosted Cypress visual and integration regression tests (`npm run cy:run`) that run in CI against a stubbed API, plus end to end tests against the mock-controller backend (`npm run cy:backend`)
 
 # 0.4.11
 * System

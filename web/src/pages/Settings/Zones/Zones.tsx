@@ -95,8 +95,7 @@ const ZoneListItem = ({ zone }: { zone: Zone }) => {
                             value={vol_max}
                             margin="dense"
                             onChange={(e) => {
-                                // @ts-expect-error BUG: stores the string e.target.value in numeric state, so vol_max is PATCHed as a string; intended fix: parse to a number
-                                setVolMax(e.target.value);
+                                setVolMax(Number(e.target.value));
                             }}
                         />
                         <TextField
@@ -106,8 +105,7 @@ const ZoneListItem = ({ zone }: { zone: Zone }) => {
                             value={vol_min}
                             margin="dense"
                             onChange={(e) => {
-                                // @ts-expect-error BUG: stores the string e.target.value in numeric state, so vol_min is PATCHed as a string; intended fix: parse to a number
-                                setVolMin(e.target.value);
+                                setVolMin(Number(e.target.value));
                             }}
                         />
                         <FormControlLabel label="Disabled"

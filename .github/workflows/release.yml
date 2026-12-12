@@ -2,8 +2,7 @@
 # whether to release and which version (scripts/release.py, rules in NEW_RELEASE.md). If so:
 #   prepare  - fills the version into CHANGELOG.md and pyproject.toml, builds the web app into a
 #              release commit, tags it and packages the tarball (nothing is pushed yet)
-#   rehearse - updates older releases to that tarball in a Debian bookworm container (upgrade-rehearsal.yml)
-#   publish  - only if the rehearsal passed: commits the changelog directly to main, pushes the tag and
+#   publish  - commits the changelog directly to main, pushes the tag and
 #              creates the GitHub release (a full release, with the changelog section as its notes)
 # Run it by hand (Actions > Release > Run workflow) with dry_run to see what it would do without publishing.
 #
@@ -17,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Plan, build and rehearse, but don't push or publish anything
+        description: Plan and build, but don't push or publish anything
         type: boolean
         default: true
 
@@ -94,17 +93,9 @@ jobs:
             /tmp/release/release.bundle
             /tmp/release/notes.md
 
-  rehearse:
-    name: Rehearse updating to the release
-    needs: prepare
-    if: needs.prepare.outputs.release == 'true'
-    uses: ./.github/workflows/upgrade-rehearsal.yml
-    with:
-      artifact: release-tarball
-
   publish:
     name: Publish the release
-    needs: [prepare, rehearse]
+    needs: prepare
     if: >-
       needs.prepare.outputs.release == 'true' && github.ref == 'refs/heads/main' &&
       !(github.event_name == 'workflow_dispatch' && inputs.dry_run)

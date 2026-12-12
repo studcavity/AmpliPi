@@ -12,7 +12,7 @@
   * Add warning for older versions of the webapp running on newer backends
   * Converted the web app from JavaScript to TypeScript with a CI type check (`npm run typecheck`, using the native `tsgo` compiler) and typescript-eslint, and fixed bugs it exposed (digital source move ordering, preset creation error reporting, zone volume limits sent as strings, zone update alert always showing failure, marquee resize listener)
   * Solve bug relating to single-zone groups
-  * Added self-hosted Cypress visual and integration regression tests (`npm run cy:run`) that run in CI against a stubbed API
+  * Added self-hosted Cypress visual and integration regression tests (`npm run cy:run`) that run in CI against a stubbed API, plus end to end tests against the mock-controller backend (`npm run cy:backend`)
 
 # 0.4.11
 * System

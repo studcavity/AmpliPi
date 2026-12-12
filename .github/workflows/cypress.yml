@@ -1,0 +1,34 @@
+# Self-hosted visual + integration regression tests: Cypress runs the built web app
+# against a stubbed API (web/cypress/fixtures/status.json) on the GitHub runner, so it
+# needs no hardware, no backend and no external visual-testing service.
+# Baseline screenshots are committed in web/cypress/snapshots; re-record them with
+# `npm run cy:update` (see web/readme.md) when a UI change is intended.
+
+name: Cypress
+on: pull_request
+jobs:
+  cypress:
+    name: Run Cypress visual and integration tests
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - name: install modules
+        run: npm ci
+      - name: cache Cypress binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+      - name: run Cypress
+        run: npm run cy:run
+      - name: upload failure output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cypress-diffs
+          # the diff images show expected | diff | actual; *.snap.png are the baselines
+          path: web/cypress/snapshots/**/__diff_output__
+          if-no-files-found: ignore

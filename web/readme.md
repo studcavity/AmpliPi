@@ -12,3 +12,12 @@ In the current version, the MenuBar can naviate to three pages: Home, Player, Se
 The Player page is only accessable when a player is selected on the home page.
 
 
+
+## Regression tests (Cypress)
+
+`npm run cy:run` builds the app and runs the Cypress specs in `cypress/e2e` against it. Everything is local: the API is stubbed from `cypress/fixtures/status.json`, so no AmpliPi, backend or external service is needed.
+
+* `integration.cy.ts` checks what the app renders and which API requests it sends.
+* `visual.cy.ts` compares screenshots (desktop and mobile) against the baselines committed in `cypress/snapshots`.
+
+After an intentional UI change run `npm run cy:update` and commit the new images. When a CI run fails, the `cypress-diffs` artifact holds the expected | diff | actual images. Baselines depend on font rasterization, so record them on the same OS as CI (Ubuntu 24.04) when possible.

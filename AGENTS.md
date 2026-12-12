@@ -70,6 +70,10 @@ integration where they apply:
 
 ## Conventions that apply everywhere
 
+* Every PR updates `CHANGELOG.md` under the top "Future Release" heading: one line per
+  material change (user-visible behavior, bug fixes, dependency or CI changes), grouped under
+  the existing `* System` / `* Web App` bullets, written like the entries around it. Skip pure
+  refactors and docs-only changes.
 * Python uses **2-space indentation** (see `.editorconfig`, `pycodestyle` flags in
   CI).
 * Never commit built web assets (`web/dist`) to source branches; they exist only on

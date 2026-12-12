@@ -127,8 +127,7 @@ const ZoneListItem = ({ zone }: { zone: Zone }) => {
             <StatusBar
                 open={alertOpen}
                 onClose={() => {setAlertOpen(false);}}
-                // @ts-expect-error BUG: StatusBar has no "status" prop (it takes "success"), so alerts always render as failures; intended fix: success={alertSuccess}
-                status={alertSuccess}
+                success={alertSuccess}
                 text={alertText}
             />
         </ListItemButton>

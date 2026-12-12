@@ -21,8 +21,7 @@ export const moveSourceContents = (status: Status, fromId: number, toId: number)
             body: JSON.stringify({
                 input: fromStreamInput,
             }),
-        }).then(
-            // @ts-expect-error BUG: .then() is given a Promise, so the zone PATCH fires immediately instead of after the source PATCH
+        }).then(() =>
             fetch("/api/zones", {
                 method: "PATCH",
                 headers: { "Content-type": "application/json" },

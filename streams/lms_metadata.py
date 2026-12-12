@@ -60,7 +60,7 @@ class LMSMetadataReader:
     self.server = server
     self.port = port
     self.meta_ref_rate = meta_ref
-    self.debug = os.environ.get('DEBUG', False)
+    self.debug = os.environ.get('DEBUG', False)  # noqa: PLW1508 (any set value is truthy; kept as is)
 
     self.logger = logging.getLogger(__name__)
     log_level = logging.INFO

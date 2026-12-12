@@ -194,7 +194,7 @@ class _Preamps:
       Args:
         bootloader: if True set BOOT0 pin
     """
-    from RPi import GPIO  # pylint: disable=import-outside-toplevel
+    from RPi import GPIO  # noqa: PLC0415
     boot0 = 1 if bootloader else 0
 
     # Reset preamp board before establishing a communication channel

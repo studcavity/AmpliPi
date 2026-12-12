@@ -47,7 +47,6 @@ from starlette.responses import FileResponse
 # web server
 import uvicorn
 # models
-# pylint: disable=no-name-in-module
 from pydantic import BaseModel
 
 from ..auth import CookieOrParamAPIKey, router as auth_router, set_password_hash, unset_password_hash,\
@@ -432,7 +431,7 @@ def install_thread():
     # use the configure script provided by the new install to configure the installation
     time.sleep(1)  # update was just copied in, add a small delay to make sure we are accessing the new files
     sys.path.insert(0, f'{INSTALL_DIR}/scripts')
-    import configure  # we want the new configure! # pylint: disable=import-error,import-outside-toplevel
+    import configure  # noqa: PLC0415 (we want the new configure!)
 
     def progress_sse(tasks):
       for task in tasks:

@@ -1,0 +1,47 @@
+# ruff config lives here, not in pyproject.toml: amplipi.utils.detect_version scans pyproject.toml line by line
+# for 'version = "..."' and would pick up ruff's target-version.
+target-version = "py37"
+indent-width = 2
+line-length = 120
+
+[lint]
+preview = true
+explicit-preview-rules = true
+select = [
+  "F",       # pyflakes: undefined names, unused imports/variables/f-strings (pylint E0602, W0611, W0612, W1309)
+  "PLE",     # pylint errors
+  "PLW",     # pylint warnings
+  "PLC",     # pylint conventions
+  "PLR",     # pylint refactors
+  "PLW1514", # unspecified-encoding (preview rule)
+  "PLC0415", # import-outside-toplevel (preview rule)
+  "SIM118",  # consider-iterating-dictionary
+  "UP032",   # consider-using-f-string
+  "PIE790",  # unnecessary-pass
+  "B018",    # pointless-statement
+  "C408",    # use-dict-literal
+  "S113",    # missing-timeout
+  "UP034",   # superfluous-parens (only the cases ruff knows)
+]
+ignore = [
+  "PLR0913", # too-many-arguments
+  "PLR0912", # too-many-branches
+  "PLR0915", # too-many-statements
+  "PLR0911", # too-many-return-statements
+  "PLR1702", # too-many-nested-blocks
+  "PLR2004", # magic-value-comparison (not a pylint default)
+  "PLR0904", # too-many-public-methods
+  "PLR0917", # too-many-positional-arguments (not a pylint default)
+  "PLR0914", # too-many-locals
+  "PLR0916", # too-many-boolean-expressions
+  "PLW0603", # global-statement
+  "PLW1510", # subprocess-run-without-check
+  "PLW1509", # subprocess-popen-preexec-fn
+  "PLR1711", # useless-return
+  "PLW2901", # redefined-loop-name (pylint extension, not on by default)
+  "PLR5501", # else-if-used (pylint extension, not on by default)
+]
+
+[lint.per-file-ignores]
+# __all__ in package inits lists submodules that are not imported eagerly
+"**/__init__.py" = ["F822"]

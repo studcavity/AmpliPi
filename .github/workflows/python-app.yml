@@ -21,13 +21,18 @@ jobs:
         # E121: continuation line under-indented for hanging indent, see E126
         pycodestyle --ignore=E126,E501,E722,E121 --indent-size=2 amplipi/ scripts/ hw/ docs/ streams/
 
-  pylint:
-    name: Lint with pylint
+  # ruff replaces pylint; it analyzes the source without importing it, so it needs no dependencies
+  ruff:
+    name: Lint with ruff
     runs-on: ubuntu-22.04
     steps:
     - uses: actions/checkout@v4
-    - uses: ./.github/actions/python-deps
-    - run: pylint amplipi streams scripts/increment_auto_off.py --generated-members "signal.Signals,GPIO.*"
+    - uses: actions/setup-python@v4
+      with:
+        python-version: 3.7
+    - run: |
+        pip install "$(grep '^ruff==' requirements.txt)" # same pin as scripts/test
+        ruff check amplipi streams scripts/increment_auto_off.py
 
   mypy:
     name: Lint with mypy, static type checker

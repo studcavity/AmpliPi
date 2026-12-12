@@ -49,7 +49,7 @@ if args.song_info:
     f.close()
   except Exception:
     log(sys.exc_info())
-    exit(1)
+    sys.exit(1)
 
 
 def main():

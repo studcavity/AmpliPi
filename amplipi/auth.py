@@ -18,7 +18,6 @@ from starlette.templating import _TemplateResponse as TemplateResponse
 from argon2 import PasswordHasher, Parameters as Argon2Params, Type as Argon2Type
 from hmac import compare_digest
 
-# pylint: disable=no-name-in-module
 from pydantic import BaseModel
 
 # The below takes ~200ms to hash on a RPi3 CM and is currently (fall 2023) recommended
@@ -263,7 +262,7 @@ class NotAuthenticatedException(Exception):
   """ An exception used for handling unauthenticated requests """
 
 
-async def not_authenticated_exception_handler(request: Request, exc: NotAuthenticatedException) -> TemplateResponse:  # pylint: disable=unused-argument
+async def not_authenticated_exception_handler(request: Request, exc: NotAuthenticatedException) -> TemplateResponse:
   """ Render the login page; used as an exception handler. Code that lands here will
       appear to come from the original API endpoint; thus we set `next_url` to the current
       request path if the next_url query param is not present.

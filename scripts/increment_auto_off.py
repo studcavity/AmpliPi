@@ -25,7 +25,7 @@ try:
 
   state_persist = state["persist_logs"]
   state_delay = state["auto_off_delay"]
-except KeyError as exc:
+except KeyError:
   logger.exception("Unable to read log persistence state through the api, attempting to read directly...")
   api_read_failure = True
 except Exception as exc:

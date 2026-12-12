@@ -1,6 +1,5 @@
 # import amplipi as if it were installed
 # autopep8: off
-# pylint: disable=wrong-import-position
 import sys
 import os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))

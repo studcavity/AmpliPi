@@ -4,7 +4,7 @@
 cd "$( dirname "$0" )/.."
 source venv/bin/activate
 
-pylint amplipi streams scripts/increment_auto_off.py --generated-members "signal.Signals,GPIO.*"
+ruff check amplipi streams scripts/increment_auto_off.py
 
 # Lint with mypy, static type checker
 mypy amplipi --ignore-missing-imports

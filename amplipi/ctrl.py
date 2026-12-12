@@ -107,8 +107,6 @@ class ApiResponse:
 
 class Api:
   """ Amplipi Controller API"""
-  # pylint: disable=too-many-instance-attributes
-  # pylint: disable=too-many-public-methods
 
   # TODO: move these variables to the init, they should not be class variables.
   _initialized = False  # we need to know when we initialized first
@@ -219,7 +217,7 @@ class Api:
         is_streamer_path.touch()
       elif is_streamer_path.exists():
         os.remove(is_streamer_path)
-    except Exception as exc:
+    except Exception:
       logger.exception("Error setting is_streamer flag: {exc}")
 
     # determine if we're in LMS mode, based on a file existing
@@ -384,7 +382,7 @@ class Api:
     # this helps us transition from weird and experimental configs
     try:
       self.status.sources[:] = self.status.sources[0:models.MAX_SOURCES]
-    except Exception as exc:
+    except Exception:
       logger.exception('Error configuring sources: using all defaults')
       self.status.sources[:] = [models.Source(id=i, name=f'Input {i+1}') for i in range(models.MAX_SOURCES)]
     # populate any missing sources, to match the underlying system's capabilities
@@ -1396,9 +1394,9 @@ class Api:
     if isinstance(resp1, ApiResponse):
       return resp1
 
-    # NOTE: pylint is very confused about the type of pa_preset, it thinks it is an ApiResponse, but it is not
+    # NOTE: static analysis can confuse the type of pa_preset with an ApiResponse, but it is a Preset
     pa_preset: models.Preset = resp1
-    pa_state: Optional[models.PresetState] = pa_preset.state  # pylint: disable=no-member
+    pa_state: Optional[models.PresetState] = pa_preset.state
 
     # mute all zones that are effected by the announcement but not being announced to
     # NOTE: these zones will be unmuted when the announcement is done using the state saved to LAST_PRESET_ID

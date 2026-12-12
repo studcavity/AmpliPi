@@ -25,9 +25,6 @@ import requests
 # testing context
 from context import amplipi
 
-# pylint: disable=redefined-outer-name
-# pylint: disable=invalid-name
-# pylint: disable=too-many-locals
 
 TEST_CONFIG = amplipi.defaults.DEFAULT_CONFIG
 
@@ -1306,7 +1303,6 @@ def test_delete_preset(client, pid):
 def test_load_preset(client, pid, unmuted=[1, 2, 3]):
   """ Load a preset configuration with some zones unmuted """
   # TODO: cleanup test structure
-  # pylint: disable=dangerous-default-value,too-many-locals,too-many-branches
   # unmute some of the zones
   for zid in unmuted:
     client.patch('/api/zones/{}'.format(zid), json={'mute': False})

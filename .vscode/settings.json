@@ -39,7 +39,6 @@
     "--ignore=E126,E501,E722,E121",
     "--max-line-length=120"
   ],
-  "pylint.args": ["--generated-members", "signal.Signals,GPIO.*"],
   "python.defaultInterpreterPath": "venv/bin/python",
   "python.testing.pytestArgs": ["tests"],
   "python.testing.unittestEnabled": false,

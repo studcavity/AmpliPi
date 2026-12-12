@@ -27,11 +27,8 @@ from enum import Enum
 from pathlib import Path
 import datetime
 
-# pylint: disable=no-name-in-module
 from pydantic import BaseSettings, BaseModel, Field
 
-# pylint: disable=too-few-public-methods
-# pylint: disable=missing-class-docstring
 
 MIN_VOL_F = 0.0
 """ Min volume for slider bar. Will be mapped to dB. """

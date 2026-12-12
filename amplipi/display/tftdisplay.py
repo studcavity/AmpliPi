@@ -1,5 +1,4 @@
 # Pylint forgot that board.whatever are all real
-# pylint: disable=no-member
 
 import cProfile
 import socket
@@ -8,7 +7,6 @@ import pathlib
 import time
 from typing import List, Optional, Tuple
 
-# pylint: disable=wrong-import-position
 import busio
 import digitalio
 # To retrieve system info
@@ -262,15 +260,13 @@ class TFTDisplay(Display):
         cpu_pcnt = psutil.cpu_percent()
         cpu_temp = psutil.sensors_temperatures()['cpu_thermal'][0].current
         # the CPU/RAM text strings are only used by the disabled block below
-        # pylint: disable=unused-variable
-        cpu_str1 = f'{cpu_pcnt:4.1f}%'
-        cpu_str2 = f'{cpu_temp:4.1f}\xb0C'
+        cpu_str1 = f'{cpu_pcnt:4.1f}%'  # noqa: F841
+        cpu_str2 = f'{cpu_temp:4.1f}\xb0C'  # noqa: F841
 
         ram_total = int(psutil.virtual_memory().total / (1024 * 1024))
         ram_used = int(psutil.virtual_memory().used / (1024 * 1024))
-        ram_pcnt = 100 * ram_used / ram_total
-        ram_str = f'{ram_used}/{ram_total} MB'
-        # pylint: enable=unused-variable
+        ram_pcnt = 100 * ram_used / ram_total  # noqa: F841
+        ram_str = f'{ram_used}/{ram_total} MB'  # noqa: F841
 
         disk_usage = psutil.disk_usage('/')
         disk_pcnt = disk_usage.percent

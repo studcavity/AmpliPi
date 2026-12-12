@@ -62,7 +62,7 @@ higher. Every change an agent makes should be exercised by tests, unit and
 integration where they apply:
 
 * **Software:** add or extend pytest cases in `tests/` (mock controller/streams
-  need no hardware), and run `scripts/test` (pylint, mypy, pytest) before
+  need no hardware), and run `scripts/test` (ruff, mypy, pytest) before
   committing. Bug fixes get a test that fails without the fix.
 * **Firmware and hardware:** CI only builds the preamp firmware (CMake). Hardware
   and live-stream tests (`hw/tests/preamp.py`, `hw/tests/peak_detect.py`,

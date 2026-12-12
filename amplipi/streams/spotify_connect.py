@@ -13,7 +13,6 @@ from .base_streams import PersistentStream, InvalidStreamField, logger
 from .. import tasks
 
 # Our subprocesses run behind the scenes, is there a more standard way to do this?
-# pylint: disable=consider-using-with
 
 
 class SpotifyConnect(PersistentStream):

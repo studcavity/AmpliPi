@@ -22,5 +22,7 @@ jobs:
         run: npm i
       - name: run eslint
         run: npx eslint src
+      - name: type check
+        run: npm run typecheck
       - name: build
         run: npm run build

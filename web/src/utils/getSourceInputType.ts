@@ -16,8 +16,7 @@ export const getSourceInputType = (source?: Source | null) => {
         return "unknown";
     }
 
-    // @ts-expect-error BUG: compares a string to a number (works only through coercion)
-    if (split[1] < 1000) {
+    if (Number(split[1]) < 1000) {
         return "rca";
     } else {
         return "digital";

@@ -31,6 +31,7 @@
   * Replaced pylint with ruff for Python linting (unused arguments and `subprocess.run` without `check` are linted); the type-inference based `pylint -E` checks (no-member, import-error, ...) are no longer run
   * The web lint CI job installs with `npm ci` and caches npm downloads
   * The firmware CI build caches the ARM toolchain download
+  * Sped up the Cypress CI workflow: the visual and integration specs run as parallel jobs, and the npm and pip downloads are cached in all jobs
 
 # [micro-nova/AmpliPi#f3e7db81](https://github.com/micro-nova/AmpliPi/commit/f3e7db81d8d3403184cd3d2936f307ee6c3ea823)
 * System

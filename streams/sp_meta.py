@@ -10,14 +10,14 @@ args = parser.parse_args()
 
 # Check if the folder is valid and writeable
 if not os.path.exists(args.sp_config_dir) or not os.access(args.sp_config_dir, os.W_OK):
-  print('Error: unable to access: {}'.format(args.sp_config_dir))
+  print(f'Error: unable to access: {args.sp_config_dir}')
 
 # trim trailing /
 if args.sp_config_dir[-1] == '/':
   args.sp_config_dir = args.sp_config_dir[:-1]
 
-cs_loc = '{}/currentSong'.format(args.sp_config_dir)
-si_loc = '{}/sourceInfo'.format(args.sp_config_dir)
+cs_loc = f'{args.sp_config_dir}/currentSong'
+si_loc = f'{args.sp_config_dir}/sourceInfo'
 p_status = ''
 
 
@@ -37,8 +37,7 @@ def read_field():
         data[1] += ': '
         data[1] += data[i]
     return data[0], data[1]
-  else:
-    return None, None
+  return None, None
 
 
 def info():
@@ -71,10 +70,10 @@ def s_info(inp):
   return v
 
 
-f = open(cs_loc, 'w')
+f = open(cs_loc, 'w', encoding='utf-8')
 f.write("")
 f.close()
-f = open(si_loc, 'w')
+f = open(si_loc, 'w', encoding='utf-8')
 f.write("")
 f.close()
 while True:
@@ -84,31 +83,31 @@ while True:
   if field == '"ssnc" "mdst"':
     q = info() + p_status
     print(q)
-    f = open(cs_loc, 'w')
+    f = open(cs_loc, 'w', encoding='utf-8')
     f.write(str(q))
     f.close()
   elif field == '"ssnc" "snua"':
     q = s_info(data)
     print(q)
-    f = open(si_loc, 'w')
+    f = open(si_loc, 'w', encoding='utf-8')
     f.write(str(q))
     f.close()
   elif field == '"ssnc" "pend"':
-    f = open(cs_loc, 'r')
+    f = open(cs_loc, 'r', encoding='utf-8')
     data = f.read()
     data = data.replace('=False', '=True')
     f.close()
-    f = open(cs_loc, 'w')
+    f = open(cs_loc, 'w', encoding='utf-8')
     f.write(data)
     f.close()
   elif field == 'Image length':  # 'Image length' and 'Image name' are new outputs from the MicroNova fork of shairport-sync-metadata-reader: https://github.com/micronova-jb/shairport-sync-metadata-reader
     lin = ',,,' + data
-    f = open(cs_loc, 'a')
+    f = open(cs_loc, 'a', encoding='utf-8')
     f.write(lin)
     f.close()
   elif field == 'Image name':
     pic = ',,,' + data
-    f = open(cs_loc, 'a')
+    f = open(cs_loc, 'a', encoding='utf-8')
     f.write(pic)
     f.close()
   elif field == '"End of file"':

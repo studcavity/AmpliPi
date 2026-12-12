@@ -132,7 +132,7 @@ class MediaDevice(PersistentStream, Browsable):
     self.playing = self.song_list[self.song_index]
     self.restart()
 
-    f = open(self.command_file_path, 'w')
+    f = open(self.command_file_path, 'w', encoding='utf-8')
     f.write('play')
     f.close()
     self._prev_timeout = datetime.datetime.now() + datetime.timedelta(seconds=3)
@@ -144,7 +144,7 @@ class MediaDevice(PersistentStream, Browsable):
         self._deactivate()
       if self.command_file_path is not None:
         if cmd == 'pause':
-          f = open(self.command_file_path, 'w')
+          f = open(self.command_file_path, 'w', encoding='utf-8')
           f.write('pause')
           f.close()
           self.state = 'paused'
@@ -153,7 +153,7 @@ class MediaDevice(PersistentStream, Browsable):
           if not self._is_running():
             logger.info(f'running: {self.vlc_args}')
             self.proc = subprocess.Popen(args=self.vlc_args, preexec_fn=os.setpgrp)
-          f = open(self.command_file_path, 'w')
+          f = open(self.command_file_path, 'w', encoding='utf-8')
           f.write('play')
           f.close()
           self.state = 'playing'
@@ -224,15 +224,14 @@ class MediaDevice(PersistentStream, Browsable):
       except Exception as e:
         logger.error(f'Error processing request: {e}')
     else:
-      dir = os.path.dirname(path)
-      song_list, directory_list = self.make_song_list(dir)
+      directory = os.path.dirname(path)
+      song_list, _ = self.make_song_list(directory)
       if path in song_list:
         self.song_list = song_list
         new_id = self.song_list.index(path)
         self.change_song(new_id)
-        return dir
-      else:
-        logger.error(f'Cannot find song {path}')
+        return directory
+      logger.error(f'Cannot find song {path}')
     return path  # If an error occurs just return to the original path.
 
   def is_persistent(self):

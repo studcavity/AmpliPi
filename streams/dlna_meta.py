@@ -36,7 +36,7 @@ def metadata_reader(metadata_path: str, album_art_dir: str, service: SSDPDevice,
               "album": "",
               "album_art": ""}
 
-  with open(metadata_path, 'w') as f:
+  with open(metadata_path, 'w', encoding='utf-8') as f:
     while True:
 
       # sleep for a bit
@@ -47,11 +47,11 @@ def metadata_reader(metadata_path: str, album_art_dir: str, service: SSDPDevice,
         # try to get the transport state and convert it to a valid string
         try:
           transport_state = service.GetTransportInfo(InstanceID=0)["CurrentTransportState"]
-          if (transport_state == "PLAYING"):
+          if transport_state == "PLAYING":
             metadata["state"] = "playing"
-          elif (transport_state == "PAUSED_PLAYBACK"):
+          elif transport_state == "PAUSED_PLAYBACK":
             metadata["state"] = "paused"
-          elif (transport_state == "STOPPED"):
+          elif transport_state == "STOPPED":
             stop_counter += METADATA_UPDATE_INTERVAL
             if stop_counter >= MIN_STOP_TIME:  # only set to stopped if it's been stopped for a few seconds
               metadata["state"] = "stopped"
@@ -127,7 +127,7 @@ def command_executor(fifo_path: str, service: SSDPDevice, debug: bool = False):
       sys.exit(1)
 
   # open the fifo file and read commands
-  with open(fifo_path, 'r') as fifo:
+  with open(fifo_path, 'r', encoding='utf-8') as fifo:
     while True:
       cmd = fifo.readline().strip()
 

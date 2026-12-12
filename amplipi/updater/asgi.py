@@ -160,8 +160,8 @@ try:
     identity.update(proposed_identity)
 except FileNotFoundError:
   pass
-except Exception as e:
-  logger.exception(f'Error loading identity file: {e}')
+except Exception as exc:
+  logger.exception(f'Error loading identity file: {exc}')
 
 
 class Persist_Logs(BaseModel):
@@ -290,7 +290,7 @@ def download(url, file_name):
   """ Download a binary file from @url to @file_name """
   with open(file_name, "wb") as file:
     # get request
-    response = requests.get(url)
+    response = requests.get(url, timeout=10)
     # write to file
     file.write(response.content)
     # TODO: verify file has amplipi version
@@ -334,7 +334,7 @@ def get_version():
   version = 'unknown'
   updater_folder = os.path.dirname(os.path.realpath(__file__))
   try:
-    with open(os.path.join(updater_folder, '../..', 'pyproject.toml')) as proj_file:
+    with open(os.path.join(updater_folder, '../..', 'pyproject.toml'), encoding='utf-8') as proj_file:
       for line in proj_file.readlines():
         if 'version' in line:
           match = TOML_VERSION_STR.search(line)
@@ -403,7 +403,7 @@ def extract_to_home(home):
   # get the full name of the release
   release = re.search(r'((micro-nova-)?amplipi-.*?)/', file_list, flags=re.IGNORECASE).group(1)
   _sse_info(f'Got amplipi release: {release}')
-  subprocess.run('tar -xf web/uploads/update.tar.gz --directory={}'.format(temp_dir).split(),
+  subprocess.run(f'tar -xf web/uploads/update.tar.gz --directory={temp_dir}'.split(),
                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True)
   _sse_info('copying software')
   files_to_copy = ' '.join(glob.glob(f'{temp_dir}/{release}/*'))

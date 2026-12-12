@@ -7,10 +7,10 @@ import sys
 
 from typing import Union, Dict, List
 from typing_extensions import Literal
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
-from fastapi import Depends, FastAPI, HTTPException, status, APIRouter, Request
-from fastapi.responses import Response, RedirectResponse, FileResponse
+from fastapi import Depends, status, APIRouter, Request
+from fastapi.responses import Response, RedirectResponse
 from fastapi.security import APIKeyCookie, APIKeyQuery, OAuth2PasswordRequestForm
 from fastapi.openapi.models import APIKey
 from fastapi.templating import Jinja2Templates
@@ -134,7 +134,7 @@ def create_access_key(user: str) -> str:
   """ Creates an access key. Also creates the user if it does not already exist. """
   users = _get_users()
   access_key = secrets.token_hex()
-  if user not in users.keys():
+  if user not in users:
     users.update({user: {}})
   users[user].update({
     "access_key": access_key,
@@ -149,7 +149,7 @@ def set_password_hash(user: str, password: str) -> None:
       If the user does not exist, it is created.
   """
   users = _get_users()
-  if user not in users.keys():
+  if user not in users:
     users[user] = {}
   users[user]["password_hash"] = _hash_password(password)
   users[user]["type"] = "user"
@@ -170,7 +170,7 @@ def unset_password_hash(user) -> None:
 def user_exists(username: str) -> bool:
   """ Utility function for determining if a user exists """
   users = _get_users()
-  return username in users.keys()
+  return username in users
 
 
 def _user_password_set(username: str) -> bool:
@@ -186,7 +186,7 @@ def _user_password_set(username: str) -> bool:
     return False
 
   # Password is not set
-  if 'password_hash' not in users[username].keys():
+  if 'password_hash' not in users[username]:
     return False
 
   return True
@@ -201,7 +201,7 @@ def user_access_key_set(username: str) -> bool:
     return False
 
   # Password is not set
-  if 'access_key' not in users[username].keys():
+  if 'access_key' not in users[username]:
     return False
 
   return True
@@ -227,7 +227,7 @@ def _authenticate_user_with_password(username: str, password: str) -> bool:
 
 def _check_access_key(key: APIKey) -> Union[bool, str]:
   """ Check a user's access key using constant-time comparison. """
-  for username in _get_users().keys():
+  for username in _get_users():
     if 'access_key' in _get_users()[username]:
       if compare_digest(_get_access_key(username), str(key)):
         return username
@@ -249,7 +249,7 @@ def list_users() -> List[str]:
 
 def _next_url(request: Request) -> str:
   """ Gets the next URL after a login, given a Request. """
-  if "next_url" in request.query_params.keys() and request.query_params['next_url']:
+  if "next_url" in request.query_params and request.query_params['next_url']:
     return request.query_params['next_url']
   if request.url.path == "/auth/login":
     return "/"
@@ -261,10 +261,9 @@ def _next_url(request: Request) -> str:
 
 class NotAuthenticatedException(Exception):
   """ An exception used for handling unauthenticated requests """
-  pass
 
 
-async def not_authenticated_exception_handler(request: Request, exc: NotAuthenticatedException) -> TemplateResponse:
+async def not_authenticated_exception_handler(request: Request, exc: NotAuthenticatedException) -> TemplateResponse:  # pylint: disable=unused-argument
   """ Render the login page; used as an exception handler. Code that lands here will
       appear to come from the original API endpoint; thus we set `next_url` to the current
       request path if the next_url query param is not present.

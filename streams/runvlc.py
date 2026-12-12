@@ -60,7 +60,7 @@ if args.test:
   config += " --alsa-audio-device null"
 elif args.output:
   alsa_device = args.output
-  config += " --alsa-audio-device {}".format(alsa_device)
+  config += f" --alsa-audio-device {alsa_device}"
 
 log_file: Optional[IO[Any]] = None
 if args.log:
@@ -85,7 +85,6 @@ def log(info):
 
 class RestartVlcException(Exception):
   """ A custom exception for our restart_vlc handler """
-  pass
 
 
 def update_info(info) -> bool:
@@ -94,7 +93,7 @@ def update_info(info) -> bool:
       info_file.write(json.dumps(info))
     return True
   except Exception:
-    log('Error: %s' % sys.exc_info()[1])
+    log(f'Error: {sys.exc_info()[1]}')
     return False
 
 
@@ -103,7 +102,7 @@ instance = vlc.Instance(config.split())
 try:
   media = instance.media_new(args.url)
 except (AttributeError, NameError) as e:
-  log('%s: %s (%s LibVLC %s)' % (e.__class__.__name__, e, sys.argv[0], vlc.libvlc_get_version()))
+  log(f'{e.__class__.__name__}: {e} ({sys.argv[0]} LibVLC {vlc.libvlc_get_version()})')
   sys.exit(1)
 try:
   player = instance.media_player_new()
@@ -271,14 +270,14 @@ while True:
       }
       if args.song_info:
         update_info(cur_info)
-      log('State: %s' % state)
+      log(f'State: {state}')
       restart_vlc()
 
   except RestartVlcException as e:
     log(f"Restarting VLC failed: {e}")
 
   except Exception:
-    log('Error: %s' % sys.exc_info()[1])
+    log(f'Error: {sys.exc_info()[1]}')
     if args.test:
       log('fail')
       sys.exit(1)

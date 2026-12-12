@@ -97,7 +97,7 @@ class MPRIS:
         metadata_dict = json.load(f)
         metadata_obj = Metadata()
 
-        for k in metadata_dict.keys():
+        for k in metadata_dict:
           metadata_obj.__dict__[k] = metadata_dict[k]
 
         return metadata_obj

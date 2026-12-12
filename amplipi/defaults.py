@@ -1,11 +1,5 @@
 import os
 
-from time import time
-from shutil import copy
-
-from enum import Enum
-from typing import List, Dict, Set, Union, Optional, Callable
-
 from amplipi import models
 
 MUTE_ALL_ID = 10000
@@ -177,8 +171,8 @@ def default_config(is_streamer: bool, lms_mode: bool) -> dict:
   """
   if not lms_mode and is_streamer:
     return STREAMER_CONFIG
-  elif lms_mode and is_streamer:
+  if lms_mode and is_streamer:
     return STREAMER_LMS_CONFIG
-  elif lms_mode and not is_streamer:
+  if lms_mode and not is_streamer:
     return DEFAULT_LMS_CONFIG
   return DEFAULT_CONFIG

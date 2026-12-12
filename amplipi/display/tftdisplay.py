@@ -2,13 +2,11 @@
 # pylint: disable=no-member
 
 import cProfile
-import json
-import os
 import socket
 import sys
 import pathlib
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 # pylint: disable=wrong-import-position
 import busio
@@ -32,7 +30,7 @@ from amplipi.display.statusinterface import DisplayError, DisplayStatus, set_cus
 try:
   import board
   import pwmio
-  import RPi.GPIO as GPIO
+  from RPi import GPIO
 except (NotImplementedError, RuntimeError) as err:
   log.critical(err)
   log.critical('Only Raspberry Pi is currently supported')
@@ -263,6 +261,8 @@ class TFTDisplay(Display):
 
         cpu_pcnt = psutil.cpu_percent()
         cpu_temp = psutil.sensors_temperatures()['cpu_thermal'][0].current
+        # the CPU/RAM text strings are only used by the disabled block below
+        # pylint: disable=unused-variable
         cpu_str1 = f'{cpu_pcnt:4.1f}%'
         cpu_str2 = f'{cpu_temp:4.1f}\xb0C'
 
@@ -270,6 +270,7 @@ class TFTDisplay(Display):
         ram_used = int(psutil.virtual_memory().used / (1024 * 1024))
         ram_pcnt = 100 * ram_used / ram_total
         ram_str = f'{ram_used}/{ram_total} MB'
+        # pylint: enable=unused-variable
 
         disk_usage = psutil.disk_usage('/')
         disk_pcnt = disk_usage.percent
@@ -301,7 +302,7 @@ class TFTDisplay(Display):
         self.draw.text((1 * cw, 2 * ch + 2), f'IP:   {ip_str}', font=self.font, fill=Color.WHITE.value)
 
         password, pass_color = self.default_pass.update()
-        self.draw.text((1 * cw, 3 * ch + 2), f'Password: ', font=self.font, fill=Color.WHITE.value)
+        self.draw.text((1 * cw, 3 * ch + 2), 'Password: ', font=self.font, fill=Color.WHITE.value)
         self.draw.text((11 * cw, 3 * ch + 2), password, font=self.font, fill=pass_color.value)
 
         if connected:
@@ -310,7 +311,7 @@ class TFTDisplay(Display):
           else:
             status, _, expanders = get_status(self.API_URL, no_serial_ok=True, emoji=True, max_length=40)
 
-          if type(status) is str:
+          if isinstance(status, str):
             self.draw.text((1 * cw, 0 * ch * 2), f'Status: {status}', font=self.font, fill=Color.WHITE.value)
           else:
             self.draw.text((1 * cw, 0 * ch * 2), f'ERROR!!! Code: {status}', font=self.font, fill=Color.RED.value)
@@ -329,7 +330,7 @@ class TFTDisplay(Display):
           xp = xs - round(0.5 * cw)  # Shift playing arrow back a bit
           ys = 4 * ch + round(0.5 * ch)
           self.draw.line(((cw, ys - 3), (self.width - 2 * cw, ys - 3)), width=2, fill=Color.LIGHTGRAY.value)
-          for i, src in enumerate(sources[:4]):
+          for i, _ in enumerate(sources[:4]):
             sinfo = sources[i].info
             if sinfo is not None:
               if sinfo.state == 'playing':
@@ -592,8 +593,8 @@ def get_amplipi_data(base_url: Optional[str]) -> Tuple[bool, List[models.Source]
   if base_url is None:
     return False, _sources, _zones
   try:
-    """ TODO: If the AmpliPi server isn't available at this url, there is a
-    5-second delay introduced by socket.getaddrinfo """
+    # TODO: If the AmpliPi server isn't available at this url, there is a
+    # 5-second delay introduced by socket.getaddrinfo
     req = requests.get(base_url, timeout=0.2, params=request_params())
     if req.status_code == 200:
       status = models.Status(**req.json())
@@ -602,8 +603,8 @@ def get_amplipi_data(base_url: Optional[str]) -> Tuple[bool, List[models.Source]
       success = True
     else:
       log.error('Bad status code returned from AmpliPi')
-  except requests.ConnectionError as err:
-    log.debug(err.args[0])
+  except requests.ConnectionError as conn_err:
+    log.debug(conn_err.args[0])
   except requests.Timeout:
     log.error('Timeout requesting AmpliPi status')
   except ValueError:

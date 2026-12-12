@@ -54,7 +54,7 @@ def main():
         # successful init, run this display
         initialized = True
 
-        if (args.delivery_message):
+        if args.delivery_message:
           disp.display_delivery_message()
           sys.exit(0)
 

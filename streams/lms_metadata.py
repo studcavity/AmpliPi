@@ -13,12 +13,11 @@ import json
 import logging
 import sys
 import time
-from typing import Optional
+from typing import Optional, Tuple
 import socket
 import subprocess
 from dataclasses import dataclass
 import requests
-from typing import Tuple
 
 
 @dataclass

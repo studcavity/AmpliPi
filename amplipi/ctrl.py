@@ -155,7 +155,7 @@ class Api:
     try:
       found_boards = find_boards()
       if found_boards:
-        logger.info(f'Found boards:')
+        logger.info('Found boards:')
     except Exception as exc:
       logger.exception(f'Error finding boards: {exc}')
     try:
@@ -262,12 +262,12 @@ class Api:
       fw_info = self.status.info.fw[0]
       logger.info(f"Main unit firmware version: {fw_info.version}")
     else:
-      logger.info(f"No preamp")
+      logger.info("No preamp")
     if self.status.info.fw[1:]:
       for i, fw_info in enumerate(self.status.info.fw[1:], start=1):
         logger.info(f"Expansion unit {i} firmware version: {fw_info.version}")
     else:
-      logger.info(f"No expansion units")
+      logger.info("No expansion units")
     self._update_sys_info()  # TODO: does sys info need to be updated at init time?
 
     # detect missing zones
@@ -673,15 +673,14 @@ class Api:
   def _delete_unused_temporary_streams(self):
     """Removes temporary file players if they are disconnected and have no connected sources"""
     temp_streams = []
-    for stream_id in self.streams.keys():
-      stream = self.streams[stream_id]
+    for stream_id, stream in self.streams.items():
       if stream.stream_type == 'fileplayer' and stream.temporary and stream.timeout_expired():
         temp_streams.append(stream_id)
 
     for source in self.status.sources:
-      for stream_id in temp_streams:
-        if source.input[7:].isdigit() and int(source.input[7:]) == stream_id:
-          temp_streams.remove(stream_id)
+      if source.input[7:].isdigit():
+        # build a new list instead of removing from the one we iterate
+        temp_streams = [stream_id for stream_id in temp_streams if int(source.input[7:]) != stream_id]
 
     for stream_id in temp_streams:
       logger.info(f'Deleting unused temporary stream {stream_id}')
@@ -859,7 +858,7 @@ class Api:
             vol_f_new = utils.clamp(expected_vol_total, models.MIN_VOL_F, models.MAX_VOL_F)
 
             vol_db = utils.vol_float_to_db(vol_f_new, zone.vol_min, zone.vol_max)
-            zone.vol_f_overflow = 0 if models.MIN_VOL_F < expected_vol_total and expected_vol_total < models.MAX_VOL_F \
+            zone.vol_f_overflow = 0 if models.MIN_VOL_F < expected_vol_total < models.MAX_VOL_F \
               else utils.clamp((expected_vol_total - vol_f_new), models.MIN_VOL_F_OVERFLOW, models.MAX_VOL_F_OVERFLOW)
             # Clamp the remaining delta to be between -1 and 1
 
@@ -880,7 +879,7 @@ class Api:
 
           # Reset the overflow when vol_f goes in bounds, there is no longer an overflow
           # Avoids reporting spurious volume oscillations
-          zone.vol_f_overflow = 0 if vol_f_new != models.MIN_VOL_F and vol_f_new != models.MAX_VOL_F else zone.vol_f_overflow
+          zone.vol_f_overflow = 0 if vol_f_new not in (models.MIN_VOL_F, models.MAX_VOL_F) else zone.vol_f_overflow
 
         # To avoid potential unwanted loud output:
         # If muting, mute before setting volumes
@@ -1020,7 +1019,7 @@ class Api:
     # verify new group's name is unique
     names = [g.name for g in self.status.groups]
     if group.name in names:
-      return ApiResponse.error('create group failed: {} already exists'.format(group.name))
+      return ApiResponse.error(f'create group failed: {group.name} already exists')
 
     # get the new groug's id
     group.id = self._new_group_id()
@@ -1042,9 +1041,9 @@ class Api:
       if i is not None:
         del self.status.groups[i]
         return ApiResponse.ok()
-      return ApiResponse.error('delete group failed: {} does not exist'.format(gid))
+      return ApiResponse.error(f'delete group failed: {gid} does not exist')
     except KeyError:
-      return ApiResponse.error('delete group failed: {} does not exist'.format(gid))
+      return ApiResponse.error(f'delete group failed: {gid} does not exist')
 
   def _new_stream_id(self) -> int:
     def get_stream_id(stream):
@@ -1089,11 +1088,11 @@ class Api:
   def set_stream(self, sid: int, update: models.StreamUpdate) -> ApiResponse:
     """ Configure a stream """
     if sid not in self.streams:
-      return ApiResponse.error('Stream id {} does not exist'.format(sid))
+      return ApiResponse.error(f'Stream id {sid} does not exist')
     try:
       stream = self.streams[sid]
     except Exception as exc:
-      return ApiResponse.error('Unable to get stream {}: {}'.format(sid, exc))
+      return ApiResponse.error(f'Unable to get stream {sid}: {exc}')
     try:
       changes = update.dict(exclude_none=True)
       stream.reconfig(**changes)
@@ -1101,7 +1100,7 @@ class Api:
       return ApiResponse.ok()
     except Exception as exc:
       logger.error(traceback.format_exc())
-      return ApiResponse.error('Unable to reconfigure stream {}: {}'.format(sid, exc))
+      return ApiResponse.error(f'Unable to reconfigure stream {sid}: {exc}')
 
   def delete_stream(self, sid: int, internal=False) -> ApiResponse:
     """Deletes an existing stream"""
@@ -1161,10 +1160,10 @@ class Api:
     """Gets a pandora stream's station list"""
     # TODO: this should be moved to be a command of the Pandora stream interface
     if sid not in self.streams:
-      return ApiResponse.error('Stream id {} does not exist!'.format(sid))
+      return ApiResponse.error(f'Stream id {sid} does not exist!')
     # TODO: move the rest of this into streams
     if stream_index is not None:
-      root = '{}/srcs/{}/'.format(utils.get_folder('config'), stream_index)
+      root = f"{utils.get_folder('config')}/srcs/{stream_index}/"
     else:
       root = ''
     stat_dir = root + '.config/pianobar/stationList'
@@ -1204,7 +1203,7 @@ class Api:
     except Exception as exc:
       if internal:
         raise exc
-      return ApiResponse.error('create preset failed: {}'.format(exc))
+      return ApiResponse.error(f'create preset failed: {exc}')
 
   @save_on_success
   def set_preset(self, pid: int, update: models.PresetUpdate) -> ApiResponse:
@@ -1216,11 +1215,11 @@ class Api:
 
     try:
       # TODO: validate preset
-      for field in changes.keys():
+      for field in changes:
         preset.__dict__[field] = update.__dict__[field]
       return ApiResponse.ok()
     except Exception as exc:
-      return ApiResponse.error('Unable to reconfigure preset {}: {}'.format(pid, exc))
+      return ApiResponse.error(f'Unable to reconfigure preset {pid}: {exc}')
 
   @save_on_success
   def delete_preset(self, pid: int) -> ApiResponse:
@@ -1230,9 +1229,9 @@ class Api:
       if idx is not None:
         del self.status.presets[idx]  # delete the cached preset state just in case
         return ApiResponse.ok()
-      return ApiResponse.error('delete preset failed: {} does not exist'.format(pid))
+      return ApiResponse.error(f'delete preset failed: {pid} does not exist')
     except KeyError:
-      return ApiResponse.error('delete preset failed: {} does not exist'.format(pid))
+      return ApiResponse.error(f'delete preset failed: {pid} does not exist')
 
   def _effected_zones(self, preset_state: models.PresetState) -> Set[int]:
     """ Aggregate the zones that will be modified by changes """
@@ -1346,16 +1345,12 @@ class Api:
       )
 
       if preset.state is not None:
-        try:
-          self._load_preset_state(preset.state)
-        except Exception as exc:
-          # TODO: revert to old state and rollback last config
-          raise exc
+        # TODO: revert to old state and rollback last config if this fails
+        self._load_preset_state(preset.state)
+        if last_pid is None:
+          self.status.presets.append(last_config)
         else:
-          if last_pid is None:
-            self.status.presets.append(last_config)
-          else:
-            self.status.presets[last_pid] = last_config
+          self.status.presets[last_pid] = last_config
 
       # TODO: execute stream commands
 

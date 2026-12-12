@@ -32,7 +32,6 @@ import shlex
 import pathlib
 import pwd
 from typing import Dict, Iterable, List, Optional, Set, Tuple, TypeVar, Union
-from fastapi import HTTPException, status, Depends
 
 import pkg_resources  # version
 
@@ -168,8 +167,6 @@ def available_outputs():
 def virtual_output_device(vsid: int) -> str:
   """ Get a virtual source's corresponding ALSA output device string """
   # NOTE: we use the other side (DEV=1) for devices 6-11 since we only have 6 loopbacks
-  lb_id = vsid % 6
-  lb_dev_in = vsid // 6
   assert vsid < 12, "only 12 virtual outputs are supported"
   # dev = f'plughw:CARD=Loopback_{lb_id},DEV={lb_dev_in}'.replace('_0', '') # use the loopback dmixer (plughw and hw don't work here)
   dev = f'lb{vsid}c'
@@ -196,9 +193,6 @@ def configure_inputs():
 def virtual_connection_device(vsid: int) -> Optional[str]:
   """ Get a virtual source's corresponding connection (capture device) string for use with alsaloop """
   # NOTE: we use the other side (DEV=0) for devices 6-11 since we only have 6 loopbacks
-  lb_id = vsid % 6
-  lb_dev_in = vsid // 6
-  lb_dev_out = {0: 1, 1: 0}[lb_dev_in]  # loopback output is on the opposite side
   assert vsid < 12, "only 12 virtual outputs are supported"
   # dev = f'hw:CARD=Loopback_{lb_id},DEV={lb_dev_out}'.replace('_0', '') # here we use the hw side
   dev = f'lb{vsid}p'

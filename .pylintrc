@@ -21,7 +21,53 @@ confidence=
 # no Warning level messages displayed, use "--disable=all --enable=classes
 # --disable=W".
 disable=bare-except,
-  logging-fstring-interpolation
+  logging-fstring-interpolation,
+  # Style/size metrics. pycodestyle already ignores E501 and these have hundreds of
+  # hits that don't indicate bugs:
+  line-too-long,
+  wrong-import-order,
+  invalid-name,
+  fixme,
+  missing-module-docstring,
+  missing-class-docstring,
+  missing-function-docstring,
+  too-many-lines,
+  too-many-instance-attributes,
+  too-many-arguments,
+  too-many-locals,
+  too-many-branches,
+  too-many-statements,
+  too-many-return-statements,
+  too-many-nested-blocks,
+  too-few-public-methods,
+  duplicate-code,
+  # Intentional patterns here:
+  # - streams subclass BaseStream without implementing the optional browse/play/send_cmd
+  abstract-method,
+  # - streams override play() and similar with their own parameter names
+  arguments-renamed,
+  # - long-running Popen processes are kept in attributes, not scoped with `with`
+  consider-using-with,
+  subprocess-popen-preexec-fn,
+  # - best-effort subprocess calls that deliberately ignore failures
+  subprocess-run-check,
+  # - streams create their process handles in connect()/activate(), not __init__
+  attribute-defined-outside-init,
+  # - callbacks/overrides must accept arguments they don't use
+  unused-argument,
+  # - blocks of disabled code are kept in strings
+  pointless-string-statement,
+  pointless-statement,
+  # - the stream helper scripts keep module-level state in globals
+  global-statement,
+  no-else-break,
+  consider-using-sys-exit,
+  # - handlers shadow module level names in a few scripts
+  redefined-outer-name,
+  redefined-builtin,
+  inconsistent-return-statements,
+  useless-return,
+  no-else-return,
 
 [BASIC]
 good-names=i,

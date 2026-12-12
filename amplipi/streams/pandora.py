@@ -73,7 +73,6 @@ class Pandora(PersistentStream, Browsable):
       self.pyd_client.login(self.user, self.password)
     except Exception as e:
       logger.exception(f'Failed to login to Pandora: {e}')
-      pass
 
     # make a special home/config to launch pianobar in (this allows us to have multiple pianobars)
     src_config_folder = f'{utils.get_folder("config")}/srcs/v{vsrc}'
@@ -227,14 +226,13 @@ class Pandora(PersistentStream, Browsable):
               matches = re.findall(r'\" \([0-9]+\)', text)
             if matches:
               self.station = matches[-1].replace('\" (', '').replace(')', '')
-              self.pb_output_file
               with open(self.pb_output_file, 'w', encoding='utf-8') as file:  # clear file
                 file.write('')
               self.state = 'playing'
               logger.info(f'Changed pandora station to {self.station}')
               time.sleep(1)  # give pianobar awhile to update metadata before we end the api call
               break
-            elif "Receiving new playlist... Ok." in text:  # if we see this message, we know the station has been changed but we may have simply switched to the same station
+            if "Receiving new playlist... Ok." in text:  # if we see this message, we know the station has been changed but we may have simply switched to the same station
               logger.info(f'Changed pandora station to same station ({self.station})')
               break
           else:  # if we don't find the station in 5 seconds, raise an error
@@ -253,7 +251,7 @@ class Pandora(PersistentStream, Browsable):
     except Exception as e:
       logger.exception(f'Error browsing for pandora stations: {e}')
     if os.path.exists(self.pb_stations_file):
-      with open(self.pb_stations_file) as f:
+      with open(self.pb_stations_file, encoding='utf-8') as f:
         # try to match PianoBar's list of stations with those returned by the Pandora API
         # NOTE: duplicate station names will only match the last duplicate station returned by the Pandora API
         for line in f.readlines():

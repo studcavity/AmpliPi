@@ -64,7 +64,7 @@ class Bluetooth(BaseStream):
     return
 
   def _is_running(self):
-    if 'bt_proc' in self.__dir__() and self.bt_proc:
+    if 'bt_proc' in dir(self) and self.bt_proc:
       return self.bt_proc.poll() is None
     return False
 
@@ -88,7 +88,7 @@ class Bluetooth(BaseStream):
                                supported_cmds=self.supported_cmds,
                                type=self.stream_type)
     try:
-      with open(loc, 'r') as file:
+      with open(loc, 'r', encoding='utf-8') as file:
         data = json.loads(file.read())
         source.artist = data['artist']
         source.track = data['title']

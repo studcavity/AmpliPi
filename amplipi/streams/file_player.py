@@ -95,7 +95,7 @@ class FilePlayer(BaseStream):
         self.proc = None
       if self.command_file_path is not None:
         if cmd == 'pause':
-          f = open(self.command_file_path, 'w')
+          f = open(self.command_file_path, 'w', encoding='utf-8')
           f.write('pause')
           f.close()
           self.state = 'paused'
@@ -104,7 +104,7 @@ class FilePlayer(BaseStream):
           if not self._is_running():
             logger.info(f'running: {self.vlc_args}')
             self.proc = subprocess.Popen(args=self.vlc_args, preexec_fn=os.setpgrp)
-          f = open(self.command_file_path, 'w')
+          f = open(self.command_file_path, 'w', encoding='utf-8')
           f.write('play')
           f.close()
           self.state = 'playing'

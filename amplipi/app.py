@@ -894,7 +894,7 @@ YAML_DESCRIPTION = """| # The links in the description below are tested to work 
 
 
 @lru_cache(2)
-def create_yaml_doc(add_test_docs=True) -> str:
+def create_yaml_doc() -> str:
   """ Create the openapi yaml schema intended for display by rapidaoc
 
   We use yaml here for its human readability.
@@ -1000,4 +1000,4 @@ if __name__ == '__main__':
   parser.add_argument('file', type=argparse.FileType('w'))
   args = parser.parse_args()
   with args.file as file:
-    file.write(create_yaml_doc(add_test_docs=False))
+    file.write(create_yaml_doc())

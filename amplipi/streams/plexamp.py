@@ -11,6 +11,7 @@ class Plexamp(BaseStream):
   stream_type: ClassVar[str] = 'plexamp'
 
   def __init__(self, name: str, client_id, token, disabled: bool = False, mock: bool = False):
+    del client_id, token  # TODO: not used until the stream is implemented
     super().__init__(self.stream_type, name, disabled=disabled, mock=mock)
 
   def reconfig(self, **kwargs):

@@ -47,9 +47,9 @@ class Bluetooth(BaseStream):
       return
 
     # Power on Bluetooth and enable discoverability
-    subprocess.run(args='bluetoothctl power on'.split(), preexec_fn=os.setpgrp)
-    subprocess.run(args='bluetoothctl discoverable on'.split(), preexec_fn=os.setpgrp)
-    subprocess.run(args='sudo btmgmt fast-conn on'.split(), preexec_fn=os.setpgrp)
+    subprocess.run(args='bluetoothctl power on'.split(), preexec_fn=os.setpgrp, check=False)
+    subprocess.run(args='bluetoothctl discoverable on'.split(), preexec_fn=os.setpgrp, check=False)
+    subprocess.run(args='sudo btmgmt fast-conn on'.split(), preexec_fn=os.setpgrp, check=False)
 
     # Start metadata watcher
     src_config_folder = f"{utils.get_folder('config')}/srcs/{src}"
@@ -74,8 +74,8 @@ class Bluetooth(BaseStream):
       self.bt_proc = None
 
       # Power off Bluetooth and disable discoverability
-      subprocess.run(args='bluetoothctl discoverable off'.split(), preexec_fn=os.setpgrp)
-      subprocess.run(args='bluetoothctl power off'.split(), preexec_fn=os.setpgrp)
+      subprocess.run(args='bluetoothctl discoverable off'.split(), preexec_fn=os.setpgrp, check=False)
+      subprocess.run(args='bluetoothctl power off'.split(), preexec_fn=os.setpgrp, check=False)
 
       self._disconnect()
 
@@ -107,7 +107,7 @@ class Bluetooth(BaseStream):
         src_config_folder = f"{utils.get_folder('config')}/srcs/{self.src}"
         device_info_path = f'{src_config_folder}/btDevice'
         btcmd_args = f'{sys.executable} {utils.get_folder("streams")}/bluetooth.py --command={cmd} --device-info={device_info_path}'
-        subprocess.run(args=btcmd_args.split(), preexec_fn=os.setpgrp)
+        subprocess.run(args=btcmd_args.split(), preexec_fn=os.setpgrp, check=False)
       else:
         raise NotImplementedError(f'"{cmd}" is either incorrect or not currently supported')
     except Exception as e:

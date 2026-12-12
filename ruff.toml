@@ -21,6 +21,7 @@ select = [
   "B018",    # pointless-statement
   "C408",    # use-dict-literal
   "S113",    # missing-timeout
+  "ARG",     # unused-argument
   "UP034",   # superfluous-parens (only the cases ruff knows)
 ]
 ignore = [
@@ -35,7 +36,6 @@ ignore = [
   "PLR0914", # too-many-locals
   "PLR0916", # too-many-boolean-expressions
   "PLW0603", # global-statement
-  "PLW1510", # subprocess-run-without-check
   "PLW1509", # subprocess-popen-preexec-fn
   "PLR1711", # useless-return
   "PLW2901", # redefined-loop-name (pylint extension, not on by default)

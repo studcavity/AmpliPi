@@ -450,7 +450,7 @@ class TFTDisplay(Display):
     t = (v1 - v0) * factor - 273.15
     return t
 
-  def touch_callback(self, channel):
+  def touch_callback(self, _channel):
     # TODO: Debounce touches
     # Mask the interrupt since reading the position generates a false interrupt
     GPIO.remove_event_detect(self.t_irq_pin.id)

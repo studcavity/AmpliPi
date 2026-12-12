@@ -41,6 +41,12 @@ class InvalidStreamField(Exception):
     return repr(self.msg)
 
 
+class UnsupportedOperation(NotImplementedError):
+  """ Raised by the optional stream operations (browse, play, send_cmd) when a stream does not support them.
+      A NotImplementedError subclass so existing handlers keep working, and so linters don't treat the
+      base class methods as abstract methods every stream must override. """
+
+
 class Browsable:
   """ A stream that can be browsed for items """
   # technically does nothing but is a marker for streams that can be browsed
@@ -145,18 +151,22 @@ class BaseStream:
     """ Generic send_cmd function. If not implemented in a stream,
     and a command is sent, this error will be raised.
     """
-    raise NotImplementedError(f'{self.name} does not support commands')
+    del cmd
+    raise UnsupportedOperation(f'{self.name} does not support commands')
 
   def play(self, item: str):
     """ Play a BrowsableItem """
-    raise NotImplementedError()
+    del item
+    raise UnsupportedOperation(f'{self.name} does not support playing items')
 
   def browse(self, parent: Optional[int] = None, path: Optional[str] = None) -> List[models.BrowsableItem]:
     """ Browse the stream for items"""
-    raise NotImplementedError()
+    del parent, path
+    raise UnsupportedOperation(f'{self.name} does not support browsing')
 
   def validate_stream(self, **kwargs):
     """ Validate fields. If we have not implemented a validator, simply pass validation. """
+    del kwargs
     return True
 
 

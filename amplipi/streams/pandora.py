@@ -264,6 +264,7 @@ class Pandora(PersistentStream, Browsable):
 
   def browse(self, parent=None, path=None) -> List[models.BrowsableItem]:
     """ Browse the stream for items """
+    del parent, path  # stations are a flat list
     if len(self.stations) == 0:
       self.load_stations()
     return self.stations

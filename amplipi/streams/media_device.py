@@ -193,6 +193,7 @@ class MediaDevice(PersistentStream, Browsable):
     return source
 
   def browse(self, parent=None, path=None) -> List[models.BrowsableItem]:
+    del parent  # only path based browsing is supported
     browsables = []
     if path is None:
       if self.playing is None:

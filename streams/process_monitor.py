@@ -8,7 +8,7 @@ args = sys.argv[1:]
 print(f'Starting process monitor for process: {args}')
 
 
-def signal_handler(sig, frame):
+def signal_handler(sig, _frame):
   """Signal handler function that sends the received signal to the
    subprocess and exits the script for certain signals."""
   print(f'Forwarding signal {sig} to subprocess.', flush=True)

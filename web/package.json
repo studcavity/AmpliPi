@@ -13,6 +13,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "pretty": "prettier --no-semi --write \"./**/*.{js,jsx,ts,tsx,json,css,scss}\"",
+    "cy:backend": "cypress run --config specPattern=cypress/backend/**/*.cy.ts,baseUrl=http://127.0.0.1:5000",
     "cy:build": "VITE_BACKEND_VERSION=0.0.0-test vite build --outDir dist-cy",
     "cy:serve": "vite preview --outDir dist-cy --host 127.0.0.1 --port 4173 --strictPort",
     "cy:run": "npm run cy:build && start-server-and-test cy:serve http://127.0.0.1:4173 'cypress run'",

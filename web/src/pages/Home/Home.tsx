@@ -123,8 +123,6 @@ const Home = () => {
             )}
             {streamerOutputModalOpen && (
                 <StreamerOutputModal
-                    // @ts-expect-error BUG: StreamerOutputModal has no sourceId prop, it is ignored; intended fix: remove the prop
-                    sourceId={nextAvailableSource!}
                     onApply={async (customSourceId?: number) => {
                         const ret = await executeApplyAction(customSourceId);
                         if(ret?.ok){ret.json().then(s => setSystemState(s))};

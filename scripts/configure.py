@@ -94,8 +94,8 @@ _os_deps: Dict[str, Dict[str, Any]] = {
         ],
         'copy': [
           {
-            'from': 'config/10-udisks.pkla',
-            'to': '/etc/polkit-1/localauthority/50-local.d/10-udisks.pkla',
+            'from': 'config/10-udisks.rules',
+            'to': '/etc/polkit-1/rules.d/10-udisks.rules',
             'sudo': 'true',
           },
           {
@@ -518,10 +518,11 @@ def _install_os_deps(env, progress, deps=_os_deps.keys()) -> List[Task]:
           # wait for udev rules to fire and settle
           'udevadm settle'.split(),
       ]).run()])
-    # disable pulseaudio (it was muting some inputs and is not needed)
-    tasks += print_progress([Task('disable pulseaudio', multiargs=[
-        'systemctl --user mask pulseaudio.socket'.split(),
-        'systemctl --user mask pulseaudio.service'.split(),
+    # disable the desktop audio server (PipeWire on Bookworm, PulseAudio before); AmpliPi uses ALSA directly
+    # and Pulse was muting some inputs. Masking works even if the units are not installed.
+    tasks += print_progress([Task('disable pipewire', multiargs=[
+        f'systemctl --user mask {unit}'.split() for unit in
+        ('pipewire.socket', 'pipewire-pulse.socket', 'pipewire.service', 'pipewire-pulse.service', 'wireplumber.service')
     ]).run()])
     # serial port permission granting
     tasks.append(Task('Check serial permissions', 'groups'.split()).run())

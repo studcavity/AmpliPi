@@ -1,0 +1,6 @@
+// Let members of the users group mount and eject removable drives without a desktop session
+polkit.addRule(function(action, subject) {
+  if (action.id.indexOf("org.freedesktop.udisks2.") == 0 && subject.isInGroup("users")) {
+    return polkit.Result.YES;
+  }
+});

@@ -1,0 +1,47 @@
+---
+type: Playbook
+title: Developing and testing AmpliPi
+description: How to run the stack without hardware (mock modes), deploy to a real unit, which checks CI runs, and the code conventions contributors are expected to follow.
+tags: [development, testing, ci]
+sources:
+  - id: developing
+    resource: https://github.com/micro-nova/AmpliPi/blob/main/docs/DEVELOPING.md
+    title: docs/DEVELOPING.md
+  - id: test-script
+    resource: https://github.com/micro-nova/AmpliPi/blob/main/scripts/test
+    title: scripts/test
+  - id: ci
+    resource: https://github.com/micro-nova/AmpliPi/blob/main/.github/workflows/python-app.yml
+    title: Python CI workflow
+  - id: gh-773
+    resource: https://github.com/micro-nova/AmpliPi/pull/773
+    title: "PR #773: Use VSCode's python plugin to autoformat"
+  - id: gh-744
+    resource: https://github.com/micro-nova/AmpliPi/pull/744
+    title: "PR #744: tweaks for continuous integration runs"
+generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
+---
+
+# Trigger
+
+You want to change the backend, streams, web app or firmware.
+
+# Steps
+
+1. **No hardware?** `scripts/configure.py --python-deps` (optionally `--os-deps` for stream players), then `scripts/run_debug_webserver` (add `--mock-streams` if players are not installed; `--mock-ctrl` fakes the preamp). It serves the app on port 5000 instead of 80. Mock levels, from lightest: mocked audio + controller (web/API/basic streams), mocked controller with a USB 7.1 card (real stream integration), real unit.[^developing]
+2. **Real unit:** `scripts/deploy [USER@HOST]` (default `pi@amplipi.local`) builds and copies the working tree to `~/amplipi-dev` and installs dependencies (`--no-deps`, `--fw`, `--pw` flags). Node 18 is required for the web build; building *on* the Pi needs `NODE_OPTIONS=--max_old_space_size=768`. Or develop on the unit over SSH/VS Code remote ([docs/vscode_remote_dev.md](../../docs/vscode_remote_dev.md)).[^developing]
+3. **Web app:** `scripts/run_debug_frontend` / `npm run dev` in [`web/`](../../web/readme.md) (Vite). See [web app](web-app.md).
+4. **Before pushing:** `scripts/test` runs pylint, mypy, then pytest. Controller tests are run one scenario at a time because they share global state; live-stream tests (`-k _live`) need real audio sinks and are skipped in CI.[^test-script]
+
+# Conventions
+
+* **2-space indentation** in Python (pycodestyle `--indent-size=2`, ignoring E126/E501/E722/E121) — a deliberate house style; PR #773 added editor autoformat for it.[^ci][^gh-773]
+* Types are checked by mypy; pydantic models in [`models.py`](../../amplipi/models.py) are the API contract. CI runs on every PR (pycodestyle, pylint, mypy, pytest on mock hardware, ESLint for the web app, a CMake build of the firmware).[^ci]
+* PR template asks: tested? duplicates? docs/manual updated? CHANGELOG updated? tests added? Add your change to the "Future Release" section of [`CHANGELOG.md`](../../CHANGELOG.md) — the GitHub release notes are copied from it.
+* Hardware/firmware tests live in [`tests/`](../../tests/README.md) (`preamp.py`, `peak_detect.py`) and [`hw/tests/`](../../hw/tests/); CI cannot run them.[^gh-744]
+
+[^developing]: docs/DEVELOPING.md
+[^test-script]: scripts/test
+[^ci]: Python CI workflow
+[^gh-773]: PR #773: Use VSCode's python plugin to autoformat
+[^gh-744]: PR #744: tweaks for continuous integration runs

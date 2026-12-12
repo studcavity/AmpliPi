@@ -38,6 +38,7 @@
   * Sped up Python CI by splitting it into parallel jobs (pycodestyle, pylint, mypy, tests), caching pip and running the REST tests in parallel
   * Replaced pylint with ruff for Python linting; the type-inference based `pylint -E` checks (no-member, import-error, ...) are no longer run
   * CI web lint job installs with `npm ci` and caches npm downloads
+  * CI firmware build caches the ARM toolchain download
 * Web App
   * Add warning for older versions of the webapp running on newer backends
   * Solve bug relating to single-zone groups

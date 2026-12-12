@@ -48,19 +48,6 @@ const StreamerOutputModal = ({
     //     defaultSelected: false,
     // };
 
-    const setOutput = (output: Source) => {
-        fetch(`/api/sources/${output.id}`, {
-            method: "PATCH",
-            headers: {
-                "Content-type": "application/json",
-            },
-            body: JSON.stringify({
-                // @ts-expect-error BUG: streamId is undefined (ReferenceError if called; setOutput is unused); intended fix: take streamId as a parameter or remove the dead function
-                input: `stream=${streamId}`,
-            }),
-        });
-    };
-
     const outputItems = outputs.map((output) => {
         return StreamerOutputModalOutputItem({
             output: output,

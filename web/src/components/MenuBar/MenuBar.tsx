@@ -35,8 +35,7 @@ const MenuBar = ({ pageNumber }: { pageNumber: number }) => {
     const selectedSource = useStatusStore(s => s.status!.sources[selectedSourceId]);
     const sourceInputType = getSourceInputType(selectedSource);
     const sourceIsInactive = sourceInputType === "none" || sourceInputType == "unknown";
-    // @ts-expect-error BUG: compares number stream id to string with ==; intended fix: Number(selectedSource.input.split("=")[1])
-    const isSourceBrowsable = useStatusStore((s) => sourceIsInactive?false:s.status!.streams.filter(i=>i.id==selectedSource.input.split("=")[1])[0].browsable);
+    const isSourceBrowsable = useStatusStore((s) => sourceIsInactive?false:s.status!.streams.filter(i=>i.id===Number(selectedSource.input.split("=")[1]))[0].browsable);
 
     return (
         <div className="bar">

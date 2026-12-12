@@ -76,8 +76,7 @@ const Browse = () => {
         //TODO: make recursively render children
 
         const selectedSource = useStatusStore((s) => s.status!.sources[selectedSourceId]);
-        // @ts-expect-error BUG: compares number stream id to string sid with ==; intended fix: Number(sid)
-        const stream = useStatusStore((s) => s.status!.streams.filter(i => i.id == sid)[0]);
+        const stream = useStatusStore((s) => s.status!.streams.filter(i => i.id === Number(sid))[0]);
 
         let playing = selectedSource.info!.station != null ? selectedSource.info!.station : selectedSource.info!.track;
 
@@ -90,8 +89,7 @@ const Browse = () => {
                 onClick={() => {
                     loading.current = true;
                     reloading.current = true;
-                    // @ts-expect-error BUG: sid is a string but setBrowsableStreamSong expects a number stream id; intended fix: Number(sid)
-                    setBrowsableStreamSong(sid, item.id, setPath).then(()=>{
+                    setBrowsableStreamSong(Number(sid), item.id, setPath).then(()=>{
                         loading.current = false;
                         reloading.current = false;
                     });

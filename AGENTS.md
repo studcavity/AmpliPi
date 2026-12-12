@@ -12,6 +12,10 @@ or the code.
   and rationale behind decisions. Start at [`okf/index.md`](okf/index.md).
 * The code is authoritative; the OKF links to it rather than copying it. If they
   disagree, trust the code and fix the OKF.
+* Documentation outside the OKF (`docs/`, READMEs, the manual, `CHANGELOG.md`, ...) stays
+  the source of truth for its topic. Unless the user asks otherwise, keep updating it in
+  place when a change affects it; do not move its content into the OKF. The OKF only points
+  to it ([`okf/operations/documentation-map.md`](okf/operations/documentation-map.md)).
 * Contributor basics: [`docs/DEVELOPING.md`](docs/DEVELOPING.md),
   [`NEW_RELEASE.md`](NEW_RELEASE.md), `CHANGELOG.md` (add your change under
   "Future Release").

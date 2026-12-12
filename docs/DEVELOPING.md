@@ -5,6 +5,14 @@ Thanks for considering developing for AmpliPi. We appreciate your support!
 ## Developing the webapp
   To develop for the webapp, you will need to install nodejs and any dependencies for [ReactJS](https://react.dev/)
 
+## Commit messages
+
+We prefer [Conventional Commits](https://www.conventionalcommits.org/): start the subject with a
+type, then a short summary, for example `fix: send zone volume limits as numbers` or
+`feat: add Cypress regression tests`. Common types are `feat`, `fix`, `docs`, `test`, `ci`,
+`refactor`, `style` and `chore`; add a scope when it helps (`fix(web): ...`). This is a preference,
+not a requirement, and older history does not follow it.
+
 ## Developing on a separate computer
 
 This allows remote development with the ability to test changes on your AmpliPi

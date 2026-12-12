@@ -19,6 +19,7 @@
   * Added a `tsgo` type check (`npm run typecheck`) and typescript-eslint to the ESLint CI job
   * Added self-hosted Cypress visual and integration regression tests against a stubbed API (`npm run cy:run`) and end to end tests against the mock-controller backend (`npm run cy:backend`), run in CI on Ubuntu 26.04
   * Changed `AGENTS.md` to require a `CHANGELOG.md` line per material change in every PR and to log changes there instead of `okf/log.md`
+  * Documented a preference for conventional commits in `docs/DEVELOPING.md`, added the documentation that lived outside the OKF bundle to it, and told agents to keep that documentation as the source of truth
   * Split `CHANGELOG.md` at the commit this work branched from, with a new Future Release section above it
 
 # [micro-nova/AmpliPi#f3e7db81](https://github.com/micro-nova/AmpliPi/commit/f3e7db81d8d3403184cd3d2936f307ee6c3ea823)

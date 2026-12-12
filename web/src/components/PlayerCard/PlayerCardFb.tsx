@@ -18,10 +18,9 @@ import { getSourceZones } from "@/pages/Home/Home";
 
 interface PlayerCardFbProps {
     sourceId: number;
-    setVol?: (sourceId: number, event: Event, vol: number) => void;
 }
 
-const PlayerCardFb = ({ sourceId, setVol }: PlayerCardFbProps) => {
+const PlayerCardFb = ({ sourceId }: PlayerCardFbProps) => {
     const zones = getSourceZones(
         sourceId,
         useStatusStore((s) => s.status!.zones)
@@ -103,13 +102,7 @@ const PlayerCardFb = ({ sourceId, setVol }: PlayerCardFbProps) => {
                 </div>
 
                 { !is_streamer && zones.length > 0 && (
-                    <CardVolumeSlider
-                        sourceId={sourceId}
-                        // @ts-expect-error BUG: CardVolumeSlider has no onChange prop and setVol is never passed to PlayerCardFb, so this is dead code; intended fix: remove onChange/setVol
-                        onChange={(event: Event, vol: number) => {
-                            setVol!(sourceId, event, vol);
-                        }}
-                    />
+                    <CardVolumeSlider sourceId={sourceId} />
                 )}
             </div>
 

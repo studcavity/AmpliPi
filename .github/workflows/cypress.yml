@@ -2,6 +2,7 @@
 # against a stubbed API (web/cypress/fixtures/status.json) on the GitHub runner, so it
 # needs no hardware, no backend and no external visual-testing service.
 # A second job runs end to end specs against the real backend with a mock controller.
+# A third job runs the integration specs in Chrome, Firefox and WebKit (Safari's engine).
 # Baseline screenshots are committed in web/cypress/snapshots; re-record them with
 # `npm run cy:update` (see web/readme.md) when a UI change is intended.
 
@@ -73,3 +74,33 @@ jobs:
       - name: show backend log
         if: failure()
         run: tail -n 100 backend.log
+
+  cross-browser:
+    name: Run Cypress integration tests in ${{ matrix.browser }}
+    runs-on: ubuntu-26.04
+    # Cypress' WebKit support is experimental: report it, but don't block on it
+    continue-on-error: ${{ matrix.browser == 'webkit' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, firefox, webkit]
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - name: install modules
+        run: npm ci
+      - name: cache Cypress binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+      - name: install WebKit
+        if: matrix.browser == 'webkit'
+        run: npx playwright install --with-deps webkit
+      # the screenshot baselines are per browser engine, so only the (visual-free) integration specs run here
+      - name: run Cypress
+        run: npm run cy:cross
+        env:
+          BROWSER: ${{ matrix.browser }}

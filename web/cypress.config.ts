@@ -6,6 +6,8 @@ import { addMatchImageSnapshotPlugin } from "@simonsmith/cypress-image-snapshot/
 export default defineConfig({
     e2e: {
         baseUrl: "http://127.0.0.1:4173",
+        // WebKit (Safari's engine) support is experimental in Cypress, see the cross-browser CI job
+        experimentalWebKitSupport: true,
         video: false,
         screenshotOnRunFailure: false,
         setupNodeEvents(on, config) {

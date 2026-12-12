@@ -235,6 +235,7 @@ class _Preamps:
         preamp:     preamp unit number [2,6]
         bootloader: if True set BOOT0 pin
     """
+    del bootload  # not used until expander firmware support is released
     assert 2 <= preamp <= 6
     # TODO: release firmware and add support here
 
@@ -597,7 +598,7 @@ class Mock:
       assert isinstance(flag, bool)
     return True
 
-  def update_zone_mutes(self, zone, mutes):
+  def update_zone_mutes(self, _zone, mutes):
     """ Update the mute level to all of the zones
 
       Args:
@@ -615,7 +616,7 @@ class Mock:
         assert isinstance(mutes[preamp * 6 + zid], bool)
     return True
 
-  def update_zone_sources(self, zone, sources):
+  def update_zone_sources(self, _zone, sources):
     """ Update the sources to all of the zones
 
       Args:
@@ -651,7 +652,7 @@ class Mock:
     assert models.MIN_VOL_DB <= vol <= models.MAX_VOL_DB
     return True
 
-  def exists(self, zone):
+  def exists(self, _zone):
     return True
 
 

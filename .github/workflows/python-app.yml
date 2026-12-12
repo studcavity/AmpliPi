@@ -21,7 +21,8 @@ jobs:
         # E121: continuation line under-indented for hanging indent, see E126
         pycodestyle --ignore=E126,E501,E722,E121 --indent-size=2 amplipi/ scripts/ hw/ docs/ streams/
 
-  # ruff replaces pylint; it analyzes the source without importing it, so it needs no dependencies
+  # ruff replaces pylint; it analyzes the source without importing it, so it needs no dependencies.
+  # pylint stays only for abstract-method, which ruff has no equivalent of.
   ruff:
     name: Lint with ruff
     runs-on: ubuntu-22.04
@@ -33,6 +34,8 @@ jobs:
     - run: |
         pip install "$(grep '^ruff==' requirements.txt)" # same pin as scripts/test
         ruff check amplipi streams scripts/increment_auto_off.py
+        pip install "$(grep '^pylint==' requirements.txt)"
+        pylint amplipi streams --disable=all --enable=abstract-method
 
   mypy:
     name: Lint with mypy, static type checker

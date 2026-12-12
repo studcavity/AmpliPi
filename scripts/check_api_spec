@@ -35,7 +35,7 @@ def main(path: str) -> int:
   """ Compare the committed spec at path to the generated one """
   with open(path, encoding='utf-8') as spec_file:
     committed = dump(yaml.safe_load(spec_file))
-  generated = dump(yaml.safe_load(app.create_yaml_doc(add_test_docs=False)))
+  generated = dump(yaml.safe_load(app.create_yaml_doc()))
   if committed == generated:
     print('API spec is up to date')
     return 0

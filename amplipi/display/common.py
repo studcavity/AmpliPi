@@ -35,6 +35,10 @@ def request_params() -> Optional[Dict]:
   return None
 
 
+class UnsupportedDisplayOperation(NotImplementedError):
+  """Raised by optional display operations a display does not support (not abstract methods every display must override)"""
+
+
 class Display:
   """Abstract External Display
   Used to display system information like password and IP address"""
@@ -46,7 +50,7 @@ class Display:
 
   def display_delivery_message(self):
     """Display the delivery message and exit"""
-    raise NotImplementedError('Display.display_delivery_message')
+    raise UnsupportedDisplayOperation('Display.display_delivery_message')
 
   def run(self):
     """Called after a successful init. Should handle the rendering
@@ -244,7 +248,7 @@ def get_status(url: str, no_serial_ok: bool = False, emoji: bool = True, max_len
     result_status = st
 
   # Check if API is running
-  api_on = subprocess.run("systemctl --user is-active amplipi.service".split(), stdout=subprocess.DEVNULL)
+  api_on = subprocess.run("systemctl --user is-active amplipi.service".split(), stdout=subprocess.DEVNULL, check=False)
   if api_on.returncode != 0:
     return DisplayError.NO_AMPLIPI_SERVICE, None, 0
 

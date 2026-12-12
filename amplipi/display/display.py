@@ -59,8 +59,8 @@ def main():
           sys.exit(0)
 
         # register signal handlers to stop the display when the service is stopped
-        signal.signal(signal.SIGTERM, lambda signum, frame: disp.stop())
-        signal.signal(signal.SIGINT, lambda signum, frame: disp.stop())
+        signal.signal(signal.SIGTERM, lambda *_: disp.stop())
+        signal.signal(signal.SIGINT, lambda *_: disp.stop())
         disp.run()
       else:
         log.debug(f'Failed to initialize {type(disp)}')

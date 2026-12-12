@@ -28,6 +28,7 @@ MIN_STOP_TIME = 10  # seconds
 
 def metadata_reader(metadata_path: str, album_art_dir: str, service: SSDPDevice, debug: bool = False):
   """ Read metadata from the upnp AVTransport and write it to a file. """
+  del debug  # logging is configured by the caller
   last_file = ''           # last cover art file downloaded
   stop_counter = 0         # counter to prevent empty metadata on transitions
   metadata = {"state": "stopped",  # metadata dict to write to file
@@ -116,6 +117,7 @@ def metadata_reader(metadata_path: str, album_art_dir: str, service: SSDPDevice,
 # Blocks until a line is put in the fifo, then executes the command in that line.
 def command_executor(fifo_path: str, service: SSDPDevice, debug: bool = False):
   """ Execute commands from the fifo file. """
+  del debug  # logging is configured by the caller
   # if fifo does not exist, create it
   if not os.path.exists(fifo_path):
     os.mkfifo(fifo_path)

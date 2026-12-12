@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Fail if docs/amplipi_api.yaml no longer describes the API the code serves.
+
+The generated spec embeds examples taken from the running (default) config, and the committed
+one carries hand-edited examples, so examples are ignored: only paths, parameters and schemas
+are compared. Fix a failure with `scripts/create_spec`.
+"""
+import difflib
+import os
+import sys
+import tempfile
+
+import yaml
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+# pylint: disable=wrong-import-position
+from amplipi import app  # noqa: E402
+
+
+def strip_examples(node):
+  """ Recursively drop example values """
+  if isinstance(node, dict):
+    return {k: strip_examples(v) for k, v in node.items() if k not in ('example', 'examples')}
+  if isinstance(node, list):
+    return [strip_examples(v) for v in node]
+  return node
+
+
+def dump(spec) -> str:
+  """ Stable text form of a spec, for diffing """
+  return yaml.safe_dump(strip_examples(spec), sort_keys=True)
+
+
+def main(path: str) -> int:
+  """ Compare the committed spec at path to the generated one """
+  with open(path, encoding='utf-8') as spec_file:
+    committed = dump(yaml.safe_load(spec_file))
+  generated = dump(yaml.safe_load(app.create_yaml_doc(add_test_docs=False)))
+  if committed == generated:
+    print('API spec is up to date')
+    return 0
+  sys.stdout.writelines(difflib.unified_diff(committed.splitlines(True), generated.splitlines(True),
+                                             'docs/amplipi_api.yaml', 'generated', n=2))
+  print('\nAPI spec is out of date, run scripts/create_spec and commit the result')
+  return 1
+
+
+if __name__ == '__main__':
+  sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else 'docs/amplipi_api.yaml'))

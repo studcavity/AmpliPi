@@ -4788,10 +4788,7 @@ paths:
           description: Stream ID
         name: gid
         in: path
-        examples:
-          Evens:
-            value: 100
-            summary: Evens
+        examples: {}
       responses:
         '200':
           description: Successful Response
@@ -4848,10 +4845,7 @@ paths:
           description: Stream ID
         name: gid
         in: path
-        examples:
-          Evens:
-            value: 100
-            summary: Evens
+        examples: {}
       responses:
         '200':
           description: Successful Response
@@ -5290,10 +5284,7 @@ paths:
           description: Stream ID
         name: gid
         in: path
-        examples:
-          Evens:
-            value: 100
-            summary: Evens
+        examples: {}
       requestBody:
         content:
           application/json:
@@ -5993,6 +5984,12 @@ paths:
           Groove Salad:
             value: 1000
             summary: Groove Salad - internetradio
+          AmpliPro 1:
+            value: 1003
+            summary: AmpliPro 1 - airplay
+          AmpliPro 2:
+            value: 1004
+            summary: AmpliPro 2 - airplay
       responses:
         '200':
           description: Successful Response
@@ -6085,6 +6082,12 @@ paths:
           Groove Salad:
             value: 1000
             summary: Groove Salad - internetradio
+          AmpliPro 1:
+            value: 1003
+            summary: AmpliPro 1 - airplay
+          AmpliPro 2:
+            value: 1004
+            summary: AmpliPro 2 - airplay
       responses:
         '200':
           description: Successful Response
@@ -6542,6 +6545,12 @@ paths:
           Groove Salad:
             value: 1000
             summary: Groove Salad - internetradio
+          AmpliPro 1:
+            value: 1003
+            summary: AmpliPro 1 - airplay
+          AmpliPro 2:
+            value: 1004
+            summary: AmpliPro 2 - airplay
       requestBody:
         content:
           application/json:
@@ -7030,6 +7039,12 @@ paths:
           Groove Salad:
             value: 1000
             summary: Groove Salad - internetradio
+          AmpliPro 1:
+            value: 1003
+            summary: AmpliPro 1 - airplay
+          AmpliPro 2:
+            value: 1004
+            summary: AmpliPro 2 - airplay
       responses:
         '200':
           description: Successful Response
@@ -7486,8 +7501,14 @@ paths:
             value: 999
             summary: Input 4 - rca
           Groove Salad:
-            value: 1003
+            value: 1000
             summary: Groove Salad - internetradio
+          AmpliPro 1:
+            value: 1003
+            summary: AmpliPro 1 - airplay
+          AmpliPro 2:
+            value: 1004
+            summary: AmpliPro 2 - airplay
       - description: ID of the browsable item to browse
         required: true
         schema:
@@ -7567,8 +7588,14 @@ paths:
             value: 999
             summary: Input 4 - rca
           Groove Salad:
-            value: 1003
+            value: 1000
             summary: Groove Salad - internetradio
+          AmpliPro 1:
+            value: 1003
+            summary: AmpliPro 1 - airplay
+          AmpliPro 2:
+            value: 1004
+            summary: AmpliPro 2 - airplay
       requestBody:
         content:
           application/json:
@@ -7648,8 +7675,14 @@ paths:
             value: 999
             summary: Input 4 - rca
           Groove Salad:
-            value: 1003
+            value: 1000
             summary: Groove Salad - internetradio
+          AmpliPro 1:
+            value: 1003
+            summary: AmpliPro 1 - airplay
+          AmpliPro 2:
+            value: 1004
+            summary: AmpliPro 2 - airplay
       requestBody:
         content:
           application/json:
@@ -10432,31 +10465,6 @@ paths:
       security:
       - APIKeyCookie: []
       - APIKeyQuery: []
-  /api/alert/hide:
-    patch:
-      summary: Hide Alert
-      operationId: hide_alert_api_alert_hide_patch
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/Alert'
-        required: true
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema: {}
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-      security:
-      - APIKeyCookie: []
-      - APIKeyQuery: []
   /api/info:
     get:
       tags:
@@ -10496,6 +10504,52 @@ paths:
                     - fmradio
                     connected_drives:
                     - /media/7FA5-ECB4
+      security:
+      - APIKeyCookie: []
+      - APIKeyQuery: []
+  /api/info/alerts/hide:
+    patch:
+      summary: Hide Alert
+      description: Hide an Alert based on the Alert's message
+      operationId: hide_alert_api_info_alerts_hide_patch
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Alert'
+            examples:
+              Example Alert:
+                value:
+                  message: Writing data to the I2C bus has failed multiple times,
+                    please contact AmpliPi Support at mailto:support@micro-nova.com
+                  severity: error
+                  hidden: false
+                  timestamp: '2026-05-26T19:28:57.907099+00:00'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Hide Alert Api Info Alerts Hide Patch
+                type: array
+                items:
+                  $ref: '#/components/schemas/Alert'
+              examples:
+                Example Alert:
+                  value:
+                    message: Writing data to the I2C bus has failed multiple times,
+                      please contact AmpliPi Support at mailto:support@micro-nova.com
+                    severity: error
+                    hidden: false
+                    timestamp: '2026-05-26T19:28:57.907099+00:00'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
       security:
       - APIKeyCookie: []
       - APIKeyQuery: []
@@ -10561,6 +10615,14 @@ components:
           title: Timestamp
           type: string
           format: date-time
+      examples:
+        Example Alert:
+          value:
+            message: Writing data to the I2C bus has failed multiple times, please
+              contact AmpliPi Support at mailto:support@micro-nova.com
+            severity: error
+            hidden: false
+            timestamp: '2026-05-26T19:28:57.907099+00:00'
     AlertLevel:
       title: AlertLevel
       enum:
@@ -10825,24 +10887,6 @@ components:
 
 
         Volume, mute, and source_id fields are aggregates of the member zones.'
-      creation_examples:
-        Upstairs Group:
-          value:
-            name: Upstairs
-            zones:
-            - 1
-            - 2
-            - 3
-            - 4
-            - 5
-        Downstairs Group:
-          value:
-            name: Downstairs
-            zones:
-            - 6
-            - 7
-            - 8
-            - 9
       examples:
         Upstairs Group:
           value:
@@ -10867,6 +10911,24 @@ components:
             - 9
             vol_delta: -30
             vol_f: 0.63
+      creation_examples:
+        Upstairs Group:
+          value:
+            name: Upstairs
+            zones:
+            - 1
+            - 2
+            - 3
+            - 4
+            - 5
+        Downstairs Group:
+          value:
+            name: Downstairs
+            zones:
+            - 6
+            - 7
+            - 8
+            - 9
     GroupUpdate:
       title: GroupUpdate
       type: object
@@ -11574,9 +11636,10 @@ components:
 
         In addition to most of the configuration found in Status, this can contain
         commands as well that configure the state of different streaming services.'
-      creation_examples:
-        Add Mute All:
+      examples:
+        Mute All:
           value:
+            id: 10000
             name: Mute All
             state:
               zones:
@@ -11592,10 +11655,9 @@ components:
                 mute: true
               - id: 5
                 mute: true
-      examples:
-        Mute All:
+      creation_examples:
+        Add Mute All:
           value:
-            id: 10000
             name: Mute All
             state:
               zones:
@@ -11868,6 +11930,7 @@ components:
             mute: true
             vol: -80
             vol_f: 0.0
+            vol_f_overflow: 0.0
             vol_min: -80
             vol_max: 0
             disabled: false
@@ -11877,6 +11940,7 @@ components:
             mute: true
             vol: -80
             vol_f: 0.0
+            vol_f_overflow: 0.0
             vol_min: -80
             vol_max: 0
             disabled: false
@@ -11886,6 +11950,7 @@ components:
             mute: true
             vol: -80
             vol_f: 0.0
+            vol_f_overflow: 0.0
             vol_min: -80
             vol_max: 0
             disabled: false
@@ -11895,6 +11960,7 @@ components:
             mute: true
             vol: -80
             vol_f: 0.0
+            vol_f_overflow: 0.0
             vol_min: -80
             vol_max: 0
             disabled: false
@@ -11904,6 +11970,7 @@ components:
             mute: true
             vol: -80
             vol_f: 0.0
+            vol_f_overflow: 0.0
             vol_min: -80
             vol_max: 0
             disabled: false
@@ -11913,6 +11980,7 @@ components:
             mute: true
             vol: -80
             vol_f: 0.0
+            vol_f_overflow: 0.0
             vol_min: -80
             vol_max: 0
             disabled: false
@@ -12451,6 +12519,47 @@ components:
           type: boolean
           description: This stream can be paused, only used on FilePlayers
       description: 'Digital stream such as Pandora, AirPlay or Spotify '
+      examples:
+        Regina Spektor Radio:
+          value:
+            id: 90890
+            name: Regina Spektor Radio
+            password: ''
+            station: '4473713754798410236'
+            status: connected
+            type: pandora
+            user: example1@micro-nova.com
+            browsable: true
+        Matt and Kim Radio (disconnected):
+          value:
+            id: 90891
+            info:
+              details: No info available
+            name: Matt and Kim Radio
+            password: ''
+            station: '4610303469018478727'
+            status: disconnected
+            type: pandora
+            user: example2@micro-nova.com
+            browsable: true
+        AirPlay (connected):
+          value:
+            id: 44590
+            info:
+              details: No info available
+            name: Jason's iPhone
+            status: connected
+            type: airplay
+            browsable: false
+        AirPlay (disconnected):
+          value:
+            id: 4894
+            info:
+              details: No info available
+            name: Rnay
+            status: disconnected
+            type: airplay
+            browsable: false
       creation_examples:
         Add Beatles Internet Radio Station:
           value:
@@ -12528,47 +12637,6 @@ components:
             type: lms
             server: mylmsserver
             port: 9000
-      examples:
-        Regina Spektor Radio:
-          value:
-            id: 90890
-            name: Regina Spektor Radio
-            password: ''
-            station: '4473713754798410236'
-            status: connected
-            type: pandora
-            user: example1@micro-nova.com
-            browsable: true
-        Matt and Kim Radio (disconnected):
-          value:
-            id: 90891
-            info:
-              details: No info available
-            name: Matt and Kim Radio
-            password: ''
-            station: '4610303469018478727'
-            status: disconnected
-            type: pandora
-            user: example2@micro-nova.com
-            browsable: true
-        AirPlay (connected):
-          value:
-            id: 44590
-            info:
-              details: No info available
-            name: Jason's iPhone
-            status: connected
-            type: airplay
-            browsable: false
-        AirPlay (disconnected):
-          value:
-            id: 4894
-            info:
-              details: No info available
-            name: Rnay
-            status: disconnected
-            type: airplay
-            browsable: false
     StreamCommand:
       title: StreamCommand
       enum:
@@ -12713,6 +12781,16 @@ components:
           type: number
           description: Output volume as a floating-point scalar from 0.0 to 1.0 representing
             MIN_VOL_DB to MAX_VOL_DB
+          default: 0.0
+        vol_f_overflow:
+          title: Vol F Overflow
+          maximum: 1.0
+          minimum: -1.0
+          type: number
+          description: Output volume as a floating-point scalar that has a range equal
+            to MIN_VOL_F - MAX_VOL_F in both directions from zero, and is used to
+            keep track of the relative distance between two or more zone volumes when
+            they would otherwise have to exceed their VOL_F range
           default: 0.0
         vol_min:
           title: Vol Min

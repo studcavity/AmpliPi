@@ -19,11 +19,10 @@ or the code.
 ## Keep the OKF current
 
 At the end of every milestone, **just before committing**, update `okf/` for any
-detail your change altered (behavior, ids, ports, files, rationale), add a line to
-[`okf/log.md`](okf/log.md), and run the OKF validator
+detail your change altered (behavior, ids, ports, files, rationale), and run the OKF validator
 (`python3 <okf-generate skill>/scripts/validate.py okf`). Do not mark content you
 wrote as human-verified. Only record facts you can source; mark inference as
-inference.
+inference. Changes are logged in `CHANGELOG.md`, not in an OKF log file.
 
 ## Constitution: ponytail
 

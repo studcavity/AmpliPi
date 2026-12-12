@@ -1,9 +1,7 @@
 import React from "react";
 import "./StreamerOutputBadge.scss";
-import { getSourceZones } from "@/pages/Home/Home";
 import { useStatusStore } from "@/App";
 import Chip from "../Chip/Chip";
-import { getFittestRep } from "@/utils/GroupZoneFiltering";
 import type { Source } from "@/types";
 
 interface StreamerOutputChipProps {

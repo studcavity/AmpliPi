@@ -19,15 +19,15 @@ const SongInfo = ({
     return (
         <div className="song-info" {...props}>
             <div ref={artistRef} className={"artist-name"}>
-                <CustomMarquee children={info.artist} containerRef={artistRef} />
+                <CustomMarquee containerRef={artistRef}>{info.artist}</CustomMarquee>
             </div>
 
             <div ref={albumRef} className={"album-name"}>
-                <CustomMarquee children={info.album} containerRef={albumRef} />
+                <CustomMarquee containerRef={albumRef}>{info.album}</CustomMarquee>
             </div>
 
             <div ref={trackRef} className={"track-name"}>
-                <CustomMarquee children={info.track} containerRef={trackRef} />
+                <CustomMarquee containerRef={trackRef}>{info.track}</CustomMarquee>
             </div>
         </div>
     );

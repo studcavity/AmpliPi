@@ -21,7 +21,7 @@ jobs:
       - name: install modules
         run: npm i
       - name: run eslint
-        run: npx eslint src
+        run: npx eslint src --ext .ts,.tsx
       - name: type check
         run: npm run typecheck
       - name: build

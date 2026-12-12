@@ -23,7 +23,7 @@ const StreamBar = ({ sourceId, onClick }: StreamBarProps) => {
     // code will be shared with StreamBadge, should be put somewhere else and imported
     return (
         <div onClick={onClick} className="stream-bar">
-            <div className="stream-bar-name" ref={nameRef}><CustomMarquee children={name} containerRef={nameRef} /></div>
+            <div className="stream-bar-name" ref={nameRef}><CustomMarquee containerRef={nameRef}>{name}</CustomMarquee></div>
             <img src={icon} className="stream-bar-icon" alt="stream icon" />
         </div>
     );

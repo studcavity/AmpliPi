@@ -39,7 +39,7 @@ while True:
   except KeyboardInterrupt:
     # If the user presses Ctrl-C, send the interrupt signal to the subprocess
     proc.send_signal(signal.SIGINT)
-    print(f'Process interrupted with KeyboardInterrupt. Stopping...', flush=True)
+    print('Process interrupted with KeyboardInterrupt. Stopping...', flush=True)
     break
 
   except Exception as e:

@@ -41,7 +41,7 @@ class DisplayError(IntEnum):
 def set_custom_display_status(status: DisplayStatus) -> None:
   """Set a custom status for the amplipi system info, as either a string status or int error code, optionally with an expiration date/time"""
   try:
-    with open(STATUS_FILENAME, "w+") as f:
+    with open(STATUS_FILENAME, "w+", encoding='utf-8') as f:
       f.write(str(status.status) + "," + str(status.expiration))
   except Exception as e:
     log.error(f'Failed to set status {status.status}: {e}')

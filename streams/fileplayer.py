@@ -23,7 +23,7 @@ if args.test:
   config += " --alsa-audio-device null"
 elif args.output:
   alsa_device = args.output
-  config += " --alsa-audio-device {}".format(alsa_device)
+  config += f" --alsa-audio-device {alsa_device}"
 
 log_file: Optional[IO[Any]] = None
 if args.log:
@@ -52,7 +52,7 @@ def update_info(info) -> bool:
       info_file.write(json.dumps(info))
     return True
   except Exception:
-    log('Error: %s' % sys.exc_info()[1])
+    log(f'Error: {sys.exc_info()[1]}')
     return False
 
 
@@ -70,7 +70,7 @@ instance = vlc.Instance(config.split())
 try:
   media = instance.media_new(args.url)
 except (AttributeError, NameError) as e:
-  log('%s: %s (%s LibVLC %s)' % (e.__class__.__name__, e, sys.argv[0], vlc.libvlc_get_version()))
+  log(f'{e.__class__.__name__}: {e} ({sys.argv[0]} LibVLC {vlc.libvlc_get_version()})')
   if args.song_info:
     update_info({
       'track': '',
@@ -187,18 +187,18 @@ while True:
   try:
     state = str(player.get_state())
 
-    if state == 'State.Playing' or state == 'State.Paused':
+    if state in ('State.Playing', 'State.Paused'):
       try:
         cmd_file = open(args.cmd, 'r', encoding='utf-8')
         if cmd_file:
           cmd = cmd_file.readline()
           if cmd == 'play':
-              player.set_pause(False)
+            player.set_pause(False)
           elif cmd == 'pause':
-              player.set_pause(True)
+            player.set_pause(True)
         cmd_file.close()
       except:
-        open(args.cmd, 'x')
+        open(args.cmd, 'x', encoding='utf-8')
 
       latest_info = {
         'track': '',
@@ -248,13 +248,13 @@ while True:
         if args.song_info:
           update_info(cur_info)
     elif state == 'State.Ended':
-        if args.song_info:
-          update_info({
-            'track': '',
-            'artist': '',
-            'station': '',
-            'state': 'ENDED'})
-        sys.exit(0)
+      if args.song_info:
+        update_info({
+          'track': '',
+          'artist': '',
+          'station': '',
+          'state': 'ENDED'})
+      sys.exit(0)
     else:
       if args.test:
         log('fail')
@@ -266,12 +266,12 @@ while True:
         }
         if args.song_info:
           update_info(cur_info)
-        log('State: %s' % state)
+        log(f'State: {state}')
         sys.exit(1)
       restart_vlc()
 
   except Exception:
-    log('Error: %s' % sys.exc_info()[1])
+    log(f'Error: {sys.exc_info()[1]}')
     if args.test:
       log('fail')
       if args.song_info:

@@ -2,11 +2,8 @@
 """ EInk display handler """
 
 import math
-import json
 import datetime
-import os
 
-from collections import namedtuple
 import sys
 import pathlib
 from time import sleep
@@ -156,7 +153,7 @@ class EInkDisplay(Display):
       interval = (5 / 4) * self.char_height
       start = interval / 4
       if info.status_code == 0:
-        draw.text((0, start + 0 * interval), f'AMPLIPI WEB SERVER DOWN!', font=self.font, fill=0)
+        draw.text((0, start + 0 * interval), 'AMPLIPI WEB SERVER DOWN!', font=self.font, fill=0)
       else:
         draw.text((0, start + 0 * interval), f'Host: {info.hostname}', font=self.font, fill=0)
       draw.text((0, start + 1 * interval), f'IP:   {info.ip}', font=self.font, fill=0)
@@ -171,7 +168,7 @@ class EInkDisplay(Display):
       else:
         draw.text((0, start + 2 * interval), f'SN:   {info.serial_number} {expander_string}', font=self.font, fill=0)
 
-      if type(info.status_code) is str:
+      if isinstance(info.status_code, str):
         draw.text((0, start + 3 * interval), f'Status: {info.status_code}', font=self.font, fill=0)
         if info.status_code != STARTUP_MSG and self._boot:
           self._boot = False

@@ -176,13 +176,12 @@ def read_metadata(url) -> Optional[Track]:
   if response.status_code == 200:
     # Parse the metadata from the response
     return Status.from_dict(response.json())
-  elif response.status_code == 204:
+  if response.status_code == 204:
     # the metadata isn't populated yet
     return Status(stopped=True)
-  else:
-    # If the request failed, print an error message
-    print(f"Failed to retrieve metadata from {endpoint}. Status code: {response.status_code}")
-    return Status()
+  # If the request failed, print an error message
+  print(f"Failed to retrieve metadata from {endpoint}. Status code: {response.status_code}")
+  return Status()
 
 
 def watch_metadata(url, metadata_file, debug=False) -> None:
@@ -239,7 +238,7 @@ if __name__ == "__main__":
 
   args = parser.parse_args()
 
-  while (True):
+  while True:
     try:
       watch_metadata(args.url, args.metadata_file, args.debug)
     except (KeyboardInterrupt, SystemExit):

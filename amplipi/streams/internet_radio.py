@@ -62,7 +62,7 @@ class InternetRadio(BaseStream):
     if self.url.split('.')[-1] in PLAYLIST_TYPES:
       logger.info('Playlist detected, attempting to get playlist...')
       try:
-        req = requests.get(self.url)
+        req = requests.get(self.url, timeout=10)
         urls = re.compile(r'(http.*?)[\r\n]').findall(req.text)
         if len(urls) > 0:
           self.url = urls[0]

@@ -41,7 +41,8 @@ from .fm_radio import FMRadio
 from .lms import LMS
 from .bluetooth import Bluetooth
 from .media_device import MediaDevice
-from .base_streams import *  # pylint: disable=wildcard-import we need to import these so they are accessible
+# we need to import these so they are accessible
+from .base_streams import *  # pylint: disable=wildcard-import
 
 # We use Popen for long running process control this error is not useful:
 # pylint: disable=consider-using-with
@@ -93,9 +94,9 @@ def build_stream(stream: models.Stream, mock: bool = False, validate: bool = Tru
     return FMRadio(name, args['freq'], args.get('logo'), disabled=disabled, mock=mock)
   if stream.type == 'lms':
     return LMS(name, args.get('server'), args.get("port"), disabled=disabled, mock=mock)
-  elif stream.type == 'bluetooth':
+  if stream.type == 'bluetooth':
     return Bluetooth(name, disabled=disabled, mock=mock)
-  elif stream.type == 'mediadevice':
+  if stream.type == 'mediadevice':
     return MediaDevice(name, args.get('url'), disabled=disabled, mock=mock)
   raise NotImplementedError(stream.type)
 

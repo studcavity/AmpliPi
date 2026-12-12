@@ -44,7 +44,7 @@ class FMRadio(BaseStream):
 
     # Make all of the necessary dir(s)
     src_config_folder = f"{utils.get_folder('config')}/srcs/{src}"
-    os.system('mkdir -p {}'.format(src_config_folder))
+    os.system(f'mkdir -p {src_config_folder}')
     song_info_path = f'{src_config_folder}/currentSong'
     log_file_path = f'{src_config_folder}/log'
 
@@ -58,7 +58,7 @@ class FMRadio(BaseStream):
     self._connect(src)
 
   def _is_running(self):
-    if 'proc' in self.__dir__() and self.proc:
+    if 'proc' in dir(self) and self.proc:
       return self.proc.poll() is None
     return False
 
@@ -113,7 +113,7 @@ class FMRadio(BaseStream):
     try:
       if subprocess.run('which rtl_fm'.split(), check=False, stdout=subprocess.DEVNULL).returncode != 0:
         return False
-      rtlcmd_proc = subprocess.run('rtl_fm -f 88.3 /dev/null'.split(), check=True, timeout=1, capture_output=True)
+      subprocess.run('rtl_fm -f 88.3 /dev/null'.split(), check=True, timeout=1, capture_output=True)
       # If there is FM hardware, we should time out - we should not reach this point otherwise. We could check
       # for the output 'No supported devices found.', but that feels extra.
       return False

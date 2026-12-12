@@ -118,32 +118,32 @@ def is_amplipi():
     Returns:
       True if current hardware is an AmpliPi, False otherwise
   """
-  is_amplipi = True
+  amplipi_hw = True
 
   # Check for Raspberry Pi
   try:
     # Also available in /proc/device-tree/model, and in /proc/cpuinfo's "Model" field
-    with io.open('/sys/firmware/devicetree/base/model', 'r') as m:
+    with io.open('/sys/firmware/devicetree/base/model', 'r', encoding='utf-8') as m:
       desired_model = 'Raspberry Pi Compute Module 3 Plus'
       current_model = m.read()
       if desired_model.lower() not in current_model.lower():
         logger.info(f"Device model '{current_model}'' doesn't match '{desired_model}*'")
-        is_amplipi = False
+        amplipi_hw = False
   except Exception:
     logger.exception('Not running on a Raspberry Pi')
-    is_amplipi = False
+    amplipi_hw = False
 
   # Check for the serial port
   if not os.path.exists('/dev/serial0'):
     logger.info('Serial port /dev/serial0 not found')
-    is_amplipi = False
+    amplipi_hw = False
 
   # Check for the i2c bus
   if not os.path.exists('/dev/i2c-1'):
     logger.info('I2C bus /dev/i2c-1 not found')
-    is_amplipi = False
+    amplipi_hw = False
 
-  return is_amplipi
+  return amplipi_hw
 
 
 class _Preamps:
@@ -158,7 +158,7 @@ class _Preamps:
   _last_recovery = 0.0
 
   def __init__(self, reset: bool = True, set_addr: bool = True, bootloader: bool = False, debug=True):
-    self.preamps = dict()
+    self.preamps = {}
     if not is_amplipi():
       self.bus = None  # TODO: Use i2c-stub
       logger.info('Not running on AmpliPi hardware, mocking preamp connection')
@@ -194,7 +194,7 @@ class _Preamps:
       Args:
         bootloader: if True set BOOT0 pin
     """
-    import RPi.GPIO as GPIO
+    from RPi import GPIO  # pylint: disable=import-outside-toplevel
     boot0 = 1 if bootloader else 0
 
     # Reset preamp board before establishing a communication channel
@@ -297,9 +297,9 @@ class _Preamps:
 
   def write_byte_data(self, preamp_addr, reg, data):
     assert preamp_addr in _DEV_ADDRS
-    assert type(preamp_addr) == int
-    assert type(reg) == int
-    assert type(data) == int
+    assert isinstance(preamp_addr, int)
+    assert isinstance(reg, int)
+    assert isinstance(data, int)
     # dynamically update preamps (to support mock)
     if preamp_addr not in self.preamps:
       if self.bus is None:
@@ -308,7 +308,7 @@ class _Preamps:
         return None  # Preamp is not connected, do nothing
 
     if DEBUG_PREAMPS:
-      logger.info("writing to 0x{:02x} @ 0x{:02x} with 0x{:02x}".format(preamp_addr, reg, data))
+      logger.info(f"writing to 0x{preamp_addr:02x} @ 0x{reg:02x} with 0x{data:02x}")
     self.preamps[preamp_addr][reg] = data
     # TODO: need to handle volume modifying mute state in mock
     if self.bus is not None:
@@ -474,8 +474,7 @@ class _Preamps:
         temp_hv2_f = self.bus.read_byte_data(preamp * 8, _REG_ADDRS['HV2_TEMP'])
         temp_hv2 = self._fix2temp(temp_hv2_f)
         return temp_hv1, temp_hv2, temp_amp1, temp_amp2
-      else:
-        return temp_hv1, None, temp_amp1, temp_amp2
+      return temp_hv1, None, temp_amp1, temp_amp2
     return None, None, None, None
 
   def read_hv(self, preamp: int = 1) -> Tuple[Optional[float], Optional[float]]:
@@ -496,8 +495,7 @@ class _Preamps:
         hv2_f = self.bus.read_byte_data(preamp * 8, _REG_ADDRS['HV2_VOLTAGE'])
         hv2 = hv2_f / 4  # Convert from UQ6.2 format
         return hv1, hv2
-      else:
-        return hv1, None
+      return hv1, None
     return None, None
 
   def force_fans(self, preamp: int = 1, force: bool = True):
@@ -546,7 +544,7 @@ class _Preamps:
 
   def __str__(self):
     preamp_str = ''
-    for preamp_addr in self.preamps.keys():
+    for preamp_addr in self.preamps:
       if preamp_addr > _DEV_ADDRS[0]:
         preamp_str += '\n'
       preamp = int(preamp_addr / 8)
@@ -634,7 +632,7 @@ class Mock:
       for zid in range(6):
         src = sources[preamp * 6 + zid]
         assert isinstance(src, int) or src is None
-        assert src >= 0 and src <= 3
+        assert 0 <= src <= 3
     return True
 
   def update_zone_vol(self, zone, vol):
@@ -702,7 +700,7 @@ class Rpi:
     preamp = zone // 6
     mute_cfg = 0x00
     for z in range(6):
-      assert type(mutes[preamp * 6 + z]) == bool
+      assert isinstance(mutes[preamp * 6 + z], bool)
       if mutes[preamp * 6 + z]:
         mute_cfg = mute_cfg | (0x01 << z)
     self._bus.write_byte_data(_DEV_ADDRS[preamp], _REG_ADDRS['MUTE'], mute_cfg)
@@ -727,7 +725,7 @@ class Rpi:
     source_cfg456 = 0x00
     for z in range(6):
       src = sources[preamp * 6 + z]
-      assert type(src) == int or src is None
+      assert isinstance(src, int) or src is None
       if z < 3:
         source_cfg123 = source_cfg123 | (src << (z * 2))
       else:
@@ -779,7 +777,7 @@ class Rpi:
     # When digital is true, set the appropriate bit to 1
     assert len(digital) == 4
     for d in digital:
-      assert type(d) == bool
+      assert isinstance(d, bool)
 
     for i in range(4):
       if digital[i]:
@@ -796,8 +794,7 @@ class Rpi:
     if self._bus:
       preamp_addr = 8 * (zone // 6 + 1)
       return preamp_addr in self._bus.preamps
-    else:
-      return True
+    return True
 
 
 def get_dev_addrs() -> List[int]:

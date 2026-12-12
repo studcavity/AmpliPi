@@ -30,7 +30,7 @@ import sys
 import os
 
 # type handling, fastapi leverages type checking for performance and easy docs
-from typing import List, Dict, Tuple, Set, Any, Optional, Callable, Union, TYPE_CHECKING, get_type_hints
+from typing import List, Dict, Set, Any, Optional, Callable, Union, TYPE_CHECKING, get_type_hints
 from enum import Enum
 from types import SimpleNamespace
 
@@ -43,7 +43,6 @@ import json
 import yaml
 import pathlib
 from subprocess import Popen
-from time import sleep
 
 from PIL import Image  # For custom album art size
 
@@ -52,14 +51,11 @@ from fastapi import FastAPI, Request, Response, HTTPException, Depends, Path
 from fastapi.openapi.utils import get_openapi  # docs
 from fastapi.staticfiles import StaticFiles
 from fastapi.routing import APIRoute, APIRouter
-from fastapi.templating import Jinja2Templates
 from starlette.responses import FileResponse
 from sse_starlette.sse import EventSourceResponse
 
 # amplipi
-import amplipi.utils as utils
-import amplipi.models as models
-import amplipi.defaults as defaults
+from amplipi import utils, models, defaults
 from amplipi.ctrl import Api, ApiResponse, ApiCode  # we don't import ctrl here to avoid naming ambiguity with a ctrl variable
 from amplipi.auth import CookieOrParamAPIKey, router as auth_router, NotAuthenticatedException, not_authenticated_exception_handler
 
@@ -173,7 +169,7 @@ def get_status(ctrl: Api = Depends(get_ctrl)) -> models.Status:
 @api.post('/api/load', tags=['config'])
 def load_config(config: models.Status, ctrl: Api = Depends(get_ctrl)) -> models.Status:
   """ Load a new configuration (and return the configuration loaded). This will overwrite the current configuration so it is advised to save the previous config from. """
-  ctrl.reinit(settings=ctrl._settings, change_notifier=notify_on_change, config=config)
+  ctrl.reinit(settings=ctrl._settings, change_notifier=notify_on_change, config=config)  # pylint: disable=protected-access
   return ctrl.get_state()
 
 
@@ -191,7 +187,7 @@ def load_factory_config(ctrl: Api = Depends(get_ctrl)) -> models.Status:
 @api.post('/api/reset', tags=['config'])
 def reset(ctrl: Api = Depends(get_ctrl)) -> models.Status:
   """ Reload the current configuration, resetting the firmware in the process. """
-  ctrl.reinit(settings=ctrl._settings, change_notifier=notify_on_change)
+  ctrl.reinit(settings=ctrl._settings, change_notifier=notify_on_change)  # pylint: disable=protected-access
   return ctrl.get_state()
 
 
@@ -304,14 +300,13 @@ def code_response(ctrl: Api, resp: Union[ApiResponse, models.BaseModel]):
       if 'create stream failed:' in resp.msg or 'Unable to reconfigure stream' in resp.msg:
         logging.error(f"Error: {resp.msg}")
         raise HTTPException(400, resp.msg)
-      elif 'field' in resp.msg:
+      if 'field' in resp.msg:
         # TODO: refactor this error system to not be dependent on the error message and always return a json response, not just plain text
         logging.error(f"Error: {resp.msg}")
         resp.data['msg'] = resp.msg
         raise HTTPException(400, resp.data)
-      else:
-        logging.error(f"Error: {resp.msg}")
-        raise HTTPException(404, resp.msg)
+      logging.error(f"Error: {resp.msg}")
+      raise HTTPException(404, resp.msg)
   return resp
 
 # sources
@@ -519,7 +514,7 @@ def browse_stream_child(ctrl: Api = Depends(get_ctrl), sid: int = params.StreamI
   stream = ctrl.streams[sid]
   if stream is None:
     raise HTTPException(404, f'source {sid} not found')
-  elif not stream.browsable:
+  if not stream.browsable:
     raise HTTPException(404, f'source {sid} is not browsable')
 
   return models.BrowsableItemResponse(items=stream.browse(parent=pid))
@@ -537,8 +532,7 @@ def browse_stream(selection: Optional[models.BrowserSelection] = None, ctrl: Api
 
   if selection is not None:
     return models.BrowsableItemResponse(items=stream.browse(path=selection.item))
-  else:
-    return models.BrowsableItemResponse(items=stream.browse())
+  return models.BrowsableItemResponse(items=stream.browse())
 
 
 @api.post('/api/streams/browser/{sid}/play', tags=['stream'])
@@ -547,7 +541,7 @@ def play_stream_browser(selection: models.BrowserSelection, ctrl: Api = Depends(
   stream = ctrl.streams[sid]
   if stream is None:
     raise HTTPException(404, f'source {sid} not found')
-  elif not stream.browsable:
+  if not stream.browsable:
     raise HTTPException(404, f'source {sid} is not browsable')
 
   directory = stream.play(selection.item)
@@ -632,7 +626,7 @@ def play_media(media: models.PlayMedia, ctrl: Api = Depends(get_ctrl)) -> models
   """ Play media.
   """
   if media.source_id is None:
-    raise HTTPException(404, f'source id not found')
+    raise HTTPException(404, 'source id not found')
   return code_response(ctrl, ctrl.play_media(media))
 
 # Info
@@ -651,10 +645,10 @@ def debug() -> models.DebugResponse:
   if not debug_file.exists():
     return models.DebugResponse()
   try:
-    with open(debug_file) as f:
+    with open(debug_file, encoding='utf-8') as f:
       return models.DebugResponse(**json.load(f))
   except Exception as e:
-    logging.exception("couldn't load debug file: {e}")
+    logging.exception(f"couldn't load debug file: {e}")
     return models.DebugResponse()
 
 
@@ -741,7 +735,7 @@ def get_live_examples(tags: List[Union[str, Enum]]) -> Dict[str, Dict[str, Any]]
 def get_xid_param(route):
   """ Check if path has an Xid parameter """
   id_param = None
-  for param_name in route.param_convertors.keys():
+  for param_name in route.param_convertors:
     if 'id' in param_name and len(param_name) == 3:
       id_param = param_name
       break
@@ -902,7 +896,7 @@ YAML_DESCRIPTION = """| # The links in the description below are tested to work 
 
 
 @lru_cache(2)
-def create_yaml_doc(add_test_docs=True) -> str:
+def create_yaml_doc(add_test_docs=True) -> str:  # pylint: disable=unused-argument
   """ Create the openapi yaml schema intended for display by rapidaoc
 
   We use yaml here for its human readability.
@@ -1003,7 +997,7 @@ def on_shutdown():
 
 
 if __name__ == '__main__':
-  """ Create the openapi yaml file describing the AmpliPi API """
+  # Create the openapi yaml file describing the AmpliPi API
   parser = argparse.ArgumentParser(description="Create AmpliPi's openapi spec in YAML")
   parser.add_argument('file', type=argparse.FileType('w'))
   args = parser.parse_args()

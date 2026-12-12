@@ -47,7 +47,7 @@ class MediaInfo:
 def log(info):
   if args.log:
     try:
-      with open(args.log, 'a') as f:
+      with open(args.log, 'a', encoding='utf-8') as f:
         print(info, file=f)
     except:
       print(f'Error writing to logfile: {args.log}')
@@ -60,7 +60,7 @@ def log(info):
 if args.command is not None and args.device_info is not None:
   mac_addr = None
   try:
-    with open(args.device_info, "rt") as f:
+    with open(args.device_info, "rt", encoding='utf-8') as f:
       mac_addr = f.readline()
   except IOError as e:
     print(f'bluetooth.py: Error reading device_info file: {e}')
@@ -172,11 +172,10 @@ def alter_title(title, device_name) -> str:
     if len(title) > 0:
       return title + " - " + device_name
     return device_name
-  else:
-    if len(title) > 0:
-      print('WARNING: Bluetooth media player has song title, but no device name!')
-      return title + " - Unknown device"
-    return "Unknown device"
+  if len(title) > 0:
+    print('WARNING: Bluetooth media player has song title, but no device name!')
+    return title + " - Unknown device"
+  return "Unknown device"
 
 
 def main():
@@ -212,7 +211,7 @@ def main():
           bluealsa_proc = subprocess.Popen(args=baplay_args.split(), preexec_fn=os.setpgrp)
         # write the new mac address to the device info file, used by streams.py bluetooth send command
         if selected_device is not None:
-          with open(args.device_info, "wt") as f:
+          with open(args.device_info, "wt", encoding='utf-8') as f:
             f.write(selected_device)
             print(f'Writing {selected_device} to {args.device_info}')
 
@@ -243,7 +242,7 @@ def main():
         p_info = info
         # Update song_info file with new information
         try:
-          with open(args.song_info, "wt") as f:
+          with open(args.song_info, "wt", encoding='utf-8') as f:
             f.write(info.as_json())
 
           if args.verbose:

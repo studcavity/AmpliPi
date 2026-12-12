@@ -51,5 +51,5 @@ def on_shutdown():
 
 
 if __name__ == '__main__':
-  """ Debug the webserver """
+  # Debug the webserver
   uvicorn.run(application, host='0.0.0.0', port=PORT)

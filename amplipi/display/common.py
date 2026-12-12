@@ -124,7 +124,7 @@ class DefaultPass:
 def load_status_from_file() -> Optional[Union[str, int]]:
   """Load a status from the status file"""
   try:
-    with open(STATUS_FILENAME, "r") as f:
+    with open(STATUS_FILENAME, "r", encoding='utf-8') as f:
       data = f.read().split(",")
       if len(data) == 0:
         return None
@@ -155,12 +155,10 @@ def get_num_expanders(url: str) -> int:
       info = status.info
       if info is not None:
         return len(info.expanders)
-      else:
-        set_custom_display_status(DisplayStatus(int(DisplayError.API_NO_EXPANDER)))
-        return 0
-    else:
       set_custom_display_status(DisplayStatus(int(DisplayError.API_NO_EXPANDER)))
       return 0
+    set_custom_display_status(DisplayStatus(int(DisplayError.API_NO_EXPANDER)))
+    return 0
   except Exception as e:
     log.error(f'Error getting number of expanders: {type(e).__name__}')
     set_custom_display_status(DisplayStatus(int(DisplayError.EXPANDER_EXCEPTION)))
@@ -174,12 +172,11 @@ def get_zone_status(zone, sources) -> STATUS:
       if source_for_zone.state == "playing":
         if zone.mute:
           return STATUS.MUTED
-        else:
-          return STATUS.PLAYING
-      elif source_for_zone.state == 'stopped':
-          return STATUS.STOPPED
-      elif source_for_zone.state == 'paused':
-          return STATUS.PAUSED
+        return STATUS.PLAYING
+      if source_for_zone.state == 'stopped':
+        return STATUS.STOPPED
+      if source_for_zone.state == 'paused':
+        return STATUS.PAUSED
     return STATUS.IGNORE
   return STATUS.IGNORE
 
@@ -188,12 +185,11 @@ def get_source_status(source) -> STATUS:
   if source.info is not None:
     if source.info.state == "playing":
       return STATUS.PLAYING
-    elif source.info.state == 'stopped':
+    if source.info.state == 'stopped':
       return STATUS.STOPPED
-    elif source.info.state == 'paused':
+    if source.info.state == 'paused':
       return STATUS.PAUSED
-    else:
-      return STATUS.IGNORE
+    return STATUS.IGNORE
   return STATUS.IGNORE
 
 
@@ -222,7 +218,7 @@ def get_emoji_status(url: str, max_length: int = 16) -> Union[str, int]:
 
   result = ''
   if status_counts[STATUS.PLAYING] > 0:
-      result += f'▶x{status_counts[STATUS.PLAYING]} '
+    result += f'▶x{status_counts[STATUS.PLAYING]} '
   if status_counts[STATUS.PAUSED] > 0:
     result += f'⏸x{status_counts[STATUS.PAUSED]} '
   if status_counts[STATUS.STOPPED] > 0:
@@ -324,9 +320,8 @@ def get_info(iface, default_pass, boot, emoji=False) -> SysInfo:
     ip_str = 'Disconnected'
     if boot:
       return SysInfo(hostname, password, ip_str, STARTUP_MSG, -1, 0)
-    else:
-      _, serial, expanders = get_status("http://localhost/api", emoji=emoji)
-      log.error(f'Failed to get IP address: {type(e).__name__}')
-      return SysInfo(hostname, password, ip_str, DisplayError.NO_IP, serial, expanders)
+    _, serial, expanders = get_status("http://localhost/api", emoji=emoji)
+    log.error(f'Failed to get IP address: {type(e).__name__}')
+    return SysInfo(hostname, password, ip_str, DisplayError.NO_IP, serial, expanders)
   status, serial, expanders = get_status("http://localhost/api", emoji=emoji)
   return SysInfo(hostname, password, ip_str, status, serial, expanders)

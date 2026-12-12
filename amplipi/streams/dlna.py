@@ -6,7 +6,6 @@ import time
 import os
 import json
 import sys
-import uuid
 
 
 class DLNA(BaseStream):  # TODO: make DLNA a persistent stream to fix the uuid issue, figure out next and prev
@@ -105,7 +104,7 @@ class DLNA(BaseStream):  # TODO: make DLNA a persistent stream to fix the uuid i
     )
     try:
 
-      data = json.load(open(f'{self._src_config_folder}/meta.json'))
+      data = json.load(open(f'{self._src_config_folder}/meta.json', encoding='utf-8'))
       source.state = data.get('state', 'stopped') if data else 'stopped'
       if source.state != 'stopped':  # if the state is stopped, just use default values
         source.artist = data.get('artist', '')
@@ -119,7 +118,6 @@ class DLNA(BaseStream):  # TODO: make DLNA a persistent stream to fix the uuid i
     except Exception as e:
       if self._got_data:  # ignore if we havent gotten data yet since we're still waiting for the metadata process to start
         logger.exception(f'Error getting DLNA info: {e}')
-      pass
 
     return source
 
@@ -138,4 +136,3 @@ class DLNA(BaseStream):  # TODO: make DLNA a persistent stream to fix the uuid i
         raise NotImplementedError(f'"{cmd}" is either incorrect or not currently supported')
     except Exception as e:
       logger.exception(f'Error sending command to DLNA "{cmd}": {e}')
-      pass

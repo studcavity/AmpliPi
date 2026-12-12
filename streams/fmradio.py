@@ -4,9 +4,7 @@
 # Uses rtl_fm to access an RTL-SDR dongle, redsea to process RDS data (if any), and aplay to output to audio device
 # fmradio.png file that accompanies this is from PixelKit (http://pixelkit.com) and is licensed under CC Attribution 4.0.
 
-import time
 import json
-import vlc
 import argparse
 import subprocess
 import os
@@ -26,7 +24,7 @@ args = parser.parse_args()
 def log(info):
   if args.log:
     try:
-      with open(args.log, 'a') as f:
+      with open(args.log, 'a', encoding='utf-8') as f:
         print(info, file=f)
     except:
       print(f'Error writing to logfile: {args.log}')
@@ -44,7 +42,7 @@ else:
 
 if args.song_info:
   try:
-    f = open(args.song_info, "wt")
+    f = open(args.song_info, "wt", encoding='utf-8')
 
     # TODO:
     # f.write(json.dumps({"station": str(player.get_state())}))
@@ -77,7 +75,7 @@ def main():
 
   rtlfm_proc = subprocess.Popen(args=rtlfm_args, bufsize=1024, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
   redsea_proc = subprocess.Popen(args=redsea_args, bufsize=1024, stdin=rtlfm_proc.stdout, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-  aplay_proc = subprocess.Popen(args=aplay_args, bufsize=1024, stdin=redsea_proc.stdout, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+  subprocess.Popen(args=aplay_args, bufsize=1024, stdin=redsea_proc.stdout, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
   try:
     if args.test:
@@ -135,7 +133,7 @@ def main():
       # If any of the fields have changed from its previous value, update args.song-info
       if args.song_info and update:
         try:
-          f = open(args.song_info, "wt")
+          f = open(args.song_info, "wt", encoding='utf-8')
           f.write(json.dumps(latest_info))
           f.close()
 
@@ -143,7 +141,7 @@ def main():
             log('Updated song_info')
             log(json.dumps(latest_info))
         except Exception:
-          log('Error: %s' % sys.exc_info()[1])
+          log(f'Error: {sys.exc_info()[1]}')
 
       update = False
 

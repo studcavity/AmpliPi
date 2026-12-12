@@ -4,7 +4,7 @@ import StatusBar from "./StatusBar";
 
 
 interface ResponseBarProps {
-    successText?: string;
+    successText: string;
     response: Response | Promise<Response> | null;
 }
 
@@ -24,7 +24,6 @@ export default function ResponseBar(props: ResponseBarProps) {
                 const res = await response;
                 if (res.ok && successText !== null) {
                     setSuccess(true);
-                    // @ts-expect-error BUG: successText is optional (undefined) but only checked against null; intended fix: successText != null
                     text.current = successText;
                 } else {
                     const data = await res.json();

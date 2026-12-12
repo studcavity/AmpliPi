@@ -246,19 +246,13 @@ const CreatePresetModal = ({ onClose, onApply = () => {} }: CreatePresetModalPro
                 name: name,
                 state: mergePayloads(tree!),
             }),
-        }).then((data) => {
-            // @ts-expect-error BUG: data is a Response (no .json() call) so detail is always undefined and errors are never reported; intended fix: .then((r) => r.json()) first
+        }).then((res) => res.json()).then((data) => {
             if(data.detail){
-                // @ts-expect-error BUG: same as above (Response has no detail)
                 if(data.detail[0].msg){
-                    // @ts-expect-error BUG: same as above (Response has no detail)
                     onApply(false, data.detail[0].msg);
-                    // @ts-expect-error BUG: same as above (Response has no detail)
                     throw new Error(data.detail[0].msg);
                 } else {
-                    // @ts-expect-error BUG: same as above (Response has no detail)
                     onApply(false, data.detail);
-                    // @ts-expect-error BUG: same as above (Response has no detail)
                     throw new Error(data.detail);
                 }
             }

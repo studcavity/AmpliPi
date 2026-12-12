@@ -3,6 +3,7 @@
 # cd to the repo root
 cd "$( dirname "$0" )/.."
 source venv/bin/activate
+pip install -q -r requirements-dev.txt # configure.py's venv only has the runtime requirements
 
 ruff check amplipi streams scripts/increment_auto_off.py
 

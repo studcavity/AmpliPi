@@ -31,7 +31,7 @@ jobs:
       with:
         python-version: "3.11"
     - run: |
-        pip install "$(grep '^ruff==' requirements.txt)" # same pin as scripts/test
+        pip install "$(grep '^ruff==' requirements-dev.txt)" # same pin as scripts/test
         ruff check amplipi streams scripts/increment_auto_off.py
 
   mypy:
@@ -40,6 +40,8 @@ jobs:
     steps:
     - uses: actions/checkout@v4
     - uses: ./.github/actions/python-deps
+      with:
+        requirements: requirements-dev.txt
     - run: |
         mypy amplipi/ --ignore-missing-imports
         mypy scripts/increment_auto_off.py --ignore-missing-imports
@@ -55,6 +57,8 @@ jobs:
       with:
         fetch-depth: 2 # For codecov coverage history
     - uses: ./.github/actions/python-deps
+      with:
+        requirements: requirements-dev.txt
     - name: Make fake dist folder
       run: |
         mkdir web/dist
@@ -77,7 +81,11 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
     - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0 # test_release.py compares CHANGELOG.md with origin/main
     - uses: ./.github/actions/python-deps
+      with:
+        requirements: requirements-dev.txt
     - name: Make fake dist folder
       run: |
         mkdir web/dist

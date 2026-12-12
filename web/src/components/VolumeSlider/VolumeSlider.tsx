@@ -13,20 +13,16 @@ const VolIcon = ({ vol, mute }: { vol: number; mute: boolean }) => {
     if (mute) {
         return (
             <VolumeOffIcon
-                // @ts-expect-error BUG: MUI fontSize does not accept "2rem" (only small/medium/large/inherit); intended fix: style={{ fontSize: "2rem" }}
-                fontSize="2rem"
+                style={{ fontSize: "2rem" }}
                 className="volume-slider-icon volume-slider-mute-icon"
             />
         );
     } else if (vol <= 0.2) {
-        // @ts-expect-error BUG: MUI fontSize does not accept "2rem" (only small/medium/large/inherit); intended fix: style={{ fontSize: "2rem" }}
-        return <VolumeMuteIcon fontSize="2rem" className="volume-slider-icon" />;
+        return <VolumeMuteIcon style={{ fontSize: "2rem" }} className="volume-slider-icon" />;
     } else if (vol <= 0.5) {
-        // @ts-expect-error BUG: MUI fontSize does not accept "2rem" (only small/medium/large/inherit); intended fix: style={{ fontSize: "2rem" }}
-        return <VolumeDownIcon fontSize="2rem" className="volume-slider-icon" />;
+        return <VolumeDownIcon style={{ fontSize: "2rem" }} className="volume-slider-icon" />;
     } else {
-        // @ts-expect-error BUG: MUI fontSize does not accept "2rem" (only small/medium/large/inherit); intended fix: style={{ fontSize: "2rem" }}
-        return <VolumeUpIcon fontSize="2rem" className="volume-slider-icon" />;
+        return <VolumeUpIcon style={{ fontSize: "2rem" }} className="volume-slider-icon" />;
     }
 };
 

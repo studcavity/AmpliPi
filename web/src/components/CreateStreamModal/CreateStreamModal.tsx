@@ -15,12 +15,7 @@ export default function CreateStreamModal({showSelect, onClose}: CreateStreamMod
     const [selectedType, setSelectedType] = React.useState("");
 
     const initEmptyStream = (type: string) => {
-        const streamTemplate = StreamTemplates.filter((t) => t.type === type)[0];
-        let stream: StreamFields = { type: type, disabled: false };
-        streamTemplate.fields.forEach((field) => {
-            // @ts-expect-error BUG: StreamTemplates.json defines no "default" for any field, so this just assigns undefined; intended fix: add defaults to the templates or drop the loop
-            stream[field.name] = field.default;
-        });
+        const stream: StreamFields = { type: type, disabled: false };
         return stream;
     };
 

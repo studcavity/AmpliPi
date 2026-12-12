@@ -116,8 +116,7 @@ const Home = () => {
                     // on apply, we want to call
                     onApply={async (customSourceId?: number) => {
                         const ret = await executeApplyAction(customSourceId);
-                        // @ts-expect-error BUG: executeApplyAction can return undefined, so ret.ok throws; intended fix: ret?.ok
-                        if(ret.ok){ret.json().then(s => setSystemState(s))};
+                        if(ret?.ok){ret.json().then(s => setSystemState(s))};
                     }}
                     onClose={() => setZonesModalOpen(false)}
                 />
@@ -128,8 +127,7 @@ const Home = () => {
                     sourceId={nextAvailableSource!}
                     onApply={async (customSourceId?: number) => {
                         const ret = await executeApplyAction(customSourceId);
-                        // @ts-expect-error BUG: executeApplyAction can return undefined, so ret.ok throws; intended fix: ret?.ok
-                        if(ret.ok){ret.json().then(s => setSystemState(s))};
+                        if(ret?.ok){ret.json().then(s => setSystemState(s))};
                     }}
                     onClose={() => setStreamerOutputModalOpen(false)}
                 />

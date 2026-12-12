@@ -96,8 +96,7 @@ const PresetsModal = ({ onClose, onApply = () => {} }: PresetsModalProps) => {
         const id = presets[index].id;
         fetch(`/api/presets/${id}/load`, {
             method: "POST",
-            // @ts-expect-error BUG: "accept" is not a fetch option and is ignored; intended fix: headers: { accept: "application/json" }
-            accept: "application/json",
+            headers: { accept: "application/json" },
         }).then(res => {
             if(res.ok){res.json().then(s => setSystemState(s))}
             setPresetStates(

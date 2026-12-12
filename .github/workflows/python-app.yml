@@ -12,7 +12,7 @@ jobs:
     - uses: actions/checkout@v4
     - uses: actions/setup-python@v4
       with:
-        python-version: 3.7
+        python-version: "3.11"
     - run: |
         pip install pycodestyle
         # E126: ignore bug due to indent-size=2: https://github.com/hhatto/autopep8/issues/588
@@ -29,7 +29,7 @@ jobs:
     - uses: actions/checkout@v4
     - uses: actions/setup-python@v4
       with:
-        python-version: 3.7
+        python-version: "3.11"
     - run: |
         pip install "$(grep '^ruff==' requirements.txt)" # same pin as scripts/test
         ruff check amplipi streams scripts/increment_auto_off.py

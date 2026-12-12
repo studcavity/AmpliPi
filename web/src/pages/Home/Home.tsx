@@ -14,7 +14,7 @@ import StatusBar from "@/components/StatusBars/StatusBar";
 import type { Source } from "@/types";
 
 export const getSourceZones = <T extends { source_id?: number | null }>(source_id: number, zones: T[]) => {
-    let matches: T[] = [];
+    const matches: T[] = [];
     for (const i of zones) {
         if (i.source_id == source_id) {
             matches.push(i);
@@ -70,7 +70,7 @@ const Home = () => {
     const success = React.useRef(true);
 
     let nextAvailableSource: number | null = null;
-    let cards: React.ReactNode[] = [];
+    const cards: React.ReactNode[] = [];
 
     // create shallow copy and reverse before traversal so that the lowest
     // numbered available source will be the next available source
@@ -116,7 +116,7 @@ const Home = () => {
                     // on apply, we want to call
                     onApply={async (customSourceId?: number) => {
                         const ret = await executeApplyAction(customSourceId);
-                        if(ret?.ok){ret.json().then(s => setSystemState(s))};
+                        if(ret?.ok){ret.json().then(s => setSystemState(s));}
                     }}
                     onClose={() => setZonesModalOpen(false)}
                 />
@@ -125,7 +125,7 @@ const Home = () => {
                 <StreamerOutputModal
                     onApply={async (customSourceId?: number) => {
                         const ret = await executeApplyAction(customSourceId);
-                        if(ret?.ok){ret.json().then(s => setSystemState(s))};
+                        if(ret?.ok){ret.json().then(s => setSystemState(s));}
                     }}
                     onClose={() => setStreamerOutputModalOpen(false)}
                 />
@@ -135,7 +135,7 @@ const Home = () => {
                 <StreamsModal
                     sourceId={nextAvailableSource!}
                     applyImmediately={false}
-                    onApply={() => {is_streamer ? setStreamerOutputModalOpen(true) : setZonesModalOpen(true)}}
+                    onApply={() => {is_streamer ? setStreamerOutputModalOpen(true) : setZonesModalOpen(true);}}
                     onClose={() => setStreamsModalOpen(false)}
                 />
             )}

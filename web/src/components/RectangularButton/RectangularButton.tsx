@@ -1,5 +1,5 @@
 import React from "react";
-import "./RectangularButton.scss"
+import "./RectangularButton.scss";
 
 interface RectangularButtonProps {
     onClick: React.MouseEventHandler<HTMLDivElement>;
@@ -15,5 +15,5 @@ export default function RectangularButton({onClick, large = false, label}: Recta
         >
             {label}
         </div>
-    )
+    );
 }

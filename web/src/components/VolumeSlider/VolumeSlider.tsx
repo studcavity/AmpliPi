@@ -60,7 +60,7 @@ const VolumeSlider = ({ vol, mute, setVol, setMute, disabled = false }: VolumeSl
         if (!isScrolling.current) {
             setVol(val, force);
         }
-    }
+    };
 
     return (
         <StopProp>

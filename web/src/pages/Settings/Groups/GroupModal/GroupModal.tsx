@@ -66,7 +66,7 @@ const GroupModal = ({ group, zones, onClose, del, apply }: GroupModalProps) => {
                         },
                         sx: {
                             "::-webkit-scrollbar": {
-                                    width: "5px",
+                                width: "5px",
                             },
                             "::-webkit-scrollbar-thumb": {
                                 backgroundColor: "#aaa",

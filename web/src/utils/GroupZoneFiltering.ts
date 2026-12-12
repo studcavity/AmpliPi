@@ -12,7 +12,7 @@ export const getFittestGroup = (zones: Zone[], groups: Group[]) => {
     let bestFitness = 0;
     let best: Group | null = null;
     for (const group of groups) {
-        let fitness = groupZoneMatchCount(zones, group);
+        const fitness = groupZoneMatchCount(zones, group);
         if (fitness > bestFitness && groupIsSubset(group, zones)) {
             // if (fitness > bestFitness) {
             bestFitness = fitness;
@@ -39,7 +39,7 @@ export const getFittestGroups = (zones: Zone[], groups: Group[]) => {
     let bestFitness = 0;
     let best: Group[] = [];
     for (const group of groups) {
-        let fitness = groupZoneMatchCount(zones, group);
+        const fitness = groupZoneMatchCount(zones, group);
         if (fitness > bestFitness) {
             bestFitness = fitness;
             best = [group];
@@ -66,7 +66,7 @@ export const getFittestGroups = (zones: Zone[], groups: Group[]) => {
 export const getFittestRep = (zones: Zone[], groups: Group[]) => {
     let zonesLeft = [...zones];
     let groupsLeft = [...groups];
-    let usedGroups: Group[] = [];
+    const usedGroups: Group[] = [];
     let res = getFittestGroups(zonesLeft, groupsLeft);
     while (res.best.length > 0) {
         usedGroups.push(...res.best);

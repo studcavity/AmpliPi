@@ -24,10 +24,10 @@ export default function ConfigPanel(props: ConfigPanelProps) {
                 <div className="config-desc">
                     {subheader}
                 </div>
-                    {loading && <CircularProgress />}
-                    {!loading && children}
+                {loading && <CircularProgress />}
+                {!loading && children}
             </div>
             <Divider />
         </>
-    )
+    );
 }

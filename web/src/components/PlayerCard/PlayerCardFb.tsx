@@ -64,7 +64,7 @@ const PlayerCardFb = ({ sourceId }: PlayerCardFbProps) => {
                                     },
                                     body: JSON.stringify({ input: "None" }),
                                 }).then(res => {
-                                    if(res.ok){res.json().then(s => setSystemState(s))}
+                                    if(res.ok){res.json().then(s => setSystemState(s));}
                                 });
                             }}
                         >

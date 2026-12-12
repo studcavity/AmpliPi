@@ -1,8 +1,8 @@
-import React from 'react';
+import React from "react";
 import "../Config.scss";
 import ConfigPanel from "./ConfigTemplates/ConfigPanel";
-import Button from '@mui/material/Button/Button';
-import ConfigModal from './ConfigTemplates/ConfigModal';
+import Button from "@mui/material/Button/Button";
+import ConfigModal from "./ConfigTemplates/ConfigModal";
 
 export default function HardwareShutdown() {
     const [modalOpen, setModalOpen] = React.useState(false);
@@ -12,7 +12,7 @@ export default function HardwareShutdown() {
         setLoading(true);
         fetch("/api/shutdown", { method: "POST" });
         setLoading(false);
-    };
+    }
 
     return(
         <>
@@ -31,5 +31,5 @@ export default function HardwareShutdown() {
                 setOpen={setModalOpen}
             />
         </>
-    )
+    );
 }

@@ -1,10 +1,10 @@
 
-import React from 'react';
+import React from "react";
 import "../Config.scss";
-import ConfigPanel from './ConfigTemplates/ConfigPanel';
-import Button from '@mui/material/Button/Button';
-import ConfigModal from './ConfigTemplates/ConfigModal';
-import ResponseBar from '@/components/StatusBars/ResponseBar';
+import ConfigPanel from "./ConfigTemplates/ConfigPanel";
+import Button from "@mui/material/Button/Button";
+import ConfigModal from "./ConfigTemplates/ConfigModal";
+import ResponseBar from "@/components/StatusBars/ResponseBar";
 
 export default function FactoryConfig(){
     const [modalOpen, setModalOpen] = React.useState(false);
@@ -16,7 +16,7 @@ export default function FactoryConfig(){
         const resp = await fetch("/api/factory_reset", { method: "POST" });
         setResponse(resp);
         setLoading(false);
-    };
+    }
 
     return(
         <>
@@ -39,5 +39,5 @@ export default function FactoryConfig(){
                 response={response}
             />
         </>
-    )
+    );
 }

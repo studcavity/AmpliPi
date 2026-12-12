@@ -1,9 +1,9 @@
 
-import React from 'react';
+import React from "react";
 import "../Config.scss";
-import ConfigPanel from './ConfigTemplates/ConfigPanel';
-import Button from '@mui/material/Button/Button';
-import ResponseBar from '@/components/StatusBars/ResponseBar';
+import ConfigPanel from "./ConfigTemplates/ConfigPanel";
+import Button from "@mui/material/Button/Button";
+import ResponseBar from "@/components/StatusBars/ResponseBar";
 
 export default function UploadConfig(){
     const [file, setFile] = React.useState<unknown>([]);
@@ -55,5 +55,5 @@ export default function UploadConfig(){
                 response={response}
             />
         </>
-    )
-};
+    );
+}

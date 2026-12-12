@@ -50,7 +50,7 @@ const computeCheckedStateRecur = (dict: TreeNode): Checked => {
 
     let c: Checked = computeCheckedStateRecur(dict.content[0]);
     for (let i = 1; i < dict.content.length; i++) {
-        let curr = computeCheckedStateRecur(dict.content[i]);
+        const curr = computeCheckedStateRecur(dict.content[i]);
         if (c === "ind" || curr === "ind" || c !== curr) {
             c = "ind";
         }
@@ -152,17 +152,17 @@ const StructuredDictAsTree = ({ dict, depth = 0, path = [] }: StructuredDictAsTr
         setChecked(path, e.target.checked ? "checked" : "unchecked");
     };
 
-    let entries = [];
+    const entries = [];
     let i = 0;
     for (const d of dict.content) {
-        let e = <StructuredDictAsTree
+        const e = <StructuredDictAsTree
             key={i}
             dict={d}
             depth={depth + 1}
             path={[...path, i]}
-        />
+        />;
         if(!is_streamer || (is_streamer && depth === 0)) {  // depth=0 only applies to the 4 streamer outputs. This is necessary so that the tree can still save the state of the Stream checkbox without displaying it.
-            entries.push(e)
+            entries.push(e);
         }
         i += 1;
     }
@@ -193,9 +193,9 @@ interface MergedPayload {
 }
 
 const mergePayloads = (tree: TreeNode): MergedPayload => {
-    let zones_merged: MergedPayload["zones"] = [];
-    let groups_merged: MergedPayload["groups"] = [];
-    let sources_merged: MergedPayload["sources"] = [];
+    const zones_merged: MergedPayload["zones"] = [];
+    const groups_merged: MergedPayload["groups"] = [];
+    const sources_merged: MergedPayload["sources"] = [];
 
     const p = tree.payload;
     if (p !== null && tree.checked === "checked") {
@@ -256,7 +256,7 @@ const CreatePresetModal = ({ onClose, onApply = () => {} }: CreatePresetModalPro
                     throw new Error(data.detail);
                 }
             }
-            onApply(true, "Preset Created!")
+            onApply(true, "Preset Created!");
         });
     };
     // creation of tree is delayed due to React.useEffect, so early return is required

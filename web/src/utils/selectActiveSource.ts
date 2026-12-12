@@ -16,7 +16,7 @@ export default function selectActiveSource(){ // Selects an active source, if th
     if(
         (!sources[selectedSource] || !sources[selectedSource]["input"])
         &&
-        sources.some(source => (source["input"] !== "None") && (source['input'] !== "")) // similar to a python "if value in array['header']"
+        sources.some(source => (source["input"] !== "None") && (source["input"] !== "")) // similar to a python "if value in array['header']"
     ){
         // While testing this script along with the one that autoselects the created source when adding a new source,
         // I found that there were times that a source could reach an undefined variable

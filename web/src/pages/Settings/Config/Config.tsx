@@ -38,4 +38,4 @@ export default function Config(props: ConfigProps) {
             </div>
         </div>
     );
-};
+}

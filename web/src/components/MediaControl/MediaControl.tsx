@@ -112,7 +112,7 @@ const MediaControl = ({ selectedSource }: { selectedSource: number }) => {
                     className={cmdToClassName("ban")}
                     onClick={() => {postCommand("ban");}}
                 />
-            )
+            );
         }
     }
 
@@ -126,12 +126,12 @@ const MediaControl = ({ selectedSource }: { selectedSource: number }) => {
             }
             return(
                 <FontAwesomeIcon
-                    style={{ color: thumbColor, transition: 'color 5s' }}
+                    style={{ color: thumbColor, transition: "color 5s" }}
                     icon={faThumbsUp}
                     className={cmdToClassName("love")}
                     onClick={() => postCommand("love")}
                 />
-            )
+            );
         }
     }
 

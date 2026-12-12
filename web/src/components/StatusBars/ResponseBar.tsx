@@ -36,7 +36,7 @@ export default function ResponseBar(props: ResponseBarProps) {
             }
             setOpen(true);
         }
-    };
+    }
 
     React.useEffect(() => {
         handleSuccess();

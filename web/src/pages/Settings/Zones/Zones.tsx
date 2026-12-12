@@ -54,7 +54,7 @@ const ZoneListItem = ({ zone }: { zone: Zone }) => {
     };
 
     return (
-        <ListItemButton onClick={() => { if(!open) {setOpen(!open)} }}>
+        <ListItemButton onClick={() => { if(!open) {setOpen(!open);} }}>
             <div className="zones-zone-column">
                 <div className="zones-zone-row">
                     <div className="zones-zone-icon">

@@ -28,18 +28,18 @@ const ModalCard = ({
             }
         };
 
-        window.addEventListener('keydown', handleKeyDown);
+        window.addEventListener("keydown", handleKeyDown);
 
-        return () => {window.removeEventListener('keydown', handleKeyDown);}
-    }, [])
+        return () => {window.removeEventListener("keydown", handleKeyDown);};
+    }, []);
 
     const footerContent = buttons.map(([text, onClick], index) => {
         return(
             <Grid item key={index}>
                 <Button onClick={onClick}>{text}</Button>
             </Grid>
-        )
-    })
+        );
+    });
 
     const headerRef = React.useRef<HTMLDivElement>(null);
     return (

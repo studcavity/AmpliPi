@@ -30,5 +30,5 @@ export default function ConfigModal(props: ConfigModalProps) {
             <Button variant="contained" color="error" fullWidth onClick={() => {setOpen(false);}}>No</Button>
             <Button variant="contained" color="success" fullWidth onClick={() => {onApply(); setOpen(false);}}>Yes</Button>
         </Dialog>
-    )
+    );
 }

@@ -2,7 +2,7 @@
 # whether to release and which version (scripts/release.py, rules in NEW_RELEASE.md). If so:
 #   prepare  - fills the version into CHANGELOG.md and pyproject.toml, builds the web app into a
 #              release commit, tags it and packages the tarball (nothing is pushed yet)
-#   rehearse - updates older releases to that tarball on Debian bookworm (upgrade-rehearsal.yml)
+#   rehearse - updates older releases to that tarball in a Debian bookworm container (upgrade-rehearsal.yml)
 #   publish  - only if the rehearsal passed: commits the changelog directly to main, pushes the tag and
 #              creates the GitHub release (a full release, with the changelog section as its notes)
 # Run it by hand (Actions > Release > Run workflow) with dry_run to see what it would do without publishing.

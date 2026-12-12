@@ -1,5 +1,5 @@
-# Rehearses updating a unit without a real one: installs an older release on Debian bookworm (what
-# Raspberry Pi OS is built on), applies the new release the way the updater does and runs the new
+# Rehearses updating a unit without a real one: installs an older release in a Debian bookworm container (units
+# currently run Raspberry Pi OS based on Debian Buster, 10, so Buster-specific problems are not caught), applies the new release the way the updater does and runs the new
 # release's own scripts/configure.py, then checks the new release starts on the old config.
 # See scripts/upgrade_rehearsal for what it does and does not cover. The release workflow
 # calls this with the tarball it is about to publish; on PRs it uses the PR's own tree.
@@ -56,7 +56,7 @@ jobs:
           path: /tmp/pkg
 
   rehearse:
-    name: Update from ${{ matrix.old }} on Debian bookworm
+    name: Update from ${{ matrix.old }} (bookworm container)
     needs: package
     runs-on: ubuntu-26.04
     container: debian:bookworm

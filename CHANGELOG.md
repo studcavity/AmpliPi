@@ -1,6 +1,8 @@
 # AmpliPi Software Releases
 
 # Future Release
+
+# 1.0.0
 * System
   * Changed the base OS from Raspberry Pi OS Buster to Bookworm (`bootstrap_pi` image, `/boot/firmware` boot partition path, new `pi` user via `userconf.txt`, udisks polkit rule in `rules.d`, PipeWire masked instead of PulseAudio); the updater is not yet adapted
 * Developing

@@ -21,8 +21,8 @@ generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
 
 | Term | Meaning |
 |---|---|
-| **Source** | One of exactly **4** audio buses (ids 0–3, shown as "Output 1–4" by default; `MAX_SOURCES = 4` in [`models.py`](../../amplipi/models.py)[^models]). A source's `input` is `''` (nothing), `local` (legacy analog), or `stream=<id>`. Everything routed to the same source plays the same audio. |
-| **Zone** | One stereo speaker output (ids 0–35; 6 per unit, see [units and boards](../hardware/units-and-boards.md)). A zone listens to one source (`source_id`, `-1` = disconnected) and has `vol`/`vol_f`, `mute`, `disabled`, and `vol_min`/`vol_max` limits. |
+| **Source** | One of exactly **4** audio buses (ids 0–3, shown as "Output 1–4" by default; `MAX_SOURCES = 4` in [`models.py`](../../amplipi/models.py)[^models]). A source's `input` is `''` (nothing; muxed to a digital output behind the scenes) or `stream=<id>` — RCA inputs are now just `rca` streams, so the old `local` value is gone. Everything routed to the same source plays the same audio. |
+| **Zone** | One stereo speaker output (ids 0–35; 6 per unit, see [units and boards](../hardware/units-and-boards.md)). A zone listens to one source (`source_id`; `-1` = disconnected, simulated by muting; `-2` = `ZONE_OFF`, added for Home Assistant-style "off" state in 0.4.7) and has `vol`/`vol_f`, `mute`, `disabled`, and `vol_min`/`vol_max` limits. |
 | **Group** | A named set of zones controlled together (e.g. "Upstairs"). A convenience only: group source/mute/volume are *aggregates computed from member zones*; groups hold no audio state of their own. A single-zone group was a bug source fixed in 0.4.12. |
 | **Stream** | A configured audio provider: Pandora account, AirPlay endpoint, internet-radio URL, RCA input, Aux, etc. Streams are created/edited/deleted by users and assigned to a source. Catalogued in [stream catalog](../streams/stream-catalog.md). |
 | **Preset** | A saved partial state (sources, zones, groups) that can be loaded atomically; also triggered by automations. Users can create them from the home screen since 0.4.6. Announcements use temporary presets internally. |

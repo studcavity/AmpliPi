@@ -188,3 +188,7 @@ docs/manual/_markdown_manual
 
 # Status File
 display-status.txt
+dist-cy
+
+# Cypress failure output (baselines in cypress/snapshots are committed)
+__diff_output__

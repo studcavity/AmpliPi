@@ -13,5 +13,5 @@
     "strict": true,
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "vite.config.ts", "cypress.config.ts", "cypress"]
 }

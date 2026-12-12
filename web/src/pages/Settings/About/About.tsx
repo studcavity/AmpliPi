@@ -15,7 +15,7 @@ const About = ({ onClose }: AboutProps) => {
         let temp_string = fw[1].version;
         for(let i = 2; i < fw.length; i++) {
             temp_string += ", ";
-        	temp_string += fw[i].version;
+            temp_string += fw[i].version;
         }
         return temp_string;
     };

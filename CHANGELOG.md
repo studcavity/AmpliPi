@@ -10,7 +10,7 @@
   * Disabled USB autosuspend for the CM6206 USB audio device
 * Web App
   * Add warning for older versions of the webapp running on newer backends
-  * Converted the web app from JavaScript to TypeScript with a CI type check (`npm run typecheck`), and fixed bugs it exposed (digital source move ordering, preset creation error reporting, zone volume limits sent as strings, zone update alert always showing failure, marquee resize listener)
+  * Converted the web app from JavaScript to TypeScript with a CI type check (`npm run typecheck`, using the native `tsgo` compiler) and typescript-eslint, and fixed bugs it exposed (digital source move ordering, preset creation error reporting, zone volume limits sent as strings, zone update alert always showing failure, marquee resize listener)
   * Solve bug relating to single-zone groups
 
 # 0.4.11

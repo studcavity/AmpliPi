@@ -46,7 +46,7 @@ const ModalCard = ({
         <Modal className="modal" onClose={onClose}>
             <Card className="modal-card">
                 <div className="modal-header" ref={headerRef}>
-                    <CustomMarquee children={header} containerRef={headerRef}/>
+                    <CustomMarquee containerRef={headerRef}>{header}</CustomMarquee>
                 </div>
                 <div className="modal-body pill-scrollbar">{children}</div>
                 <div className="modal-footer">

@@ -5,8 +5,10 @@ module.exports = {
     },
     "extends": [
         "eslint:recommended",
-        "plugin:react/recommended"
+        "plugin:react/recommended",
+        "plugin:@typescript-eslint/recommended"
     ],
+    "parser": "@typescript-eslint/parser",
     "overrides": [
         {
             "env": {
@@ -25,9 +27,14 @@ module.exports = {
         "sourceType": "module"
     },
     "plugins": [
-        "react"
+        "react",
+        "@typescript-eslint"
     ],
+    "settings": {
+        "react": { "version": "detect" }
+    },
     "rules": {
+      "react/prop-types": "off", // props are typed with TypeScript
       "indent": [
           "error",
           4

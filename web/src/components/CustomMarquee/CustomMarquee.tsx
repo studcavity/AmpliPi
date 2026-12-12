@@ -45,13 +45,12 @@ export default function CustomMarquee(props: CustomMarqueeProps) {
         }
     }
 
-    let resizeTimeout;  // Your IDE will say this is unused, it's actually used to make sure the timeout below is limited to one instance at a time by taking up a specific variable
     function handleResize(){
         if(!resizeCooldown.current){
             resizeCooldown.current = true;
 
             assessMarquee();
-            resizeTimeout = setTimeout(()=>{resizeCooldown.current = false;}, 1000);
+            setTimeout(()=>{resizeCooldown.current = false;}, 1000);
         }
     }
     React.useEffect(() => {

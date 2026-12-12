@@ -12,7 +12,6 @@ import ListItemButton from "@mui/material/ListItemButton";
 import Avatar from "@mui/material/Avatar";
 import AlertBar from "@/components/StatusBars/AlertBar";
 
-import { useStatusStore } from "@/App";
 import type { Stream } from "@/types";
 
 const NAME_DESC =
@@ -316,7 +315,7 @@ const StreamModal = ({
                     // and then our constructors et al use their defaults.
                     // ref: https://github.com/pydantic/pydantic/discussions/2687
                     const filteredStreamFields = Object.fromEntries(
-                        Object.entries(streamFields).filter( ([key, value]) => value !== "" )
+                        Object.entries(streamFields).filter( ([, value]) => value !== "" )
                     );
                     apply(filteredStreamFields as StreamFields).then((response)=>{
                         if(response.ok)

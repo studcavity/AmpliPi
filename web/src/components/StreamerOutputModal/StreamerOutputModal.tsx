@@ -1,11 +1,8 @@
 import React from "react";
 import "./StreamerOutputModal.scss";
 import ModalCard from "@/components/ModalCard/ModalCard";
-import Checkbox from "@mui/material/Checkbox";
-import { useState } from "react";
 import { useStatusStore } from "@/App";
 import SpeakerIcon from "@mui/icons-material/Speaker";
-import SpeakerGroupIcon from "@mui/icons-material/SpeakerGroup";
 import ListItem from "@/components/List/ListItem/ListItem";
 import List from "@/components/List/List";
 import type { Source } from "@/types";

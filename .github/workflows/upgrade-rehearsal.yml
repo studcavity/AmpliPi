@@ -1,0 +1,107 @@
+# Rehearses updating a unit without a real one: installs an older release on Debian bookworm (what
+# Raspberry Pi OS is built on), applies the new release the way the updater does and runs the new
+# release's own scripts/configure.py, then checks the new release starts on the old config.
+# See scripts/upgrade_rehearsal for what it does and does not cover. The release workflow
+# calls this with the tarball it is about to publish; on PRs it uses the PR's own tree.
+
+name: Upgrade rehearsal
+on:
+  pull_request:
+    paths:
+      - scripts/configure.py
+      - scripts/install_python_deps.bash
+      - scripts/upgrade_rehearsal
+      - requirements.txt
+      - amplipi/updater/**
+      - .github/workflows/upgrade-rehearsal.yml
+  workflow_call:
+    inputs:
+      artifact:
+        description: Name of an artifact holding amplipi.tar.gz, the release to update to
+        type: string
+        default: ''
+  workflow_dispatch:
+
+jobs:
+  package:
+    name: Package the releases to update between
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: package the old releases
+        run: |
+          mkdir -p /tmp/pkg
+          latest=$(git tag | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          # the newest release, and the oldest one configure.py will still update (0.3 and older are refused)
+          git archive --prefix="amplipi-$latest/" -o /tmp/pkg/old-latest.tar.gz "$latest"
+          git archive --prefix="amplipi-0.4.0/" -o /tmp/pkg/old-0.4.0.tar.gz 0.4.0
+      - name: get the new release
+        if: inputs.artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: /tmp/new
+      - name: package this branch as the new release
+        if: ${{ !inputs.artifact }}
+        run: |
+          mkdir -p /tmp/new web/dist
+          touch web/dist/index.html
+          tar --exclude=.git --exclude=node_modules -czf /tmp/new/amplipi.tar.gz --transform 's,^\./,amplipi-branch/,' .
+      - run: mv /tmp/new/amplipi.tar.gz /tmp/pkg/new.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rehearsal-tarballs
+          path: /tmp/pkg
+
+  rehearse:
+    name: Update from ${{ matrix.old }} on Debian bookworm
+    needs: package
+    runs-on: ubuntu-26.04
+    container: debian:bookworm
+    strategy:
+      fail-fast: false
+      matrix:
+        old: [latest, '0.4.0']
+    steps:
+      - name: install tools
+        run: |
+          apt-get update
+          apt-get install -y curl jq sudo authbind python3 python3-venv python3-dev build-essential pkg-config \
+            libgirepository1.0-dev libcairo2-dev libdbus-1-dev libglib2.0-dev
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rehearsal-tarballs
+          path: /tmp/pkg
+      - name: rehearse the update
+        run: scripts/upgrade_rehearsal /tmp/pkg/old-${{ matrix.old }}.tar.gz /tmp/pkg/new.tar.gz
+
+  # Units run 32-bit Raspberry Pi OS. This is the same rehearsal under QEMU user-mode emulation,
+  # with the piwheels index units use for prebuilt ARM wheels. It is slow and informational: a failure here
+  # does not fail the workflow (and so does not stop a release), read its log.
+  rehearse-armv7:
+    name: Update on 32-bit ARM (emulated, informational)
+    needs: package
+    runs-on: ubuntu-26.04
+    continue-on-error: true
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rehearsal-tarballs
+          path: /tmp/pkg
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm
+      - name: rehearse the update
+        run: |
+          docker run --rm --platform linux/arm/v7 -e CI=true -e CONFIGURE_FLAGS=--development \
+            -e PIP_EXTRA_INDEX_URL=https://www.piwheels.org/simple \
+            -v "$PWD:/w:ro" -v /tmp/pkg:/pkg debian:bookworm bash -ec '
+              apt-get update
+              apt-get install -y curl jq sudo authbind python3 python3-venv python3-dev build-essential pkg-config \
+                libgirepository1.0-dev libcairo2-dev libdbus-1-dev libglib2.0-dev
+              /w/scripts/upgrade_rehearsal /pkg/old-latest.tar.gz /pkg/new.tar.gz'

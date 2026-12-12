@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Rehearse updating a unit from one release tarball to another, without a real unit.
+#
+#   upgrade_rehearsal OLD.tar.gz NEW.tar.gz
+#
+# Installs OLD like a unit would have it (its own venv and example config), runs it with the mock
+# controller, then does what the updater does: unpacks NEW over it (the updater's own extract_to_home)
+# and runs NEW's own scripts/configure.py. Finally it checks that NEW starts on the same config.
+# It runs on a throwaway HOME and binds port 80, so it only runs with CI=true (CI or a throwaway container).
+# Not covered: apt packages, systemd services, firmware, audio and the display (see NEW_RELEASE.md).
+set -euo pipefail
+[ "${CI:-}" = true ] || { echo "refusing to run outside CI (set CI=true in a throwaway container): it binds port 80" >&2; exit 1; }
+[ $# -eq 2 ] || { sed -n '2,6p' "$0" >&2; exit 2; }
+OLD_TAR=$(realpath "$1")
+NEW_TAR=$(realpath "$2")
+
+export HOME=$(mktemp -d)
+export INSTALL_DIR=$HOME/amplipi
+export MOCK_CTRL=True MOCK_STREAMS=True
+mkdir -p "$INSTALL_DIR" "$HOME/.config/amplipi"
+cd "$INSTALL_DIR"
+server_pid=
+
+stop_server() {
+  [ -n "$server_pid" ] && kill "$server_pid" 2>/dev/null && wait "$server_pid" 2>/dev/null || true
+  server_pid=
+}
+trap 'status=$?; stop_server; [ $status -eq 0 ] || { echo "--- server log"; tail -n 50 "$HOME/server.log" 2>/dev/null; }; exit $status' EXIT
+
+start_server() {
+  venv/bin/uvicorn amplipi.asgi:application --host 0.0.0.0 --port 80 >> "$HOME/server.log" 2>&1 &
+  server_pid=$!
+  for _ in $(seq 60); do
+    curl -sf http://0.0.0.0/api > /dev/null && return 0
+    kill -0 "$server_pid" 2>/dev/null || break
+    sleep 1
+  done
+  echo "server did not come up" >&2
+  return 1
+}
+
+api() { curl -sf "http://0.0.0.0/api$1"; }
+zone_names() { api | jq -c '[.zones[].name]'; }
+
+echo "== install the old release"
+tar -xzf "$OLD_TAR" --strip-components=1
+cp docs/example_house.json "$HOME/.config/amplipi/house.json"
+bash scripts/install_python_deps.bash
+start_server
+old_version=$(api | jq -r .info.version)
+old_zones=$(zone_names)
+echo "old release reports $old_version with zones $old_zones"
+
+echo "== update to the new release the way the updater does"
+mkdir -p web/uploads
+cp "$NEW_TAR" web/uploads/update.tar.gz
+venv/bin/python -c 'from amplipi.updater import asgi; asgi.extract_to_home(asgi.INSTALL_DIR)'
+new_version=$(venv/bin/python -c 'from amplipi import utils; print(utils.detect_version())')
+# the old server keeps running during the update, configure.py asks it for its version
+# shellcheck disable=SC2086  # CONFIGURE_FLAGS is a word list, e.g. --development on unsupported platforms
+venv/bin/python scripts/configure.py --python-deps --ci-mode ${CONFIGURE_FLAGS:-}
+stop_server
+
+echo "== start the new release on the old config"
+start_server
+[ "$(api | jq -r .info.version)" = "$new_version" ] || { echo "expected version $new_version" >&2; exit 1; }
+[ "$(zone_names)" = "$old_zones" ] || { echo "zones changed in the update: $(zone_names)" >&2; exit 1; }
+curl -sf -X PATCH -H 'Content-Type: application/json' -d '{"name":"Rehearsal"}' http://0.0.0.0/api/zones/0 > /dev/null
+[ "$(api /zones/0 | jq -r .name)" = "Rehearsal" ] || { echo "could not update a zone" >&2; exit 1; }
+echo "upgrade rehearsal passed: $old_version -> $new_version"

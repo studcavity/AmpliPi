@@ -1,6 +1,8 @@
 # AmpliPi Software Releases
 
 # Future Release
+
+# 0.4.13
 * Web App
   * Converted the web app from JavaScript to TypeScript with strict type checking
   * Fixed moving a digital source's contents to another source sending the zone update at the same time as the source update instead of after it
@@ -15,8 +17,16 @@
   * Fixed the scrolling song title not reassessing its width when the window is resized
   * Fixed the Accept header missing when loading a preset
   * Removed dead code: ignored props and fetch options, unused volume handlers, an unused output setter, a no-op default loop in the stream modal and the unused `VolumesDrawer` component
+  * Add warning for older versions of the webapp running on newer backends
+  * Solve bug relating to single-zone groups
 * System
   * Cleaned up all pylint warnings (explicit file encodings, a request timeout on stream and updater downloads, and a fix for removing items from a list while iterating it when deleting unused temporary streams)
+  * Upgraded volume calculations to preserve relative positions when hitting the min or max setting via source volume bar
+  * Update our spotify provider `go-librespot` to `0.7.3`
+  * Upgrade from Logitech Media Server 8.5.2 to Lyrion Music Server 9.0.3
+  * Added in-place preamp recovery when I2C writes fail persistently
+  * Fixed all loopback dmix devices sharing one ipc_key in asound.conf, which made loopback playback devices intermittently fail to open with EINVAL (#957)
+  * Disabled USB autosuspend for the CM6206 USB audio device
 * Developing
   * Added a `tsgo` type check (`npm run typecheck`) and typescript-eslint to the ESLint CI job
   * Added self-hosted Cypress visual and integration regression tests against a stubbed API (`npm run cy:run`) and end to end tests against the mock-controller backend (`npm run cy:backend`), run in CI on Ubuntu 26.04
@@ -31,18 +41,6 @@
   * The web lint CI job installs with `npm ci` and caches npm downloads
   * The firmware CI build caches the ARM toolchain download
   * Sped up the Cypress CI workflow: the visual and integration specs run as parallel jobs, and the npm and pip downloads are cached in all jobs
-
-# [micro-nova/AmpliPi#f3e7db81](https://github.com/micro-nova/AmpliPi/commit/f3e7db81d8d3403184cd3d2936f307ee6c3ea823)
-* System
-  * Upgraded volume calculations to preserve relative positions when hitting the min or max setting via source volume bar
-  * Update our spotify provider `go-librespot` to `0.7.3`
-  * Upgrade from Logitech Media Server 8.5.2 to Lyrion Music Server 9.0.3
-  * Added in-place preamp recovery when I2C writes fail persistently
-  * Fixed all loopback dmix devices sharing one ipc_key in asound.conf, which made loopback playback devices intermittently fail to open with EINVAL (#957)
-  * Disabled USB autosuspend for the CM6206 USB audio device
-* Web App
-  * Add warning for older versions of the webapp running on newer backends
-  * Solve bug relating to single-zone groups
 
 # 0.4.11
 * System

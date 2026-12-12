@@ -25,6 +25,9 @@ Use *Actions > Release > Run workflow* with `dry_run` to see the next version an
 So the version is right, PR titles (squash merges) and commits should follow conventional commits, and
 a PR's changelog entries belong under "Future Release", never under a version heading.
 
+The rehearsal runs in a Debian bookworm container, but units currently run Raspberry Pi OS based on Debian Buster (10)
+(Python 3.7), so it cannot catch problems specific to Buster's Python or system libraries.
+
 What CI cannot check is what the checklist below is for: hardware, audio, apps and the touchscreen.
 Do it **after** the automatic release on a real unit, and fix forward with a new PR (a `fix` commit releases the next patch).
 

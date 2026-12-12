@@ -76,7 +76,10 @@ integration where they apply:
 * Every PR updates `CHANGELOG.md` under the top "Future Release" heading: one line per
   material change (user-visible behavior, bug fixes, dependency or CI changes), grouped under
   the existing `* System` / `* Web App` bullets, written like the entries around it. Skip pure
-  refactors and docs-only changes.
+  refactors and docs-only changes. Never edit version headings or the `pyproject.toml` version:
+  the release workflow fills them in after a push to `main`.
+* Write commit subjects (and squash-merge PR titles) as conventional commits (`feat:`, `fix:`,
+  `docs:`, `test:`, `ci:`, `chore:`): they decide whether and how `main` is released.
 * Python uses **2-space indentation** (see `.editorconfig`, `pycodestyle` flags in
   CI).
 * Never commit built web assets (`web/dist`) to source branches; they exist only on

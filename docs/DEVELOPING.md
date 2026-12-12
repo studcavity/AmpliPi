@@ -11,7 +11,10 @@ We prefer [Conventional Commits](https://www.conventionalcommits.org/): start th
 type, then a short summary, for example `fix: send zone volume limits as numbers` or
 `feat: add Cypress regression tests`. Common types are `feat`, `fix`, `docs`, `test`, `ci`,
 `refactor`, `style` and `chore`; add a scope when it helps (`fix(web): ...`). This is a preference,
-not a requirement, and older history does not follow it.
+not a requirement, and older history does not follow it. It now also drives releases: after every
+push to `main` the release workflow picks the next version from the types since the last release
+(a breaking change `!` is major, `feat` minor, `fix`, `perf` and `refactor` patch; `docs`, `test`, `ci`, `chore` and `style` alone do not release),
+see [`NEW_RELEASE.md`](../NEW_RELEASE.md).
 
 ## Developing on a separate computer
 

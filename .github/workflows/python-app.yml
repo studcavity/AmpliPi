@@ -60,6 +60,12 @@ jobs:
         pytest tests/test_auth.py -vvv
         pytest tests/test_zeroconf.py -vvv
         pytest tests/test_utils.py -vvv
+        pytest tests/test_config_migration.py -vvv  # configs saved by older releases still load
+        pytest tests/test_release.py -vvv
+    - name: Check the API spec is up to date
+      run: |
+        mkdir -p ~/.config/amplipi
+        python scripts/check_api_spec
     - name: Upload coverage to Codecov
       uses: codecov/codecov-action@v3
       with:

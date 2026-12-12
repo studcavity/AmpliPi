@@ -39,23 +39,29 @@ start_server() {
   return 1
 }
 
-api() { curl -sf "http://0.0.0.0/api$1"; }
-zone_names() { api | jq -c '[.zones[].name]'; }
+api() { curl -sf "http://0.0.0.0/api${1:-}"; }
+# preset names: the mock controller replaces zone names, but keeps what the config saved here
+config_names() { api | jq -c '[.presets[].name]'; }
 
 echo "== install the old release"
 tar -xzf "$OLD_TAR" --strip-components=1
+# releases read the config from here, or from the working directory (0.4.0)
 cp docs/example_house.json "$HOME/.config/amplipi/house.json"
+cp docs/example_house.json house.json
 bash scripts/install_python_deps.bash
 start_server
 old_version=$(api | jq -r .info.version)
-old_zones=$(zone_names)
-echo "old release reports $old_version with zones $old_zones"
+old_names=$(config_names)
+echo "old release reports $old_version with presets $old_names"
+[ "$old_names" = "$(jq -c '[.presets[].name]' docs/example_house.json)" ] || { echo "the old release did not load the config" >&2; exit 1; }
 
 echo "== update to the new release the way the updater does"
 mkdir -p web/uploads
 cp "$NEW_TAR" web/uploads/update.tar.gz
 venv/bin/python -c 'from amplipi.updater import asgi; asgi.extract_to_home(asgi.INSTALL_DIR)'
 new_version=$(venv/bin/python -c 'from amplipi import utils; print(utils.detect_version())')
+# configure.py (not in --ci-mode) saves the running config to the new location first, do the same
+api > "$HOME/.config/amplipi/house.json"
 # the old server keeps running during the update, configure.py asks it for its version
 # shellcheck disable=SC2086  # CONFIGURE_FLAGS is a word list, e.g. --development on unsupported platforms
 venv/bin/python scripts/configure.py --python-deps --ci-mode ${CONFIGURE_FLAGS:-}
@@ -64,7 +70,7 @@ stop_server
 echo "== start the new release on the old config"
 start_server
 [ "$(api | jq -r .info.version)" = "$new_version" ] || { echo "expected version $new_version" >&2; exit 1; }
-[ "$(zone_names)" = "$old_zones" ] || { echo "zones changed in the update: $(zone_names)" >&2; exit 1; }
+[ "$(config_names)" = "$old_names" ] || { echo "config changed in the update: $(config_names)" >&2; exit 1; }
 curl -sf -X PATCH -H 'Content-Type: application/json' -d '{"name":"Rehearsal"}' http://0.0.0.0/api/zones/0 > /dev/null
 [ "$(api /zones/0 | jq -r .name)" = "Rehearsal" ] || { echo "could not update a zone" >&2; exit 1; }
 echo "upgrade rehearsal passed: $old_version -> $new_version"

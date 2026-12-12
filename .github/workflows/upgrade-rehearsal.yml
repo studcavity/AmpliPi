@@ -1,5 +1,5 @@
-# Rehearses updating a unit without a real one: installs an older release in a Debian bookworm container (units
-# currently run Raspberry Pi OS based on Debian Buster, 10, so Buster-specific problems are not caught), applies the new release the way the updater does and runs the new
+# Rehearses updating a unit without a real one: installs an older release in a Debian Buster (what units run today) and a
+# bookworm container, applies the new release the way the updater does and runs the new
 # release's own scripts/configure.py, then checks the new release starts on the old config.
 # See scripts/upgrade_rehearsal for what it does and does not cover. The release workflow
 # calls this with the tarball it is about to publish; on PRs it uses the PR's own tree.
@@ -10,7 +10,7 @@ on:
     paths:
       - scripts/configure.py
       - scripts/install_python_deps.bash
-      - scripts/upgrade_rehearsal
+      - scripts/upgrade_rehearsal*
       - requirements.txt
       - amplipi/updater/**
       - .github/workflows/upgrade-rehearsal.yml
@@ -55,34 +55,35 @@ jobs:
           name: rehearsal-tarballs
           path: /tmp/pkg
 
+  # Units run Raspberry Pi OS based on Debian Buster (10, Python 3.7) today; bookworm (Python 3.11) is what
+  # the next base image is expected to be, so both are rehearsed. Plain `docker run` instead of a job
+  # container, because GitHub's JavaScript actions don't run in an image as old as Buster.
   rehearse:
-    name: Update from ${{ matrix.old }} (bookworm container)
+    name: Update from ${{ matrix.old }} on Debian ${{ matrix.os }}
     needs: package
     runs-on: ubuntu-26.04
-    container: debian:bookworm
     strategy:
       fail-fast: false
       matrix:
+        os: [buster, bookworm]
         old: [latest, '0.4.0']
     steps:
-      - name: install tools
-        run: |
-          apt-get update
-          apt-get install -y curl jq sudo authbind python3 python3-venv python3-dev build-essential pkg-config \
-            libgirepository1.0-dev libcairo2-dev libdbus-1-dev libglib2.0-dev
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: rehearsal-tarballs
           path: /tmp/pkg
       - name: rehearse the update
-        run: scripts/upgrade_rehearsal /tmp/pkg/old-${{ matrix.old }}.tar.gz /tmp/pkg/new.tar.gz
+        run: |
+          docker run --rm -e CI=true -v "$PWD:/w:ro" -v /tmp/pkg:/pkg debian:${{ matrix.os }} bash -ec '
+            /w/scripts/upgrade_rehearsal_deps
+            /w/scripts/upgrade_rehearsal /pkg/old-${{ matrix.old }}.tar.gz /pkg/new.tar.gz'
 
-  # Units run 32-bit Raspberry Pi OS. This is the same rehearsal under QEMU user-mode emulation,
-  # with the piwheels index units use for prebuilt ARM wheels. It is slow and informational: a failure here
+  # Units are 32-bit ARM. This is the Buster rehearsal under QEMU user-mode emulation, with the
+  # piwheels index units use for prebuilt ARM wheels. It is slow and informational: a failure here
   # does not fail the workflow (and so does not stop a release), read its log.
   rehearse-armv7:
-    name: Update on 32-bit ARM (emulated, informational)
+    name: Update on 32-bit ARM Buster (emulated, informational)
     needs: package
     runs-on: ubuntu-26.04
     continue-on-error: true
@@ -100,8 +101,6 @@ jobs:
         run: |
           docker run --rm --platform linux/arm/v7 -e CI=true -e CONFIGURE_FLAGS=--development \
             -e PIP_EXTRA_INDEX_URL=https://www.piwheels.org/simple \
-            -v "$PWD:/w:ro" -v /tmp/pkg:/pkg debian:bookworm bash -ec '
-              apt-get update
-              apt-get install -y curl jq sudo authbind python3 python3-venv python3-dev build-essential pkg-config \
-                libgirepository1.0-dev libcairo2-dev libdbus-1-dev libglib2.0-dev
+            -v "$PWD:/w:ro" -v /tmp/pkg:/pkg debian:buster bash -ec '
+              /w/scripts/upgrade_rehearsal_deps
               /w/scripts/upgrade_rehearsal /pkg/old-latest.tar.gz /pkg/new.tar.gz'

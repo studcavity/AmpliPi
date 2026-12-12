@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Install what scripts/upgrade_rehearsal needs on a bare Debian image (run as root in the CI container).
+# Buster (10, what units run) is archived: its packages only exist on archive.debian.org now.
+set -euo pipefail
+[ "${CI:-}" = true ] || { echo "refusing to run outside CI (set CI=true in a throwaway container): it installs packages" >&2; exit 1; }
+. /etc/os-release
+if [ "$VERSION_CODENAME" = buster ]; then
+  rm -f /etc/apt/sources.list.d/*
+  echo 'deb http://archive.debian.org/debian buster main' > /etc/apt/sources.list
+  echo 'deb http://archive.debian.org/debian-security buster/updates main' >> /etc/apt/sources.list
+  echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99archive
+fi
+apt-get update
+apt-get install -y curl jq sudo authbind python3 python3-venv python3-dev build-essential pkg-config \
+  libgirepository1.0-dev libcairo2-dev libdbus-1-dev libglib2.0-dev ca-certificates

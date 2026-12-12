@@ -10,13 +10,22 @@ name: Cypress
 on: pull_request
 jobs:
   cypress:
-    name: Run Cypress visual and integration tests
+    name: Run Cypress ${{ matrix.spec }} tests
     runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # one runner per spec file so they run in parallel (each builds the app, which is quick)
+        spec: [visual, integration]
     defaults:
       run:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: install modules
         run: npm ci
       - name: cache Cypress binary
@@ -25,12 +34,12 @@ jobs:
           path: ~/.cache/Cypress
           key: cypress-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
       - name: run Cypress
-        run: npm run cy:run
+        run: npm run cy:build && npx start-server-and-test cy:serve http://127.0.0.1:4173 'cypress run --spec cypress/e2e/${{ matrix.spec }}.cy.ts'
       - name: upload failure output
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: cypress-diffs
+          name: cypress-diffs-${{ matrix.spec }}
           # the diff images show expected | diff | actual; *.snap.png are the baselines
           path: web/cypress/snapshots/**/__diff_output__
           if-no-files-found: ignore
@@ -40,6 +49,11 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
+      - name: cache pip downloads and built wheels
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('.github/workflows/cypress.yml') }} # the package list is inline below
       - name: install backend (mock controller needs no hardware)
         run: |
           sudo apt-get update
@@ -49,6 +63,10 @@ jobs:
           /tmp/venv/bin/pip install "pydantic<2" fastapi==0.91.0 uvicorn aiofiles jinja2 loguru psutil pyyaml requests \
             deepdiff validators httpx python-multipart sse-starlette==0.10.3 websockets zeroconf argon2-cffi netifaces \
             numpy Pillow pydora redis "setuptools<81" wrapt smbus2 pyserial dasbus celery
+      - uses: actions/setup-node@v4
+        with:
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: install modules
         working-directory: web
         run: npm ci
@@ -89,6 +107,10 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: install modules
         run: npm ci
       - name: cache Cypress binary

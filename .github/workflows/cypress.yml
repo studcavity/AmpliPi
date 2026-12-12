@@ -1,6 +1,7 @@
 # Self-hosted visual + integration regression tests: Cypress runs the built web app
 # against a stubbed API (web/cypress/fixtures/status.json) on the GitHub runner, so it
 # needs no hardware, no backend and no external visual-testing service.
+# A second job runs end to end specs against the real backend with a mock controller.
 # Baseline screenshots are committed in web/cypress/snapshots; re-record them with
 # `npm run cy:update` (see web/readme.md) when a UI change is intended.
 
@@ -9,7 +10,7 @@ on: pull_request
 jobs:
   cypress:
     name: Run Cypress visual and integration tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     defaults:
       run:
         working-directory: web
@@ -32,3 +33,43 @@ jobs:
           # the diff images show expected | diff | actual; *.snap.png are the baselines
           path: web/cypress/snapshots/**/__diff_output__
           if-no-files-found: ignore
+
+  backend:
+    name: Run Cypress against the mock-controller backend
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: install backend (mock controller needs no hardware)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gi python3-dbus
+          python3 -m venv --system-site-packages /tmp/venv
+          # the pinned requirements.txt targets a Pi's Python; these are the imports the mock controller needs
+          /tmp/venv/bin/pip install "pydantic<2" fastapi==0.91.0 uvicorn aiofiles jinja2 loguru psutil pyyaml requests \
+            deepdiff validators httpx python-multipart sse-starlette==0.10.3 websockets zeroconf argon2-cffi netifaces \
+            numpy Pillow pydora redis "setuptools<81" wrapt smbus2 pyserial dasbus celery
+      - name: install modules
+        working-directory: web
+        run: npm ci
+      - name: cache Cypress binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+      - name: start backend
+        run: |
+          mkdir -p web/dist && touch web/dist/index.html # the backend serves web/dist
+          HOME=$RUNNER_TEMP/amplipi-home MOCK_CTRL=True MOCK_STREAMS=True WEB_PORT=5000 \
+            nohup /tmp/venv/bin/python -m uvicorn --host 127.0.0.1 --port 5000 amplipi.asgi:application > backend.log 2>&1 &
+          for i in $(seq 60); do curl -sf localhost:5000/api > status.json && break; sleep 1; done
+          # the web app must be built with the backend's version or it shows an "out of date" alert
+          echo "VITE_BACKEND_VERSION=$(python3 -c 'import json;print(json.load(open("status.json"))["info"]["version"])')" >> "$GITHUB_ENV"
+      - name: build web app
+        working-directory: web
+        run: npm run build
+      - name: run Cypress
+        working-directory: web
+        run: npm run cy:backend
+      - name: show backend log
+        if: failure()
+        run: tail -n 100 backend.log

@@ -36,7 +36,7 @@ The UI is a Vite-built **React** app (MUI components, zustand stores, SCSS) unde
 * The updater UI is separate plain HTML/JS in [`amplipi/updater/static`](../../amplipi/updater/static/) so it keeps working when the main app is broken.
 * iOS/Android apps are distributed separately (store links are on the manual's Links page); "support for mobile app only functionality" was added to the web app in 0.3.4. Docs describing the UI: [`docs/manual/WEB_APP.md`](../../docs/manual/WEB_APP.md).
 * The `web/` code style is Prettier `--no-semi` ([`package.json`](../../web/package.json) `pretty` script); ESLint runs in CI.[^package]
-* Cypress regression tests (`npm run cy:run`, [`web/cypress`](../../web/cypress/)) run in CI ([`cypress.yml`](../../.github/workflows/cypress.yml)) against the built app with the API stubbed from a fixture: integration specs assert rendered data and outgoing API requests, visual specs compare screenshots with committed baselines. No Cypress Cloud or hardware is involved.[^web-readme]
+* Cypress regression tests (`npm run cy:run`, [`web/cypress`](../../web/cypress/)) run in CI ([`cypress.yml`](../../.github/workflows/cypress.yml)) against the built app with the API stubbed from a fixture: integration specs assert rendered data and outgoing API requests, visual specs compare screenshots with committed baselines. A second CI job runs `web/cypress/backend` against the real backend with a mock controller (`MOCK_CTRL`). No Cypress Cloud or hardware is involved.[^web-readme]
 
 [^changelog]: CHANGELOG.md
 [^forum-271]: Forum: Feedback on new UI in 0.3.0

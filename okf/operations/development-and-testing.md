@@ -28,7 +28,7 @@ You want to change the backend, streams, web app or firmware.
 
 # Steps
 
-1. **No hardware?** `scripts/configure.py --python-deps` (optionally `--os-deps` for stream players), then `scripts/run_debug_webserver` (add `--mock-streams` if players are not installed; `--mock-ctrl` fakes the preamp). It serves the app on port 5000 instead of 80. Mock levels, from lightest: mocked audio + controller (web/API/basic streams), mocked controller with a USB 7.1 card (real stream integration), real unit.[^developing]
+1. **No hardware?** `scripts/configure.py --python-deps` (optionally `--os-deps` for stream players), then `scripts/run_debug_webserver` (add `--mock-streams` if players are not installed; `--mock-ctrl` fakes the preamp). It runs uvicorn with `--reload` on port 5000 instead of 80. Mock levels, from lightest: mocked audio + controller (web/API/basic streams), mocked controller with a USB 7.1 card (real stream integration), real unit.[^developing]
 2. **Real unit:** `scripts/deploy [USER@HOST]` (default `pi@amplipi.local`) builds and copies the working tree to `~/amplipi-dev` and installs dependencies (`--no-deps`, `--fw`, `--pw` flags). Node 18 is required for the web build; building *on* the Pi needs `NODE_OPTIONS=--max_old_space_size=768`. Or develop on the unit over SSH/VS Code remote ([docs/vscode_remote_dev.md](../../docs/vscode_remote_dev.md)).[^developing]
 3. **Web app:** `scripts/run_debug_frontend` / `npm run dev` in [`web/`](../../web/readme.md) (Vite). See [web app](web-app.md).
 4. **Before pushing:** `scripts/test` runs pylint, mypy, then pytest. Controller tests are run one scenario at a time because they share global state; live-stream tests (`-k _live`) need real audio sinks and are skipped in CI.[^test-script]

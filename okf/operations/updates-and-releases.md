@@ -55,7 +55,7 @@ You are shipping a new version, or helping a user whose update failed.
 # How a unit updates
 
 * Cron checks the GitHub "latest release" daily (jittered) and stores the tag; the main app reports update availability (badge on Settings/menu bar, 0.3.6).
-* The user opens the **updater** (separate service, port 5001, see [runtime architecture](../architecture/runtime-architecture.md)), which downloads the release tarball (or accepts an uploaded one), extracts it and runs the installer (`scripts/configure.py`) while streaming progress over SSE; then restarts services.[^updater]
+* The user opens the **updater** (separate service, port 5001, see [runtime architecture](../architecture/runtime-architecture.md)), which downloads the release tarball (or accepts an uploaded one), extracts it to the home directory and then imports and runs the **new release's own** `configure.py` (so the installer logic always matches the incoming version), streaming progress over SSE; everything but the updater is reconfigured and restarted, and the updater is restarted last via `/update/restart`.[^updater]
 * Logs are persisted automatically during and shortly after an update (0.4.6) so failed upgrades can be diagnosed despite RAM-only logs ([logging](logging-and-storage.md)).
 
 # Pitfalls seen in the field

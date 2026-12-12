@@ -28,10 +28,10 @@ An AmpliPi is a handful of cooperating processes managed as **systemd services**
 
 | Service | Entry point | Role |
 |---|---|---|
-| main web/API | [`amplipi/asgi.py`](../../amplipi/asgi.py) → [`app.py`](../../amplipi/app.py) | FastAPI app (uvicorn) on **port 80** via `authbind` so it need not run as root; serves REST API, OpenAPI docs and the built React app. Also spawns a separate process that advertises the service over zeroconf/mDNS ([`zeroconf.py`](../../amplipi/zeroconf.py)) so the unit is found as `amplipi.local`.[^configure][^asgi] |
+| main web/API | [`amplipi/asgi.py`](../../amplipi/asgi.py) → [`app.py`](../../amplipi/app.py) | FastAPI app (uvicorn) on **port 80** via `authbind` so it need not run as root; serves REST API, OpenAPI docs and the built React app. Also spawns a separate process that advertises the service over zeroconf/mDNS ([`zeroconf.py`](../../amplipi/zeroconf.py)) so the unit can be found by mDNS (service `_amplipi._tcp`; the URL is built from the machine's hostname, `<hostname>.local`, which ships as `amplipi`).[^configure][^asgi] |
 | updater | [`amplipi/updater/`](../../amplipi/updater/asgi.py) | A **separate, deliberately tiny** web app on **port 5001**. Its separation from the main app (an inference from the structure, not a stated rationale) means an upgrade can proceed while the main app is stopped; it serves `/update`, uploads/downloads releases, streams install progress over SSE and also hosts admin settings (password, log persistence, support tunnel).[^configure] |
-| display | [`amplipi/display/`](../../amplipi/display/README.md) | Front-panel status (E-Ink or TFT). It is a client of the public API, not part of the controller.|
-| audiodetector | [`amplipi/audiodetector/audiodetector.c`](../../amplipi/audiodetector/audiodetector.c) | C program reading the preamp's peak-detect ADC (MCP3008 over SPI) and writing per-channel "audio present" files. |
+| display | [`amplipi/display/`](../../amplipi/display/README.md) | Front-panel status (E-Ink or TFT). It is a client of the public HTTP API (`requests` in `display/common.py`), not part of the controller.|
+| audiodetector | [`amplipi/audiodetector/audiodetector.c`](../../amplipi/audiodetector/audiodetector.c) | C program reading the preamp's peak-detect ADC (MCP3008 over `/dev/spidev1.1`) and, only when it changes, writing a one-byte audio-present status (one bit per input channel) to a file. |
 | per-stream players | [`streams/`](../../streams/) and external programs | Each running stream is one or more child processes (VLC, shairport-sync, go-librespot, pianobar, squeezelite, ...). See [stream lifecycle](../streams/stream-lifecycle.md). |
 | cron jobs | [`config/crontab`](../../config/crontab) | Daily release check (with random jitter to spare GitHub), internet check every 5 min, daily config backup, nightly restart of LMS client streams.[^crontab] |
 
@@ -39,7 +39,7 @@ An AmpliPi is a handful of cooperating processes managed as **systemd services**
 
 * The whole system state is one pydantic `Status` document ([`models.py`](../../amplipi/models.py)) held in memory by [`ctrl.Api`](../../amplipi/ctrl.py) and persisted as JSON under `~/.config/amplipi` ([`defaults.USER_CONFIG_DIR`](../../amplipi/defaults.py)). Saves are debounced (5 s after the last change when running as the server) and the previous good file is kept as a backup; if the config is corrupt the controller falls back to the backup and then to defaults (this is what the `*_config` cases in [`tests/test_ctrl.py`](../../tests/test_ctrl.py) exercise).
 * **Logs and per-stream scratch files live in RAM.** `configure.py` adds `tmpfs` mounts (100 MB) for the per-source config/metadata directory and generated web files. Since 0.1.9 logs go to RAM only to drastically reduce SD-card writes; persistence is an opt-in setting. Background and incidents: [logging and storage](../operations/logging-and-storage.md).[^configure][^changelog]
-* Marker files in the config dir (`is_streamer`, `lms_mode`) record hardware/mode flags that other services (display, installer) read.
+* Marker files in the config dir record flags for non-Python consumers: `is_streamer` is written by `ctrl.Api` at startup (comment: "helps the updater make good decisions"), and `lms_mode` is read by `configure.py` (to enable/disable the Lyrion service) and `scripts/edit_media_directories.py`. The display reads the streamer flag from the API (`info.is_streamer`) instead.
 
 # Why FastAPI
 

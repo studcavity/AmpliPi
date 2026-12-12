@@ -28,12 +28,12 @@ Every stream type is a Python class in [`amplipi/streams/`](../../amplipi/stream
 
 # State machine (as users see it)
 
-`disconnected → connected → playing / paused / stopped`. `info()` returns `SourceInfo` (name, state, track/artist/album/art) built from whatever metadata channel the player offers: MPRIS over D-Bus ([`amplipi/mpris.py`](../../amplipi/mpris.py)) for AirPlay and Spotify, JSON/text files written by helper scripts in the per-source tmpfs directory for others. `ctrl.Api.sync_stream_info` refreshes source info; the web app's poll is what makes it visible.[^base-streams]
+`disconnected → connected → playing / paused / stopped`. `info()` returns `SourceInfo` (name, state, track/artist/album/art) built from whatever metadata channel the player offers: MPRIS over D-Bus ([`amplipi/mpris.py`](../../amplipi/mpris.py)) for AirPlay; helper scripts that write metadata files in the per-source tmpfs directory for the others (e.g. `streams/spot_connect_meta.py`, `lms_metadata.py`, `dlna_meta.py`). `ctrl.Api.sync_stream_info` refreshes source info; the web app's poll is what makes it visible.[^base-streams]
 
 # Rules a new stream must follow
 
 * Implement `validate_stream` for user-supplied fields; failures raise `InvalidStreamField`, which the API maps to a field error shown in the create/edit modal (added in 0.3.6).[^changelog]
-* Declare `supported_cmds` (play/pause/next/...); the UI shows only supported controls.
+* Streams with controls (AirPlay, Pandora, ...) keep a `supported_cmds` list and report it in `SourceInfo`, which is how the UI knows which buttons to show; `send_cmd` rejects others. (This is a per-class convention, not part of `BaseStream`.)
 * Support `mock=True` so API/UI tests and developers without hardware can run ([development](../operations/development-and-testing.md)). `stream_types_available()` hides FM radio and Bluetooth when their hardware is absent.
 * Be restartable: the "restart stream" button calls `restart()`; the nightly cron restarts LMS clients ([runtime](../architecture/runtime-architecture.md)).
 * Stream definitions were deliberately simplified into one flat `Stream` model with optional per-type fields in PR #147 ("simplify streams"); the code notes this is a stopgap until pydantic discriminated unions are used.[^gh-147]

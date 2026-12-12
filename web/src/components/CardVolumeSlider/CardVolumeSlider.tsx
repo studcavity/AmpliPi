@@ -125,8 +125,7 @@ const CardVolumeSlider = ({ sourceId }: { sourceId: number }) => {
                     setPlayerVol(force);
                     skipNextUpdate();
                 }}
-                // @ts-expect-error BUG: compares an array to 0 (works only via coercion); intended fix: .length === 0
-                disabled={getSourceZones(sourceId, zones) == 0}
+                disabled={getSourceZones(sourceId, zones).length === 0}
             />
         </div>
     );

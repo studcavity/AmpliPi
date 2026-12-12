@@ -54,8 +54,11 @@ export default function CustomMarquee(props: CustomMarqueeProps) {
             resizeTimeout = setTimeout(()=>{resizeCooldown.current = false;}, 1000)
         }
     }
-    // @ts-expect-error BUG: handleResize() is called immediately (returns undefined) instead of passing the handler, on every render; intended fix: pass handleResize inside a useEffect with cleanup
-    window.addEventListener("resize", handleResize()); // Doesn't call assessMarquee directly to avoid calling thousands of times per second when resizing window
+    React.useEffect(() => {
+        // Doesn't call assessMarquee directly to avoid calling thousands of times per second when resizing window
+        window.addEventListener("resize", handleResize);
+        return () => window.removeEventListener("resize", handleResize);
+    }, []);
 
     React.useEffect(() => {
         setScroll(false);

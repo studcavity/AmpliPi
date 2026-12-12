@@ -1,6 +1,6 @@
 # ruff config lives here, not in pyproject.toml: amplipi.utils.detect_version scans pyproject.toml line by line
 # for 'version = "..."' and would pick up ruff's target-version.
-target-version = "py37"
+target-version = "py311"
 indent-width = 2
 line-length = 120
 

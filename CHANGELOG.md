@@ -21,6 +21,7 @@
   * Solve bug relating to single-zone groups
 * System
   * Changed the base OS from Raspberry Pi OS Buster to Bookworm (`bootstrap_pi` image, `/boot/firmware` boot partition path, new `pi` user via `userconf.txt`, udisks polkit rule in `rules.d`, PipeWire masked instead of PulseAudio); the updater is not yet adapted
+  * Moved CI, the ruff target and the project metadata from Python 3.7 to 3.11, the Python shipped in Bookworm
   * Cleaned up all pylint warnings (explicit file encodings, a request timeout on stream and updater downloads, and a fix for removing items from a list while iterating it when deleting unused temporary streams)
   * Upgraded volume calculations to preserve relative positions when hitting the min or max setting via source volume bar
   * Update our spotify provider `go-librespot` to `0.7.3`

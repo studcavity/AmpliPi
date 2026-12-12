@@ -15,6 +15,8 @@
   * Fixed the scrolling song title not reassessing its width when the window is resized
   * Fixed the Accept header missing when loading a preset
   * Removed dead code: ignored props and fetch options, unused volume handlers, an unused output setter, a no-op default loop in the stream modal and the unused `VolumesDrawer` component
+* System
+  * Cleaned up all pylint warnings (explicit file encodings, a request timeout on stream and updater downloads, and a fix for removing items from a list while iterating it when deleting unused temporary streams)
 * Developing
   * Added a `tsgo` type check (`npm run typecheck`) and typescript-eslint to the ESLint CI job
   * Added self-hosted Cypress visual and integration regression tests against a stubbed API (`npm run cy:run`) and end to end tests against the mock-controller backend (`npm run cy:backend`), run in CI on Ubuntu 26.04
@@ -25,6 +27,10 @@
   * Added an upgrade rehearsal (`scripts/upgrade_rehearsal`) that updates the newest and the oldest updatable release to a new release in a Debian bookworm container (units currently run Buster), the way the updater does, and an informational 32-bit ARM run under QEMU
   * Added a test that configs saved by older releases still load (`tests/test_config_migration.py`) and an API spec check (`scripts/check_api_spec`) to the Python CI job, and regenerated `docs/amplipi_api.yaml`, which had fallen behind the code
   * Added Chrome, Firefox and WebKit runs of the Cypress integration specs to CI
+  * Split the Python CI workflow into parallel jobs (pycodestyle, ruff, mypy, REST tests, other tests) with a shared pip cache, and ran the REST tests in parallel with pytest-xdist
+  * Replaced pylint with ruff for Python linting; the type-inference based `pylint -E` checks (no-member, import-error, ...) are no longer run
+  * The web lint CI job installs with `npm ci` and caches npm downloads
+  * The firmware CI build caches the ARM toolchain download
 
 # [micro-nova/AmpliPi#f3e7db81](https://github.com/micro-nova/AmpliPi/commit/f3e7db81d8d3403184cd3d2936f307ee6c3ea823)
 * System
@@ -34,11 +40,6 @@
   * Added in-place preamp recovery when I2C writes fail persistently
   * Fixed all loopback dmix devices sharing one ipc_key in asound.conf, which made loopback playback devices intermittently fail to open with EINVAL (#957)
   * Disabled USB autosuspend for the CM6206 USB audio device
-  * Cleaned up all pylint warnings (explicit file encodings, a request timeout on stream and updater downloads, and a fix for removing items from a list while iterating it when deleting unused temporary streams)
-  * Sped up Python CI by splitting it into parallel jobs (pycodestyle, pylint, mypy, tests), caching pip and running the REST tests in parallel
-  * Replaced pylint with ruff for Python linting; the type-inference based `pylint -E` checks (no-member, import-error, ...) are no longer run
-  * CI web lint job installs with `npm ci` and caches npm downloads
-  * CI firmware build caches the ARM toolchain download
 * Web App
   * Add warning for older versions of the webapp running on newer backends
   * Solve bug relating to single-zone groups

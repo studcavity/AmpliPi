@@ -17,9 +17,6 @@ import sys
 import requests
 import json
 
-# pylint: disable=broad-except
-# pylint: disable=bare-except
-
 
 RSYSLOG_CFG = """# /etc/rsyslog.conf configuration file for rsyslog
 # Created by AmpliPi installer
@@ -408,7 +405,6 @@ class Task:
   """ Task runner for scripted installation tasks """
 
   def __init__(self, name: str, args: Optional[List[str]] = None, multiargs=None, output='', success=False, wd=None, shell=False):
-    # pylint: disable=too-many-arguments
     self.name = name
     if multiargs:
       assert args is None
@@ -1198,7 +1194,6 @@ def install(os_deps=True, python_deps=True, web=True, restart_updater=False,
             display=True, audiodetector=True, firmware=True, password=True,
             progress=print_task_results, development=False, ci_mode=False) -> bool:
   """ Install and configure AmpliPi's dependencies """
-  # pylint: disable=too-many-return-statements
   tasks = [Task('setup')]
 
   def failed():

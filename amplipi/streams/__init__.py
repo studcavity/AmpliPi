@@ -42,16 +42,15 @@ from .lms import LMS
 from .bluetooth import Bluetooth
 from .media_device import MediaDevice
 # we need to import these so they are accessible
-from .base_streams import *  # pylint: disable=wildcard-import
+from .base_streams import *  # noqa: F403
 
 # We use Popen for long running process control this error is not useful:
-# pylint: disable=consider-using-with
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)
 sh = logging.StreamHandler(sys.stdout)
 logger.addHandler(sh)
 
-DEBUG = os.environ.get('DEBUG', True)
+DEBUG = os.environ.get('DEBUG', True)  # noqa: PLW1508 (any set value is truthy; kept as is)
 
 # TODO: In the future we shpuld replace the rest of this file with a decorator that looks something like the following
 # @register_stream('internetradio', [Arg('url', 'url of station', 'string', required: True),...
@@ -68,7 +67,6 @@ def build_stream(stream: models.Stream, mock: bool = False, validate: bool = Tru
 
   we are waiting on Pydantic's implemenatation of discriminators to fully integrate streams into our model definitions
   """
-  # pylint: disable=too-many-return-statements
   args = stream.dict(exclude_none=True)
   name: str = args.pop('name')
   disabled = args.pop('disabled', False)

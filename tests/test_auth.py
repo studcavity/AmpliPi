@@ -15,9 +15,6 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 from amplipi import auth, defaults
 # autopep8: on
 
-# pylint: disable=redefined-outer-name
-# pylint: disable=invalid-name
-# pylint: disable=too-many-locals
 
 TEST_CONFIG = defaults.DEFAULT_CONFIG
 

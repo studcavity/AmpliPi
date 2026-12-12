@@ -36,6 +36,7 @@
   * Disabled USB autosuspend for the CM6206 USB audio device
   * Cleaned up all pylint warnings (explicit file encodings, a request timeout on stream and updater downloads, and a fix for removing items from a list while iterating it when deleting unused temporary streams)
   * Sped up Python CI by splitting it into parallel jobs (pycodestyle, pylint, mypy, tests), caching pip and running the REST tests in parallel
+  * Replaced pylint with ruff for Python linting; the type-inference based `pylint -E` checks (no-member, import-error, ...) are no longer run
 * Web App
   * Add warning for older versions of the webapp running on newer backends
   * Solve bug relating to single-zone groups

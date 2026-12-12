@@ -141,8 +141,6 @@ def get_ctrl() -> Api:
 
 class params(SimpleNamespace):
   """ Describe standard path ID's for each api type """
-  # pylint: disable=too-few-public-methods
-  # pylint: disable=invalid-name
   SourceID = Path(..., ge=0, le=models.MAX_SOURCES - 1, description="Source ID")
   ZoneID = Path(..., ge=0, le=35, description="Zone ID")
   GroupID = Path(..., ge=0, description="Stream ID")
@@ -169,7 +167,7 @@ def get_status(ctrl: Api = Depends(get_ctrl)) -> models.Status:
 @api.post('/api/load', tags=['config'])
 def load_config(config: models.Status, ctrl: Api = Depends(get_ctrl)) -> models.Status:
   """ Load a new configuration (and return the configuration loaded). This will overwrite the current configuration so it is advised to save the previous config from. """
-  ctrl.reinit(settings=ctrl._settings, change_notifier=notify_on_change, config=config)  # pylint: disable=protected-access
+  ctrl.reinit(settings=ctrl._settings, change_notifier=notify_on_change, config=config)
   return ctrl.get_state()
 
 
@@ -187,7 +185,7 @@ def load_factory_config(ctrl: Api = Depends(get_ctrl)) -> models.Status:
 @api.post('/api/reset', tags=['config'])
 def reset(ctrl: Api = Depends(get_ctrl)) -> models.Status:
   """ Reload the current configuration, resetting the firmware in the process. """
-  ctrl.reinit(settings=ctrl._settings, change_notifier=notify_on_change)  # pylint: disable=protected-access
+  ctrl.reinit(settings=ctrl._settings, change_notifier=notify_on_change)
   return ctrl.get_state()
 
 
@@ -896,7 +894,7 @@ YAML_DESCRIPTION = """| # The links in the description below are tested to work 
 
 
 @lru_cache(2)
-def create_yaml_doc(add_test_docs=True) -> str:  # pylint: disable=unused-argument
+def create_yaml_doc(add_test_docs=True) -> str:
   """ Create the openapi yaml schema intended for display by rapidaoc
 
   We use yaml here for its human readability.

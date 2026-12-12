@@ -38,7 +38,6 @@ import pkg_resources  # version
 from amplipi import models
 from amplipi.defaults import USER_CONFIG_DIR
 
-# pylint: disable=bare-except
 
 IDENTITY_FILE = os.path.join(USER_CONFIG_DIR, "identity")
 logger = logging.getLogger(__name__)

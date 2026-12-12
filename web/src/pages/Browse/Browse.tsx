@@ -45,8 +45,8 @@ const Browse = () => {
             }
             else if (item == null) { // if item is null due initial load
                 fetch(`/api/streams/browser/${sid}/browse`, {method: "post"} )
-                .then(resp => resp.json())
-                .then(dataHandler).catch(errorHandler);
+                    .then(resp => resp.json())
+                    .then(dataHandler).catch(errorHandler);
             }
             else {
                 fetch(`/api/streams/browser/${sid}/browse`,
@@ -59,8 +59,8 @@ const Browse = () => {
                             "item": item,
                         })
                     })
-                .then(resp => resp.json())
-                .then(dataHandler).catch(errorHandler);
+                    .then(resp => resp.json())
+                    .then(dataHandler).catch(errorHandler);
             }
 
             pathCache.current = item;
@@ -76,7 +76,7 @@ const Browse = () => {
         const selectedSource = useStatusStore((s) => s.status!.sources[selectedSourceId]);
         const stream = useStatusStore((s) => s.status!.streams.filter(i => i.id === Number(sid))[0]);
 
-        let playing = selectedSource.info!.station != null ? selectedSource.info!.station : selectedSource.info!.track;
+        const playing = selectedSource.info!.station != null ? selectedSource.info!.station : selectedSource.info!.track;
 
         const setBrowsableStreamSong = useStatusStore((s) => s.setBrowsableStreamSong);
         const loading = useRef(false);

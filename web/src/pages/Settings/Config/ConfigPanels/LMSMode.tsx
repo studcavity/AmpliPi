@@ -1,13 +1,13 @@
-import React from 'react';
+import React from "react";
 import "../Config.scss";
 import Button from "@mui/material/Button/Button";
 import Grid from "@mui/material/Grid/Grid";
-import ConfigPanel from './ConfigTemplates/ConfigPanel';
+import ConfigPanel from "./ConfigTemplates/ConfigPanel";
 import { useStatusStore } from "@/App";
-import Switch from '@mui/material/Switch/Switch';
-import ConfigDownload from './ConfigTemplates/ConfigDownload';
-import ConfigModal from './ConfigTemplates/ConfigModal';
-import ResponseBar from '@/components/StatusBars/ResponseBar';
+import Switch from "@mui/material/Switch/Switch";
+import ConfigDownload from "./ConfigTemplates/ConfigDownload";
+import ConfigModal from "./ConfigTemplates/ConfigModal";
+import ResponseBar from "@/components/StatusBars/ResponseBar";
 
 export default function LMSMode() {
     const lmsMode = useStatusStore((s) => s.status!.info.lms_mode);
@@ -20,7 +20,7 @@ export default function LMSMode() {
         const resp = await fetch("/api/lms_mode", { method: "POST" });
         setResponse(resp);
         setLoading(false);
-    };
+    }
 
     function LMSControlLink() {
         if(lmsMode){
@@ -28,7 +28,7 @@ export default function LMSMode() {
                 <Button target="_blank" href={`http://${window.location.hostname}:9000`} className="config-spacing">
                     LMS Control Panel
                 </Button>
-            )
+            );
         }
     }
 
@@ -41,7 +41,7 @@ export default function LMSMode() {
                     open={modalOpen}
                     setOpen={setModalOpen}
                 />
-            )
+            );
         } else {
             return(
                 <ConfigModal
@@ -50,7 +50,7 @@ export default function LMSMode() {
                     open={modalOpen}
                     setOpen={setModalOpen}
                 />
-            )
+            );
         }
     }
 
@@ -86,5 +86,5 @@ export default function LMSMode() {
                 response={response}
             />
         </>
-    )
+    );
 }

@@ -22,10 +22,10 @@ const TypeSelectModal = ({ onClose, onSelect }: TypeSelectModalProps) => {
             }
         };
 
-        window.addEventListener('keydown', handleKeyDown);
+        window.addEventListener("keydown", handleKeyDown);
 
-        return () => {window.removeEventListener('keydown', handleKeyDown);}
-    }, [])
+        return () => {window.removeEventListener("keydown", handleKeyDown);};
+    }, []);
 
     return (
         <>
@@ -49,7 +49,7 @@ const TypeSelectModal = ({ onClose, onSelect }: TypeSelectModalProps) => {
                                         <img className="type-icon" src={getIcon(t.type)} />
                                     </ListItem>
                                 );
-                        })}
+                            })}
                     </div>
                 </Card>
             </Modal>

@@ -11,9 +11,9 @@ interface ChipProps {
 }
 
 const Chip = ({ children, onClick, style, shake}: ChipProps) => {
-    let className = "chip"
+    let className = "chip";
     if(shake){
-        className += " shake"
+        className += " shake";
     }
     return (
         <StopProp>

@@ -12,47 +12,47 @@ import rca from "@/../static/imgs/rca_inputs.jpg";
 import aux from "@/../static/imgs/aux_input.svg";
 
 export const getIcon = (type?: string | null) => {
-  if (type === null || type === undefined) {
-    return internetradio;
-  }
-  switch (type.toUpperCase()) {
+    if (type === null || type === undefined) {
+        return internetradio;
+    }
+    switch (type.toUpperCase()) {
     case "SPOTIFY":
-      return spotify;
+        return spotify;
 
     case "DLNA":
-      return dlna;
+        return dlna;
 
     case "BLUETOOTH":
-      return bluetooth;
+        return bluetooth;
 
     case "FMRADIO":
-      return fmradio;
+        return fmradio;
 
     case "AIRPLAY":
-      return shairport;
+        return shairport;
 
     case "PANDORA":
-      return pandora;
+        return pandora;
 
     case "PLEXAMP":
-      return plexamp;
+        return plexamp;
 
     case "LMS":
-      return lms;
+        return lms;
 
     case "RCA":
-      return rca;
+        return rca;
 
     case "INTERNETRADIO":
-      return internetradio;
+        return internetradio;
 
     case "AUX":
-      return aux;
+        return aux;
 
     case "MEDIADEVICE":
-      return usb;
+        return usb;
 
     default:
-      return internetradio;
-  }
+        return internetradio;
+    }
 };

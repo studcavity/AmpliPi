@@ -9,4 +9,4 @@ export function updateAvailable() {
                 sensitivity: "base",
             }) < 0 
     );
-};
+}

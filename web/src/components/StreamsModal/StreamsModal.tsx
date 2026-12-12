@@ -26,8 +26,8 @@ export const executeApplyAction = async (customSourceId?: number) => {
         let ret: Response | undefined = undefined;
         while(ret == undefined){
             ret = await temp(customSourceId);
-        };
-        let sliced = parseInt(String(ret.url).slice(-1));
+        }
+        const sliced = parseInt(String(ret.url).slice(-1));
         setSelectedSource(sliced);
         setAutoselectSource(false);
         return ret;
@@ -49,24 +49,24 @@ const StreamsModal = ({
 }: StreamsModalProps) => {
     const streams = useStatusStore((state) => state.status!.streams);
     const status = useStatusStore((state) => state.status)!;
-    const playingStreamIds = status.sources.filter( (s) => s.input !== 'None').map( (s) => parseInt(s.input.replace('stream=', '')));
+    const playingStreamIds = status.sources.filter( (s) => s.input !== "None").map( (s) => parseInt(s.input.replace("stream=", "")));
     const playingStreams = streams.filter( (s) => playingStreamIds.includes(s.id) );
     const [createModalOpen, setCreateModalOpen] = React.useState(false);
     let filteredStreams = streams.filter( (s) => !playingStreamIds.includes(s.id) && !s.disabled);
 
     // If there are any running bluetooth or FM streams, mark other instances as disabled - we do not (yet)
     // support more than 1 hardware device at a time.
-    const anyPlayingFmOrBluetooth = playingStreams.filter( (s) => s.type === 'fmradio' || s.type === 'bluetooth');
+    const anyPlayingFmOrBluetooth = playingStreams.filter( (s) => s.type === "fmradio" || s.type === "bluetooth");
     for(const running of anyPlayingFmOrBluetooth) {
-      filteredStreams = filteredStreams.map( (s) => {
+        filteredStreams = filteredStreams.map( (s) => {
         // we clone because all members of `s` are constant
-        const r = structuredClone(s);
-        if(r.type == running.type) {
-          r.disabled = true;
-          r.name = `${s.name} (hw in use)`;
-        }
-        return r
-      });
+            const r = structuredClone(s);
+            if(r.type == running.type) {
+                r.disabled = true;
+                r.name = `${s.name} (hw in use)`;
+            }
+            return r;
+        });
     }
 
     setSelectedSource = usePersistentStore((s) => s.setSelectedSource);
@@ -117,7 +117,7 @@ const StreamsModal = ({
         }
     };
 
-    let streamsList: React.ReactElement[] = [];
+    const streamsList: React.ReactElement[] = [];
 
     for (const stream of filteredStreams) {
         const icon = getIcon(stream.type);
@@ -146,7 +146,7 @@ const StreamsModal = ({
                 ["Create Stream", () => {setCreateModalOpen(true);} ],
                 ["Cancel", onClose ]
             ]}
-            >
+        >
             <List>
                 {streamsList}
             </List>

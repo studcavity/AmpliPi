@@ -177,8 +177,8 @@ const ZonesModal = ({
         const sid = useRcaSourceId ? rcaSourceId : sourceId;
         const zs = useRcaSourceId ? rcaStatus!.zones : zones;
 
-        let removeList = [];
-        let addList = [];
+        const removeList = [];
+        const addList = [];
 
         for (const zone of zs.filter((zone) => {
             return zone.source_id == sid;
@@ -250,18 +250,18 @@ const ZonesModal = ({
             onClose={onClose}
             buttons={[
                 [ "Confirm", () => {
-                        if (onApply !== null) {
-                            onApply().then(() => {
-                                setZones();
-                                onClose();
-                                clearRcaSourceId();
-                            });
-                        } else {
+                    if (onApply !== null) {
+                        onApply().then(() => {
                             setZones();
                             onClose();
                             clearRcaSourceId();
-                        }
+                        });
+                    } else {
+                        setZones();
+                        onClose();
+                        clearRcaSourceId();
                     }
+                }
                 ],
                 [ "Cancel", onClose ]
             ]}

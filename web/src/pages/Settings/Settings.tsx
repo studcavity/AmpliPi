@@ -79,7 +79,7 @@ function SettingsListItem(props: { onClick: () => void; children: React.ReactNod
             </ListItemButton>
             <Divider component="li" />
         </>
-    )
+    );
 }
 
 const Settings = ({ openPage = "" }: Partial<PageProps>) => {
@@ -139,15 +139,15 @@ const Settings = ({ openPage = "" }: Partial<PageProps>) => {
                 </SettingsListItem>
 
                 <SettingsListItem onClick={() => {
-                        window.location.href =
+                    window.location.href =
                             "http://" + window.location.hostname + ":5001/update";
-                    }}
+                }}
                 >
                     <div className="update-icon">
-                            <Badge badgeContent={updateAvailable() ? " " : null} color="primary">
-                                <UpdateIcon fontSize="inherit" />
-                            </Badge>
-                        </div>
+                        <Badge badgeContent={updateAvailable() ? " " : null} color="primary">
+                            <UpdateIcon fontSize="inherit" />
+                        </Badge>
+                    </div>
                     Admin Panel
                 </SettingsListItem>
 

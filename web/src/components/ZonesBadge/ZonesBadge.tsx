@@ -41,7 +41,7 @@ const ZonesBadge = ({ sourceId, onClick }: ZonesBadgeProps) => {
 
     const combined = [...bestGroups, ...bestZones];
 
-    let chips = [];
+    const chips = [];
 
     // TODO: cleanup. or maybe even just get rid of this resize logic.
     // only does anything on desktop, and we are going to have a

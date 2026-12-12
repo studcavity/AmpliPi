@@ -36,7 +36,7 @@ export default function CustomMarquee(props: CustomMarqueeProps) {
             if(container.offsetWidth < scroll.scrollWidth && !marqueeScroll){
                 // If the content does not fit the div, and if the scroll is paused, start scrolling after a two second timer
                 // The timer is used to create a pause effect, keep the data from simply scrolling infinitely
-                scrollPause.current = setTimeout(()=>{setScroll(true)}, 2000);
+                scrollPause.current = setTimeout(()=>{setScroll(true);}, 2000);
             } else {
                 // if content is not meant to scroll, remove the timer that allows it to start scrolling again
                 // This is useful in cases when the screen is resized during a pause phase
@@ -50,8 +50,8 @@ export default function CustomMarquee(props: CustomMarqueeProps) {
         if(!resizeCooldown.current){
             resizeCooldown.current = true;
 
-            assessMarquee()
-            resizeTimeout = setTimeout(()=>{resizeCooldown.current = false;}, 1000)
+            assessMarquee();
+            resizeTimeout = setTimeout(()=>{resizeCooldown.current = false;}, 1000);
         }
     }
     React.useEffect(() => {
@@ -63,19 +63,19 @@ export default function CustomMarquee(props: CustomMarqueeProps) {
     React.useEffect(() => {
         setScroll(false);
         assessMarquee();
-    }, [children])
+    }, [children]);
 
     if(marqueeScroll){
         return(
             <Marquee play={marqueeScroll} speed={30} onCycleComplete={() => {setScroll(false); assessMarquee();}}>
-            <div
-                style={{marginRight: "25px"}} // Uses right margin to provide a gap between the start and end of scroll but without effecting the center align of non-scrolling data
-                ref={childrenRef}
-            >
-                {children}
-            </div>
+                <div
+                    style={{marginRight: "25px"}} // Uses right margin to provide a gap between the start and end of scroll but without effecting the center align of non-scrolling data
+                    ref={childrenRef}
+                >
+                    {children}
+                </div>
             </Marquee>
-        )
+        );
     } else {
         return(
             <div
@@ -83,6 +83,6 @@ export default function CustomMarquee(props: CustomMarqueeProps) {
             >
                 {children}
             </div>
-        )
+        );
     }
-};
+}

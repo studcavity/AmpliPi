@@ -2,14 +2,14 @@ import React from "react";
 import "./StreamModal.scss";
 import StreamTemplates from "../StreamTemplates.json";
 import ModalCard from "@/components/ModalCard/ModalCard";
-import TextField from '@mui/material/TextField';
-import Button from '@mui/material/Button';
-import Checkbox from '@mui/material/Checkbox';
-import List from '@mui/material/List';
-import ListItemAvatar from '@mui/material/ListItemAvatar';
-import ListItemText from '@mui/material/ListItemText';
-import ListItemButton from '@mui/material/ListItemButton';
-import Avatar from '@mui/material/Avatar';
+import TextField from "@mui/material/TextField";
+import Button from "@mui/material/Button";
+import Checkbox from "@mui/material/Checkbox";
+import List from "@mui/material/List";
+import ListItemAvatar from "@mui/material/ListItemAvatar";
+import ListItemText from "@mui/material/ListItemText";
+import ListItemButton from "@mui/material/ListItemButton";
+import Avatar from "@mui/material/Avatar";
 import AlertBar from "@/components/StatusBars/AlertBar";
 
 import { useStatusStore } from "@/App";
@@ -52,7 +52,7 @@ const TextArg = ({ name, desc, type="text", value, onChange, required, error }: 
                     type={type}
                     label={name}
                     error={error}
-                    value={value ? value : ''}
+                    value={value ? value : ""}
                     onChange={(e) => {
                         onChange(e.target.value);
                     }}
@@ -199,10 +199,10 @@ const InternetRadioSearch = ({ onChange }: InternetRadioSearchProps) => {
                             label="Search"
                             className="internet-radio-search-input"
                             fullWidth
-                            sx={{ mr: '1rem' }}
+                            sx={{ mr: "1rem" }}
                             onChange={(e) => setQuery(e.target.value)}
                             onKeyDown={ (e) => {
-                                if (e.key === 'Enter') {
+                                if (e.key === "Enter") {
                                     search(query);
                                 }
                             }}
@@ -227,7 +227,7 @@ const InternetRadioSearch = ({ onChange }: InternetRadioSearchProps) => {
                                     <Avatar variant="rounded"
                                         src={s.favicon ? s.favicon : undefined}
                                         alt={s.name}
-                                        sx={{ height: '2rem' }}
+                                        sx={{ height: "2rem" }}
                                         className="internet-radio-image"
                                     />
                                 </ListItemAvatar>

@@ -24,9 +24,9 @@ const getPlayerVol = (sourceId: number, zones: Zone[]) => {
 };
 
 export const applyPlayerVol = (vol: number, zones: Zone[], sourceId: number, apply: (zoneId: number, vol: number) => void) => {
-    let delta = vol - getPlayerVol(sourceId, zones);
+    const delta = vol - getPlayerVol(sourceId, zones);
 
-    for (let i of getSourceZones(sourceId, zones)) {
+    for (const i of getSourceZones(sourceId, zones)) {
         apply(i.id, i.vol_f + delta);
     }
 };

@@ -10,7 +10,7 @@ import CreatePresetModal from "@/components/CreatePresetModal/CreatePresetModal"
 type PresetLoadState = false | "loading" | "done" | undefined;
 
 const timeSince = (timeStamp: Date) => {
-    var now = new Date(),
+    const now = new Date(),
         secondsPast = (now.getTime() - timeStamp.getTime()) / 1000;
     if (secondsPast < 60) {
         return Math.trunc(secondsPast) + "s";
@@ -22,12 +22,12 @@ const timeSince = (timeStamp: Date) => {
         return Math.trunc(secondsPast / 3600) + "h";
     }
     if (secondsPast > 86400) {
-        let day = timeStamp.getDate();
-        let month = timeStamp
+        const day = timeStamp.getDate();
+        const month = timeStamp
             .toDateString()
             .match(/ [a-zA-Z]*/)![0]
             .replace(" ", "");
-        let year =
+        const year =
       timeStamp.getFullYear() == now.getFullYear()
           ? ""
           : " " + timeStamp.getFullYear();
@@ -98,10 +98,10 @@ const PresetsModal = ({ onClose, onApply = () => {} }: PresetsModalProps) => {
             method: "POST",
             headers: { accept: "application/json" },
         }).then(res => {
-            if(res.ok){res.json().then(s => setSystemState(s))}
+            if(res.ok){res.json().then(s => setSystemState(s));}
             setPresetStates(
                 presetStates.map((state, i) => (i === index ? "done" : state))
-            )
+            );
         }).catch(() =>
             setPresetStates(
                 presetStates.map((state, i) => (i === index ? false : state))

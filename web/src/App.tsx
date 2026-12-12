@@ -97,8 +97,8 @@ export const useStatusStore = create<StatusStore>()((set, get) => ({
                     for (const i in s.status.zones) {
                         if (s.status.zones[i].id === zone_id) {
                             // Calculate vol_f and vol_f_overflow to match expected future API polled state
-                            let combined_vol = new_vol + s.status.zones[i].vol_f_overflow;
-                            let new_vol_f = Math.min(Math.max(combined_vol, 0), 1);
+                            const combined_vol = new_vol + s.status.zones[i].vol_f_overflow;
+                            const new_vol_f = Math.min(Math.max(combined_vol, 0), 1);
 
                             s.status.zones[i].vol_f = new_vol_f;
                             s.status.zones[i].vol_f_overflow = combined_vol - new_vol_f;
@@ -142,7 +142,7 @@ export const useStatusStore = create<StatusStore>()((set, get) => ({
     setGroupMute: (gid, mute) => {
         set(
             produceDraft((s) => {
-                let g = s.status.groups.filter((g) => g.id === gid)[0];
+                const g = s.status.groups.filter((g) => g.id === gid)[0];
                 for (const i of g.zones) {
                     s.status.zones[i].mute = mute;
                 }
@@ -198,7 +198,7 @@ export const useStatusStore = create<StatusStore>()((set, get) => ({
 
                             for(let i = 0; i < s.info.global_alerts.length; i++){
                                 if(!s.info.global_alerts[i].hidden){
-                                    let current_alert = s.info.global_alerts[i];
+                                    const current_alert = s.info.global_alerts[i];
                                     set({alert: {"open": true, "text": current_alert.message, "severity": current_alert.severity, "onClose": () => {
                                         fetch("/api/info/alerts/hide", {
                                             method: "PATCH",
@@ -254,7 +254,7 @@ export const useStatusStore = create<StatusStore>()((set, get) => ({
     clearSourceZones: (sourceId) => {
         set(
             produceDraft((s) => {
-                let z = getSourceZones(sourceId, s.status.zones);
+                const z = getSourceZones(sourceId, s.status.zones);
                 fetch("/api/zones", {
                     method: "PATCH",
                     headers: {
@@ -280,7 +280,7 @@ const updateGroupVols = (s: Draft) => {
         if (g.zones.length > 1) {
             // Combine vol_f with vol_f_overflow to ensure the group volume slider moves at the same relative speed even when a zone overflows
             const vols = g.zones.map((id) => s.status.zones[id].vol_f + s.status.zones[id].vol_f_overflow);
-            let calculated_vol = Math.min(...vols) * 0.5 + Math.max(...vols) * 0.5;
+            const calculated_vol = Math.min(...vols) * 0.5 + Math.max(...vols) * 0.5;
             g.vol_f = calculated_vol;
         } else if (g.zones.length == 1) {
             g.vol_f = s.status.zones[g.zones[0]].vol_f;

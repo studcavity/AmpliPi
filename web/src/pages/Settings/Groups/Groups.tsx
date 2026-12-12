@@ -35,7 +35,7 @@ const GroupListItem = ({ group, zones }: GroupListItemProps) => {
     return (
         <>
             <ListItemButton
-            style={{fontSize: "2rem"}}
+                style={{fontSize: "2rem"}}
                 onClick={() => {
                     setModalOpen(true);
                 }}
@@ -78,7 +78,7 @@ const Groups = ({ onClose }: GroupsProps) => {
     const zones = useStatusStore((s) => s.status!.zones);
     const [modalOpen, setModalOpen] = React.useState(false);
 
-    let groupsListItems = groups.map((group) => {
+    const groupsListItems = groups.map((group) => {
         return <GroupListItem key={group.id} group={group} zones={zones} />;
     });
 

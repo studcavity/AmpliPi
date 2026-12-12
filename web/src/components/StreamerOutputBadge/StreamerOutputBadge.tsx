@@ -28,7 +28,7 @@ const StreamerOutputBadge = ({ sourceId, onClick }: StreamerOutputBadgeProps) =>
         s.status!.sources.find((i) => i.id == sourceId)!
     );
 
-    const chip = <StreamerOutputChip key={sourceId} onClick={onClick} streamerOutput={output} />
+    const chip = <StreamerOutputChip key={sourceId} onClick={onClick} streamerOutput={output} />;
     return <div className="streamer-output-container">{chip}</div>;
 };
 

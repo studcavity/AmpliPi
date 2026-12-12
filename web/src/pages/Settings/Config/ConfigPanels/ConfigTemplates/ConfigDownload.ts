@@ -16,7 +16,7 @@ export default function ConfigDownload() {
         element.download = `amplipi-config-${d.toJSON()}.json`;
         document.body.appendChild(element);
         element.click();
-        });
+    });
     });
     return response;
-};
+}

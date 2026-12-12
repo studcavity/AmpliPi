@@ -1,0 +1,221 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": 0,
+      "name": "0",
+      "input": "stream=1000",
+      "info": {
+        "name": "Living Room Airplay",
+        "state": "playing",
+        "supported_cmds": [
+          "play",
+          "pause",
+          "next",
+          "prev"
+        ],
+        "type": "airplay",
+        "artist": "Test Artist",
+        "track": "Test Track",
+        "album": "Test Album",
+        "station": null
+      }
+    },
+    {
+      "id": 1,
+      "name": "1",
+      "input": "stream=1001",
+      "info": {
+        "name": "Pandora",
+        "state": "paused",
+        "supported_cmds": [
+          "play",
+          "pause",
+          "next",
+          "prev"
+        ],
+        "type": "pandora",
+        "artist": "Other Artist",
+        "track": "Other Track",
+        "album": "Other Album",
+        "station": "Test Station"
+      }
+    },
+    {
+      "id": 2,
+      "name": "2",
+      "input": "",
+      "info": {
+        "name": "None",
+        "state": "stopped",
+        "supported_cmds": [],
+        "type": "airplay"
+      }
+    },
+    {
+      "id": 3,
+      "name": "3",
+      "input": "",
+      "info": {
+        "name": "None",
+        "state": "stopped",
+        "supported_cmds": [],
+        "type": "airplay"
+      }
+    }
+  ],
+  "zones": [
+    {
+      "id": 0,
+      "name": "Living Room",
+      "source_id": 0,
+      "mute": false,
+      "vol": -40,
+      "vol_f": 0.6,
+      "vol_f_overflow": 0,
+      "vol_min": -80,
+      "vol_max": -10,
+      "disabled": false
+    },
+    {
+      "id": 1,
+      "name": "Kitchen",
+      "source_id": 0,
+      "mute": false,
+      "vol": -40,
+      "vol_f": 0.4,
+      "vol_f_overflow": 0,
+      "vol_min": -80,
+      "vol_max": -10,
+      "disabled": false
+    },
+    {
+      "id": 2,
+      "name": "Patio",
+      "source_id": 1,
+      "mute": true,
+      "vol": -40,
+      "vol_f": 0.3,
+      "vol_f_overflow": 0,
+      "vol_min": -80,
+      "vol_max": -10,
+      "disabled": false
+    },
+    {
+      "id": 3,
+      "name": "Bedroom",
+      "source_id": 1,
+      "mute": false,
+      "vol": -40,
+      "vol_f": 0.5,
+      "vol_f_overflow": 0,
+      "vol_min": -80,
+      "vol_max": -10,
+      "disabled": false
+    },
+    {
+      "id": 4,
+      "name": "Office",
+      "source_id": 2,
+      "mute": false,
+      "vol": -40,
+      "vol_f": 0.5,
+      "vol_f_overflow": 0,
+      "vol_min": -80,
+      "vol_max": -10,
+      "disabled": false
+    },
+    {
+      "id": 5,
+      "name": "Garage",
+      "source_id": 2,
+      "mute": false,
+      "vol": -40,
+      "vol_f": 0.2,
+      "vol_f_overflow": 0,
+      "vol_min": -80,
+      "vol_max": -10,
+      "disabled": false
+    }
+  ],
+  "groups": [
+    {
+      "id": 100,
+      "name": "Downstairs",
+      "source_id": 0,
+      "zones": [
+        0,
+        1
+      ],
+      "mute": false,
+      "vol_delta": 0.5,
+      "vol_f": 0.5
+    }
+  ],
+  "streams": [
+    {
+      "id": 1000,
+      "name": "Living Room Airplay",
+      "type": "airplay",
+      "disabled": false,
+      "browsable": false
+    },
+    {
+      "id": 1001,
+      "name": "Pandora",
+      "type": "pandora",
+      "user": "user@example.com",
+      "station": "Test Station",
+      "disabled": false,
+      "browsable": false
+    }
+  ],
+  "presets": [
+    {
+      "id": 10000,
+      "name": "Party Mode",
+      "state": {
+        "zones": [
+          {
+            "id": 0,
+            "mute": false
+          }
+        ]
+      },
+      "last_used": 1700000000
+    },
+    {
+      "id": 10001,
+      "name": "Goodnight",
+      "state": {
+        "zones": [
+          {
+            "id": 0,
+            "mute": true
+          }
+        ]
+      },
+      "last_used": 1700086400
+    }
+  ],
+  "info": {
+    "version": "0.0.0-test",
+    "config_file": "house.json",
+    "mock_ctrl": true,
+    "mock_streams": true,
+    "is_streamer": false,
+    "online": true,
+    "latest_release": "0.0.0-test",
+    "access_key": "",
+    "lms_mode": false,
+    "serial": "",
+    "expanders": [],
+    "fw": [],
+    "stream_types_available": [
+      "airplay",
+      "pandora"
+    ],
+    "connected_drives": [],
+    "global_alerts": []
+  }
+}

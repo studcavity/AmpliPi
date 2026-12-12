@@ -12,7 +12,11 @@
     "typecheck": "tsgo",
     "build": "vite build",
     "preview": "vite preview",
-    "pretty": "prettier --no-semi --write \"./**/*.{js,jsx,ts,tsx,json,css,scss}\""
+    "pretty": "prettier --no-semi --write \"./**/*.{js,jsx,ts,tsx,json,css,scss}\"",
+    "cy:build": "VITE_BACKEND_VERSION=0.0.0-test vite build --outDir dist-cy",
+    "cy:serve": "vite preview --outDir dist-cy --host 127.0.0.1 --port 4173 --strictPort",
+    "cy:run": "npm run cy:build && start-server-and-test cy:serve http://127.0.0.1:4173 'cypress run'",
+    "cy:update": "npm run cy:build && start-server-and-test cy:serve http://127.0.0.1:4173 'cypress run --env updateSnapshots=true'"
   },
   "dependencies": {
     "@emotion/react": "^11.10.6",
@@ -33,17 +37,20 @@
     "zustand": "^4.3.7"
   },
   "devDependencies": {
+    "@simonsmith/cypress-image-snapshot": "^11.0.0",
     "@types/node": "^26.6.12",
     "@types/ramda": "^0.32.0",
     "@types/react": "^18.0.28",
     "@types/react-dom": "^18.0.11",
     "@typescript/native-preview": "^7.0.0-dev.20260707.2",
     "@vitejs/plugin-react": "^4.2.1",
+    "cypress": "^16.5.1",
     "eslint": "^8.47.0",
     "eslint-plugin-react": "^7.33.1",
     "https": "^1.0.0",
     "prettier": "^2.8.8",
     "sass": "^1.59.3",
+    "start-server-and-test": "^3.0.13",
     "typescript": "^5.9.3",
     "typescript-eslint": "^7.18.0",
     "vite": "^4.4.9"

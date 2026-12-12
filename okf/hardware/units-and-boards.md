@@ -5,15 +5,15 @@ description: The AmpliPro product units (controller, Zone Expander, Streamer), t
 tags: [hardware, boards, expanders, streamer]
 sources:
   - id: hw-releases
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/hw/sch/hw_releases.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/hw/sch/hw_releases.md
     title: hw/sch/hw_releases.md
   - id: eeprom
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/amplipi/eeprom.py
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/amplipi/eeprom.py
     title: amplipi/eeprom.py
   - id: changelog
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/CHANGELOG.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/CHANGELOG.md
     title: CHANGELOG.md
-generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
+generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 ---
 
 Authoritative per-revision board tables and schematics are in [`hw/sch/hw_releases.md`](../../hw/sch/hw_releases.md); the signal-flow diagrams are in [`hw/diagrams/`](../../hw/diagrams/). This page gives the mental model.

@@ -5,10 +5,10 @@ description: How backend problems become persistent, dismissible alerts in the w
 tags: [alerts, ui, reliability]
 sources:
   - id: utils
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/amplipi/utils.py
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/amplipi/utils.py
     title: amplipi/utils.py (alert helpers)
   - id: models
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/amplipi/models.py
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/amplipi/models.py
     title: amplipi/models.py (Alert)
   - id: gh-1091
     resource: https://github.com/micro-nova/AmpliPi/pull/1091
@@ -16,7 +16,7 @@ sources:
   - id: gh-1086
     resource: https://github.com/micro-nova/AmpliPi/pull/1086
     title: "PR #1086: VersionWarning"
-generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
+generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 ---
 
 Introduced in PR #1091 ("surface backend errors to users better", May 2026), alerts are the channel for faults users can act on but that never raise an HTTP error — chiefly [I2C/preamp failures](../hardware/preamp-firmware-and-i2c.md).[^gh-1091]

@@ -5,10 +5,10 @@ description: Each supported stream type, which open-source project provides it, 
 tags: [streams, catalog, spotify, airplay, lms]
 sources:
   - id: readme
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/README.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/README.md
     title: AmpliPi README (stream support table)
   - id: changelog
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/CHANGELOG.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/CHANGELOG.md
     title: CHANGELOG.md
   - id: gh-437
     resource: https://github.com/micro-nova/AmpliPi/pull/437
@@ -31,7 +31,7 @@ sources:
   - id: forum-332
     resource: https://amplipi.discourse.group/t/332
     title: "Forum: Official Spotify support?"
-generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
+generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 ---
 
 Class sources: [`amplipi/streams/`](../../amplipi/streams/). Backing programs and their upstream links are listed in the README table;[^readme] the notes below capture what is *not* in the code.

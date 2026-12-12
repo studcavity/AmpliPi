@@ -5,21 +5,21 @@ description: The long-running processes, ports, storage locations and scheduled 
 tags: [architecture, services, storage]
 sources:
   - id: configure
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/scripts/configure.py
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/scripts/configure.py
     title: scripts/configure.py (installer; defines the systemd units)
   - id: crontab
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/config/crontab
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/config/crontab
     title: config/crontab
   - id: asgi
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/amplipi/asgi.py
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/amplipi/asgi.py
     title: amplipi/asgi.py
   - id: changelog
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/CHANGELOG.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/CHANGELOG.md
     title: CHANGELOG.md
   - id: gh-116
     resource: https://github.com/micro-nova/AmpliPi/pull/116
     title: "PR #116: Migrate webapp to fastapi framework"
-generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
+generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 ---
 
 An AmpliPi is a handful of cooperating processes managed as **systemd services** that [`scripts/configure.py`](../../scripts/configure.py) creates and starts. That script is the authority on what exists; this page explains why the pieces are shaped the way they are.

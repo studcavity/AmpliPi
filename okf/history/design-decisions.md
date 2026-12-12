@@ -31,7 +31,7 @@ sources:
   - id: gh-1086
     resource: https://github.com/micro-nova/AmpliPi/pull/1086
     title: "PR #1086: VersionWarning"
-generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
+generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 ---
 
 | Decision | Rationale and source |
@@ -41,10 +41,10 @@ generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
 | **RAM logs and tmpfs by default** | Flash wear and the 25 GB log-fill incident ([logging](../operations/logging-and-storage.md)).[^forum-128] |
 | **Initial-boot partitioning script** (Aug 2023) | New images grow/partition storage on first boot by acting as `init` once (adapted from raspi-config's `init_resize.sh`), laying groundwork for a separate data partition; a future `amplipi-scripts` package was floated.[^gh-492] |
 | **Trunk-based releases, built JS only on tagged commits** (Dec 2023) | Avoid merging compiled JavaScript into `main`; simpler than release branches.[^gh-559] |
-| **Remote support tunnel is opt-in** (2024) | MicroNova's `support_tunnel` runs only when the user requests a session from the updater; cron jobs reap expired sessions and check for remote launches. Fits the project's privacy stance ([overview](../overview/amplipi-system.md)).[^gh-731] |
+| **Remote support tunnel is opt-in** (2024) | MicroNova's `support_tunnel` runs only when the user requests a session from the updater; cron jobs reap expired sessions and check for remote launches. The PR describes it as an interface to *request* a tunnel plus two cron cleanup/check commands; the README separately states the system is privacy-centric ([overview](../overview/amplipi-system.md)).[^gh-731] |
 | **Home Assistant as media player; file player behind `/api/play`** (0.4) | Make AmpliPi a first-class HA entity and scriptable without stream setup.[^forum-318] |
-| **AirPlay 2: containerize, via 64-bit OS** | One shairport-sync AirPlay 2 per IP forces a single stream; containers need ALSA output from container, which hit a bug fixed only in newer, 64-bit-only Raspberry Pi OS releases. Plan stated Mar 2024: ship 64-bit support and an update path first; multiple AirPlay 2 later. Newer Compute Modules would add performance but were "not required".[^forum-301] Implemented direction now: PR #1106 (A/B tryboot images, trixie).[^gh-1106] |
-| **Warn instead of auto-reloading stale web builds** (2026) | After updates, cached or open pages mismatch the backend; PR #1086 chose a visible warning.[^gh-1086] |
+| **AirPlay 2: containerize, via 64-bit OS** | One shairport-sync AirPlay 2 per IP forces a single stream; containers need ALSA output from container, which hit a bug fixed only in newer, 64-bit-only Raspberry Pi OS releases. Plan stated Mar 2024: ship 64-bit support and an update path first; multiple AirPlay 2 later. Newer Compute Modules would add performance but were "not required".[^forum-301] Related open work: PR #1106 moves to 64-bit trixie with A/B images; its text does not mention AirPlay, so treat the link to multiple AirPlay 2 as unconfirmed.[^gh-1106] |
+| **Warn instead of auto-reloading stale web builds** (2026) | After updates, cached or open pages mismatch the backend; PR #1086 adds a visible warning telling users to restart the browser/app or clear the cache; the PR does not discuss alternatives.[^gh-1086] |
 | **Fix hardware faults in software where possible** | e.g. preamp watchdog (fw 1.7) and in-place I2C recovery ([firmware](../hardware/preamp-firmware-and-i2c.md)). |
 
 [^gh-116]: PR #116: Migrate webapp to fastapi framework

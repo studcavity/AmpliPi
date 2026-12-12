@@ -5,7 +5,7 @@ description: How Home Assistant, openHAB, the wall panel, automations and the an
 tags: [integrations, home-assistant, api]
 sources:
   - id: readme
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/README.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/README.md
     title: AmpliPi README
   - id: forum-318
     resource: https://amplipi.discourse.group/t/318
@@ -17,9 +17,9 @@ sources:
     resource: https://amplipi.discourse.group/t/375
     title: "Forum: Music Assistant integration"
   - id: changelog
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/CHANGELOG.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/CHANGELOG.md
     title: CHANGELOG.md
-generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
+generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 ---
 
 AmpliPi's integration surface *is* its REST API ([state and API](../architecture/state-and-api.md)); there is no cloud service.

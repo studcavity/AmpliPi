@@ -7,7 +7,7 @@ license: GPL-3.0-or-later
 
 # AmpliPi knowledge bundle
 
-Start with the [system overview](overview/amplipi-system.md). Code is authoritative where it exists; pages link to it rather than copy it, and add the *why* from upstream (micro-nova/AmpliPi) issues, PRs, release notes and the community forum.
+Start with the [system overview](overview/amplipi-system.md). Written against upstream commit b2609cd7 (code source URLs are pinned to it). Relative `../../` links to code only work when this bundle sits inside the repo checkout. Code is authoritative where it exists; pages link to it rather than copy it, and add the *why* from upstream (micro-nova/AmpliPi) issues, PRs, release notes and the community forum.
 
 * [Overview](overview/index.md) - What AmpliPi is and how this checkout relates to upstream.
 * [Architecture](architecture/index.md) - Processes, audio path, state and API.

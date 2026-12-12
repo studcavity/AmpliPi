@@ -5,21 +5,21 @@ description: Structure and conventions of the React single-page app served by th
 tags: [web, frontend, ui]
 sources:
   - id: web-readme
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/web/readme.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/web/readme.md
     title: web/readme.md
   - id: package
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/web/package.json
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/web/package.json
     title: web/package.json
   - id: changelog
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/CHANGELOG.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/CHANGELOG.md
     title: CHANGELOG.md
   - id: new-release
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/NEW_RELEASE.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/NEW_RELEASE.md
     title: NEW_RELEASE.md
   - id: forum-271
     resource: https://amplipi.discourse.group/t/271
     title: "Forum: Feedback on new UI in 0.3.0"
-generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
+generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 ---
 
 The UI is a Vite-built **React** app (MUI components, zustand stores, SCSS) under [`web/src/`](../../web/src/). It is "WebApp version 2": 0.3.0 replaced the earlier UI wholesale with this rewrite, and a user feedback thread on it exists.[^changelog][^forum-271]

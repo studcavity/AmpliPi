@@ -5,15 +5,15 @@ description: What AmpliPi/AmpliPro is, who builds it, what the software stack on
 tags: [overview, product]
 sources:
   - id: readme
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/README.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/README.md
     title: AmpliPi README
   - id: manual-overview
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/docs/manual/OVERVIEW.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/docs/manual/OVERVIEW.md
     title: AmpliPro manual - Overview
   - id: forum-318
     resource: https://amplipi.discourse.group/t/318
     title: "Forum: Introducing our 0.4 series"
-generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
+generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 ---
 
 AmpliPi is the open-source software (and hardware/firmware design) behind **AmpliPro**, a multi-room/multi-zone home audio controller and amplifier sold by MicroNova. It plays up to **4 simultaneous sources**; each source is either an analog RCA input or a digital stream, and each source can be routed to any number of **zones** (speaker pairs) in real time. A single controller has 6 zones and up to 5 Zone Expanders can be added for 36 zones.[^readme][^manual-overview]

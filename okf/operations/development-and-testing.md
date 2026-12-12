@@ -5,13 +5,13 @@ description: How to run the stack without hardware (mock modes), deploy to a rea
 tags: [development, testing, ci]
 sources:
   - id: developing
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/docs/DEVELOPING.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/docs/DEVELOPING.md
     title: docs/DEVELOPING.md
   - id: test-script
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/scripts/test
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/scripts/test
     title: scripts/test
   - id: ci
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/.github/workflows/python-app.yml
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/.github/workflows/python-app.yml
     title: Python CI workflow
   - id: gh-773
     resource: https://github.com/micro-nova/AmpliPi/pull/773
@@ -19,7 +19,7 @@ sources:
   - id: gh-744
     resource: https://github.com/micro-nova/AmpliPi/pull/744
     title: "PR #744: tweaks for continuous integration runs"
-generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
+generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 ---
 
 # Trigger

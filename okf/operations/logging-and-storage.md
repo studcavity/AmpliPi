@@ -8,7 +8,7 @@ sources:
     resource: https://amplipi.discourse.group/t/128
     title: "Forum: Log fills the 25G of /dev/root killing the sound play"
   - id: changelog
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/CHANGELOG.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/CHANGELOG.md
     title: CHANGELOG.md
   - id: gh-828
     resource: https://github.com/micro-nova/AmpliPi/pull/828
@@ -20,9 +20,9 @@ sources:
     resource: https://github.com/micro-nova/AmpliPi/issues/218
     title: "Issue #218: Web UI returning 500 after a few days idle"
   - id: updater
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/amplipi/updater/asgi.py
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/amplipi/updater/asgi.py
     title: amplipi/updater/asgi.py
-generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
+generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 ---
 
 **Default: volatile.** Since 0.1.9 ("only log to RAM, drastically reducing disk writes") journald is configured `Storage=volatile` with a small cap and per-stream config/metadata directories are `tmpfs`. The motivation was twofold: flash wear on the Compute Module's eMMC, and an incident in Aug 2022 where uvicorn access logs (a `GET /api` every 2 s from each open client) grew to ~25 GB, filled the root filesystem and silenced all audio while the UI still looked fine; only `/api/announce` kept working, which made it confusing to diagnose. The maintainers' fix: journald `Storage=volatile`, `RuntimeMaxUse=64M`, restart journald, vacuum; and they said an install-script check for older units was still to be added.[^forum-128][^changelog]

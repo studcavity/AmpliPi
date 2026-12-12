@@ -5,13 +5,13 @@ description: How a release is cut, tested and tagged, how shipped units discover
 tags: [release, updater, versioning, process]
 sources:
   - id: new-release
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/NEW_RELEASE.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/NEW_RELEASE.md
     title: NEW_RELEASE.md
   - id: gh-559
     resource: https://github.com/micro-nova/AmpliPi/pull/559
     title: "PR #559: Switch to trunk based development & explicit semantic versioning"
   - id: updater
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/amplipi/updater/asgi.py
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/amplipi/updater/asgi.py
     title: amplipi/updater/asgi.py
   - id: releases
     resource: https://github.com/micro-nova/AmpliPi/releases
@@ -29,9 +29,9 @@ sources:
     resource: https://amplipi.discourse.group/t/287
     title: "Forum: Problems with upgrades to 0.3.x"
   - id: changelog
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/CHANGELOG.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/CHANGELOG.md
     title: CHANGELOG.md
-generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
+generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 ---
 
 # Trigger
@@ -67,7 +67,7 @@ You are shipping a new version, or helping a user whose update failed.
 
 # In flight upstream (not in this checkout)
 
-PR #1106 (open July 2026) reworks the system for **64-bit Raspberry Pi OS trixie with A/B `tryboot` slots** and full-image updates, documented upstream in `docs/a_b_update_design.md`; this is the long-promised 64-bit move that also unblocks multiple AirPlay 2 streams.[^gh-1106][^forum-301] Treat everything above as describing the current tarball-based flow.
+PR #1106 (open July 2026) reworks the system for **64-bit Raspberry Pi OS trixie with A/B `tryboot` slots** and full-image updates, documented upstream in `docs/a_b_update_design.md`; the PR text does not mention AirPlay. Separately, maintainers said in 2024 that a 64-bit release was the prerequisite for multiple AirPlay 2 streams, so this is the likely route, but no source says this PR delivers it.[^gh-1106][^forum-301] Treat everything above as describing the current tarball-based flow.
 
 [^gh-559]: PR #559: Switch to trunk based development & explicit semantic versioning
 [^releases]: AmpliPi GitHub releases

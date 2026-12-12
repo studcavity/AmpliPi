@@ -6,3 +6,4 @@
 * **Update**: `operations/web-app.md` now names `main.tsx`/`App.tsx`; the web app is TypeScript and CI runs `npm run typecheck` (tsgo, the native TypeScript compiler; `web/tsconfig.json`, API types in `web/src/types.ts`).
 * **Update**: `operations/web-app.md` notes the self-hosted Cypress visual/integration tests (`web/cypress`, `.github/workflows/cypress.yml`).
 * **Update**: `operations/web-app.md` notes the Cypress job against the mock-controller backend.
+* **Update**: `operations/development-and-testing.md` notes the per-PR CHANGELOG rule and the split of `CHANGELOG.md` at the fork's branch commit.

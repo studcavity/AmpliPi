@@ -28,7 +28,7 @@
   * Added a test that configs saved by older releases still load (`tests/test_config_migration.py`) and an API spec check (`scripts/check_api_spec`) to the Python CI job, and regenerated `docs/amplipi_api.yaml`, which had fallen behind the code
   * Added Chrome, Firefox and WebKit runs of the Cypress integration specs to CI
   * Split the Python CI workflow into parallel jobs (pycodestyle, ruff, mypy, REST tests, other tests) with a shared pip cache, and ran the REST tests in parallel with pytest-xdist
-  * Replaced pylint with ruff for Python linting (pylint stays for its abstract-method check; unused arguments and `subprocess.run` without `check` are linted); the type-inference based `pylint -E` checks (no-member, import-error, ...) are no longer run
+  * Replaced pylint with ruff for Python linting (unused arguments and `subprocess.run` without `check` are linted); the type-inference based `pylint -E` checks (no-member, import-error, ...) are no longer run
   * The web lint CI job installs with `npm ci` and caches npm downloads
   * The firmware CI build caches the ARM toolchain download
 

@@ -35,10 +35,6 @@ def request_params() -> Optional[Dict]:
   return None
 
 
-class UnsupportedDisplayOperation(NotImplementedError):
-  """Raised by optional display operations a display does not support (not abstract methods every display must override)"""
-
-
 class Display:
   """Abstract External Display
   Used to display system information like password and IP address"""
@@ -50,7 +46,7 @@ class Display:
 
   def display_delivery_message(self):
     """Display the delivery message and exit"""
-    raise UnsupportedDisplayOperation('Display.display_delivery_message')
+    raise NotImplementedError('Display.display_delivery_message')
 
   def run(self):
     """Called after a successful init. Should handle the rendering

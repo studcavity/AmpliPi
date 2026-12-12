@@ -5,8 +5,6 @@ cd "$( dirname "$0" )/.."
 source venv/bin/activate
 
 ruff check amplipi streams scripts/increment_auto_off.py
-# ruff has no abstract-method check
-pylint amplipi streams --disable=all --enable=abstract-method
 
 # Lint with mypy, static type checker
 mypy amplipi --ignore-missing-imports

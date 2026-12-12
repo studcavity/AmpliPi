@@ -5,21 +5,21 @@ description: How audio travels from a stream process or RCA input through ALSA, 
 tags: [architecture, audio, alsa]
 sources:
   - id: asound
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/config/asound.conf
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/config/asound.conf
     title: config/asound.conf
   - id: utils
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/amplipi/utils.py
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/amplipi/utils.py
     title: amplipi/utils.py (ALSA device naming)
   - id: base-streams
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/amplipi/streams/base_streams.py
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/amplipi/streams/base_streams.py
     title: amplipi/streams/base_streams.py
   - id: gh-957
     resource: https://github.com/micro-nova/AmpliPi/issues/957
     title: "Issue #957: loopback dmix devices sharing one ipc_key"
   - id: changelog
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/CHANGELOG.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/CHANGELOG.md
     title: CHANGELOG.md
-generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
+generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 ---
 
 AmpliPi is a **4-source matrix**. Audio is produced in software by player processes, mixed through ALSA, converted to analog by DAC hardware, and then the **preamp board** (controlled over I2C, see [preamp firmware](../hardware/preamp-firmware-and-i2c.md)) chooses which of the 4 analog source buses each zone listens to and at what volume. The Pi never mixes zones itself; zone routing and volume are analog/firmware operations.

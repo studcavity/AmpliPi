@@ -5,7 +5,7 @@ description: What each release series introduced and why, condensed from the cha
 tags: [history, releases, changelog]
 sources:
   - id: changelog
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/CHANGELOG.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/CHANGELOG.md
     title: CHANGELOG.md
   - id: releases
     resource: https://github.com/micro-nova/AmpliPi/releases
@@ -13,7 +13,7 @@ sources:
   - id: forum-318
     resource: https://amplipi.discourse.group/t/318
     title: "Forum: Introducing our 0.4 series"
-generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
+generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 ---
 
 Exact bullets live in [`CHANGELOG.md`](../../CHANGELOG.md) (authoritative, in this repo); GitHub's release list begins at 0.3.2 and carries the beta/alpha pre-releases.[^changelog][^releases]

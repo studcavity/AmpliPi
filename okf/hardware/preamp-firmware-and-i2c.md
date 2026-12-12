@@ -5,13 +5,13 @@ description: What the STM32 preamp firmware owns, how the Pi talks to it over I2
 tags: [firmware, i2c, preamp, reliability]
 sources:
   - id: regs
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/fw/preamp_i2c_regs.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/fw/preamp_i2c_regs.md
     title: fw/preamp_i2c_regs.md
   - id: fw-changelog
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/fw/preamp/CHANGELOG.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/fw/preamp/CHANGELOG.md
     title: fw/preamp/CHANGELOG.md
   - id: rt
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/amplipi/rt.py
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/amplipi/rt.py
     title: amplipi/rt.py
   - id: commit-i2c
     resource: https://github.com/micro-nova/AmpliPi/commit/4760ec81a0687289e248a6f1b2aade1888e11a7c
@@ -23,9 +23,9 @@ sources:
     resource: https://github.com/micro-nova/AmpliPi/pull/240
     title: "PR #240: I2C Arbitration Lost Fix"
   - id: changelog
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/CHANGELOG.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/CHANGELOG.md
     title: CHANGELOG.md
-generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
+generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 ---
 
 The Raspberry Pi never touches audio levels directly. Each unit's **preamp board** has an STM32 microcontroller exposing an **I2C register map** ([`fw/preamp_i2c_regs.md`](../../fw/preamp_i2c_regs.md)): source select per source/zone, per-zone volume and mute, amp enable/standby, fan control, thermistor/power telemetry, and EEPROM access.[^regs] The Python side of that interface is [`amplipi/rt.py`](../../amplipi/rt.py) (`_Preamps`, used by `rt.Rpi`; mocked by `rt.Mock`) and the maintenance-oriented [`amplipi/hw.py`](../../amplipi/hw.py) (probe, reset, flash).

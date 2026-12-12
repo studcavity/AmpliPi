@@ -5,18 +5,18 @@ description: How stream objects are built, activated, connected to a source, sup
 tags: [streams, architecture]
 sources:
   - id: base-streams
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/amplipi/streams/base_streams.py
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/amplipi/streams/base_streams.py
     title: amplipi/streams/base_streams.py
   - id: streams-init
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/amplipi/streams/__init__.py
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/amplipi/streams/__init__.py
     title: amplipi/streams/__init__.py
   - id: gh-147
     resource: https://github.com/micro-nova/AmpliPi/pull/147
     title: "PR #147: Upgrade spotify and simplify streams"
   - id: changelog
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/CHANGELOG.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/CHANGELOG.md
     title: CHANGELOG.md
-generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
+generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 ---
 
 Every stream type is a Python class in [`amplipi/streams/`](../../amplipi/streams/) that wraps one or more external player processes, plus small helper scripts in the top-level [`streams/`](../../streams/) directory that run *as* those processes (metadata readers, `runvlc.py`, `process_monitor.py`). [`build_stream`](../../amplipi/streams/__init__.py) maps the API's generic `models.Stream` (discriminated by `type`) to a class.[^streams-init]

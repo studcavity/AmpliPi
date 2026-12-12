@@ -5,18 +5,18 @@ description: The vocabulary of the AmpliPi API and UI - what each noun means, ho
 tags: [domain, glossary, api]
 sources:
   - id: models
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/amplipi/models.py
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/amplipi/models.py
     title: amplipi/models.py
   - id: defaults
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/amplipi/defaults.py
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/amplipi/defaults.py
     title: amplipi/defaults.py
   - id: manual-presets
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/docs/manual/PRESETS.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/docs/manual/PRESETS.md
     title: Manual - Presets
   - id: changelog
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/CHANGELOG.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/CHANGELOG.md
     title: CHANGELOG.md
-generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
+generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 ---
 
 | Term | Meaning |

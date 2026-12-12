@@ -5,24 +5,24 @@ description: How the in-memory Status document, the ctrl.Api controller, the Fas
 tags: [architecture, api, auth]
 sources:
   - id: ctrl
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/amplipi/ctrl.py
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/amplipi/ctrl.py
     title: amplipi/ctrl.py
   - id: app
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/amplipi/app.py
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/amplipi/app.py
     title: amplipi/app.py
   - id: auth
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/amplipi/auth.py
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/amplipi/auth.py
     title: amplipi/auth.py
   - id: gh-518
     resource: https://github.com/micro-nova/AmpliPi/pull/518
     title: "PR #518: Password CRUD; authenticated main UI"
   - id: changelog
-    resource: https://github.com/micro-nova/AmpliPi/blob/main/CHANGELOG.md
+    resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/CHANGELOG.md
     title: CHANGELOG.md
   - id: forum-304
     resource: https://amplipi.discourse.group/t/304
     title: "Forum: Announce endpoint zone specific"
-generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T12:00:00Z" }
+generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 ---
 
 # Layering

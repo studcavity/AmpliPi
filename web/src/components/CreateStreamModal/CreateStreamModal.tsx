@@ -1,5 +1,4 @@
 import React from "react";
-import StreamTemplates from "./StreamTemplates.json";
 import TypeSelectModal from "./TypeSelectModal/TypeSelectModal";
 import StreamModal from "./StreamModal/StreamModal";
 import type { StreamFields } from "./StreamModal/StreamModal";

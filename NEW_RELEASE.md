@@ -2,6 +2,32 @@
 
 So you think you are ready to make a release, eh? Follow the steps below :)
 
+## Releases are automatic
+Every push to `main` runs [`release.yml`](.github/workflows/release.yml). It reads the
+[conventional commits](docs/DEVELOPING.md#commit-messages) since the last release tag
+(`scripts/release.py`) and, if there is something to release, publishes a full GitHub release:
+
+| Commits since the last release | New version |
+|---|---|
+| a breaking change (`!` or `BREAKING CHANGE:`) | major (`0.4.12` -> `1.0.0`) |
+| `feat` | minor (`0.4.12` -> `0.5.0`) |
+| `fix`, `perf` or `refactor` | patch (`0.4.12` -> `0.4.13`) |
+| only `docs`, `test`, `ci`, `chore`, `style` or non-conventional | no release |
+
+The workflow then:
+1. moves the "Future Release" entries of `CHANGELOG.md` under the new version and sets it in `pyproject.toml`,
+2. builds the web app into a release commit and tags it (the same as the manual steps below),
+3. rehearses updating older releases to it ([`upgrade-rehearsal.yml`](.github/workflows/upgrade-rehearsal.yml)),
+4. only if that passes: commits the changelog directly to `main`, pushes the tag and creates the release,
+   using the changelog section as the notes.
+
+Use *Actions > Release > Run workflow* with `dry_run` to see the next version and rehearse it without publishing.
+So the version is right, PR titles (squash merges) and commits should follow conventional commits, and
+a PR's changelog entries belong under "Future Release", never under a version heading.
+
+What CI cannot check is what the checklist below is for: hardware, audio, apps and the touchscreen.
+Do it **after** the automatic release on a real unit, and fix forward with a new PR (a `fix` commit releases the next patch).
+
 ## Testing
 - [ ] Web App (use chrome, firefox, and safari)
   - [ ] Test group and zone volume control
@@ -26,7 +52,8 @@ This project follows [Semantic Versioning](https://semver.org/). Here are some e
 * `0.2.1`: this is a public general-availability bugfix release of the `0.2` feature release.
 * `0.3.0-alpha.0` is the first alpha release of the `0.3` feature release.
 
-## Making a release
+## Making a release by hand
+Only needed if the workflow is broken or you must release something unusual (this is what it automates).
 - [ ] Ensure the PR(s) with your features & fixes are merged into `main`.
 - [ ] Update the API by running `scripts/create_spec` script.
 - [ ] Create & merge a branch/PR off `main` to bump the version in the CHANGELOG and also using `poetry version ${VERSION}`

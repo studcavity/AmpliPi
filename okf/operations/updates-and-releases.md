@@ -44,13 +44,16 @@ You are shipping a new version, or helping a user whose update failed.
 * **Semantic versioning with pre-releases**: `0.4.12-beta.0` precedes `0.4.12`; `alpha.N` used for 0.3.x. Betas are GitHub pre-releases used to get field feedback (e.g. 0.4.11-beta.0 existed mainly to test the LMS→Lyrion bump).[^releases]
 * **Built web app only exists on release commits.** At release time a *detached HEAD* commit force-adds `web/dist` built with `VITE_BACKEND_VERSION` set to the version, and that commit is what gets tagged. Source branches never contain `dist`.[^new-release]
 
-# Maintainer steps (summary; the checklist file is authoritative)
+# Maintainer steps
 
-1. Merge feature/fix PRs to `main`; run `scripts/create_spec` to refresh the OpenAPI doc.
-2. PR a version bump (CHANGELOG + `poetry version`).
-3. Detached HEAD → build web app → commit `dist` → signed tag → push tag → GitHub release.
-4. Use the in-product updater on a real unit to install it and **test again**; fix forward with new PRs.
-5. Tell Production so backstock units are updated before shipping. Release testing covers browsers, Android/iOS apps, touchscreen display, expanders and the end-of-line tester.[^new-release]
+Releases are automated (this repo, after the upstream manual process in `NEW_RELEASE.md`). Every push to `main` runs [`release.yml`](../../.github/workflows/release.yml):
+
+1. [`scripts/release.py`](../../scripts/release.py) reads the **conventional commits** since the newest stable tag. Breaking change → major, `feat` → minor, `fix`/`perf`/`refactor` → patch; `docs`/`test`/`ci`/`chore`/`style` alone do not release. The rules and tests live in the script and `tests/test_release.py`.
+2. It fills the version into `CHANGELOG.md` (merging everything above the newest version heading, including the "Future Release" entries) and `pyproject.toml`, builds the web app into a detached release commit with `VITE_BACKEND_VERSION` set, tags it and packages the tarball.
+3. [`upgrade-rehearsal.yml`](../../.github/workflows/upgrade-rehearsal.yml) installs older releases (the newest and `0.4.0`) on Debian bookworm, applies the new tarball with the updater's own `extract_to_home` and the new `scripts/configure.py --python-deps --ci-mode`, and checks the new release starts on the old config. An emulated 32-bit ARM leg is informational only.
+4. Only if that passes, the changelog commit is pushed straight to `main`, the tag is pushed and a full (not pre-) release is created with the changelog section as notes.
+
+CI also keeps older configs loading (`tests/test_config_migration.py`, fixtures in `tests/configs`), the API spec current (`scripts/check_api_spec`) and the web app working in Chrome, Firefox and WebKit ([Cypress](web-app.md)). What it cannot replace is the hardware checklist (browsers on devices, Android/iOS apps, touchscreen, expanders, the end-of-line tester, audio): run it on a real unit **after** the release and fix forward. Production still has to be told so backstock units are updated.[^new-release]
 
 # How a unit updates
 

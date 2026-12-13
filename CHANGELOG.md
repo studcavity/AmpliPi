@@ -3,7 +3,8 @@
 # Future Release
 * Developing
   * Removed unused `aiofiles`, `deepdiff`, `fastapi-utils` and `importlib-metadata` from `requirements.txt`, moved `httpx` (only needed by the test client) to `requirements-dev.txt`, and read the app version with `importlib.metadata` instead of `pkg_resources` so `setuptools` is no longer needed
-  * `redis` is now installed through `celery[redis]` instead of being pinned separately
+  * `redis` is now installed through `celery[redis]` and only has a `>=6.1` floor (newer kombu rejects older clients) instead of an exact pin
+  * Added `tests/test_tasks.py`, an integration test that runs a Celery worker against a real `redis-server` (skipped when it is not installed; CI installs it)
 
 # 2.2.0
 * Developing

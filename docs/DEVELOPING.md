@@ -102,7 +102,7 @@ Below are a couple of different ways you can start developing for the AmpliPi wi
   * Streams integration and testing
 
   Requires:
-  * Raspberry Pi OS Bookworm, 32-bit (we recommend: https://downloads.raspberrypi.com/raspios_lite_armhf/images/raspios_lite_armhf-2024-11-19/)
+  * Raspberry Pi OS Bookworm, 64-bit (we recommend: https://downloads.raspberrypi.com/raspios_lite_arm64/images/raspios_lite_arm64-2024-11-19/). 32-bit Raspberry Pi OS is supported opportunistically: it is not what the authors test against
   * A cmedia based, usb, 7.1 channel audio device (we have tested with this connected: https://www.amazon.com/Vantec-NBA-200U-External-Channel-Adapter/dp/B004HXGJ3S)
 
 * Actual system
@@ -126,7 +126,7 @@ It could potentially cause package conflicts on your system.
 1. Use ```./scripts/run_debug_webserver``` to start the mock server, if the streaming deps were not installed add the **--mock-streams** flag like ```./scripts/run_debug_webserver --mock-streams```.
 
 ## Developing with a mocked out controller (with 4 stereo channel audio) on something running Raspberry Pi OS
-1. Start with a 32-bit version of Rasberry Pi OS. This needs to be older than december 2020 since our system only supports the ALSA audio backend currently.
+1. Start with a 64-bit version of Rasberry Pi OS (32-bit is opportunistic, untested). This needs to be older than december 2020 since our system only supports the ALSA audio backend currently.
 1. Connect a cmedia based, usb, 7.1 channel audio device to the pi. We have tested using this one: https://www.amazon.com/Vantec-NBA-200U-External-Channel-Adapter/dp/B004HXGJ3S
 1. Checkout this repo on a linux based system (a git bash shell on windows works fine as well)
 1. Edit config/asound.conf. Uncomment the "Old Prototype" section at the bottom, and comment out the similar configuration above. This should be the configuration needed for the 7.1 channel USB audio card. Depending on the setup the card will either show up as #2 or #3. That needs to be changed on lines 27 and 32. Find the card # using ```aplay -l | grep "USB Sound Device"``` and edit those lines to include the correct #.

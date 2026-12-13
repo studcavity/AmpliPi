@@ -12,11 +12,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-        - {arch: x64, runner: ubuntu-latest}
-        # native arm64 runners are free for public repos; their CPUs can't run 32-bit arm natively, so arm stays emulated
-        - {arch: arm, runner: ubuntu-latest}
-        - {arch: arm64, runner: ubuntu-24.04-arm}
+        # arm64 (64-bit Raspberry Pi OS) is the target. 32-bit arm is emulated under QEMU, which is too slow for every PR,
+        # so it is only built for releases (opportunistic support, not tested by the authors)
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"arch":"x64","runner":"ubuntu-latest"},{"arch":"arm64","runner":"ubuntu-24.04-arm"}]' || '[{"arch":"x64","runner":"ubuntu-latest"},{"arch":"arm64","runner":"ubuntu-24.04-arm"},{"arch":"arm","runner":"ubuntu-latest"}]') }}
     steps:
     - uses: actions/checkout@v4
     - uses: docker/setup-qemu-action@v3 # arm is built under emulation

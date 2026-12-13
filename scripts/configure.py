@@ -392,7 +392,7 @@ def _check_and_setup_platform(development, ci_mode):
       env['platform_supported'] = True
 
     if env['arch'] in ('arm', 'arm64') and 'debian' in lplatform:
-      # possibly a Rasperry Pi running Raspbian (32-bit, arm, is what we ship; 64-bit, arm64, is also built)
+      # possibly a Rasperry Pi running Raspbian (64-bit, arm64, is what we target; 32-bit, arm, is supported opportunistically and not tested)
       env['platform_supported'] = True
 
   if development:

@@ -162,11 +162,11 @@ fi
 
 if [[ -z $img_file ]]; then
   if $lite; then
-    release=2024-11-19-raspios-bookworm-armhf-lite
-    url=https://downloads.raspberrypi.com/raspios_lite_armhf/images/raspios_lite_armhf-2024-11-19/$release.img.xz
+    release=2024-11-19-raspios-bookworm-arm64-lite
+    url=https://downloads.raspberrypi.com/raspios_lite_arm64/images/raspios_lite_arm64-2024-11-19/$release.img.xz
   else
-    release=2024-11-19-raspios-bookworm-armhf
-    url=https://downloads.raspberrypi.com/raspios_armhf/images/raspios_armhf-2024-11-19/$release.img.xz
+    release=2024-11-19-raspios-bookworm-arm64
+    url=https://downloads.raspberrypi.com/raspios_arm64/images/raspios_arm64-2024-11-19/$release.img.xz
   fi
   xz_file=$HOME/Downloads/$release.img.xz
   if [[ ! -f $xz_file ]]; then

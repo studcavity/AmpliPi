@@ -5,7 +5,7 @@ AmpliPi installs some programs that are built from source rather than taken from
 AirPlay 2) and `go-librespot`. They are **not committed**. [`Dockerfile`](Dockerfile) builds them on Debian 12 with
 third-party sources pinned to a commit, and CI builds them on every PR (`.github/workflows/bins.yml`).
 
-* Built for `x64`, `arm` (32-bit Raspberry Pi OS, what AmpliPi runs today) and `arm64`. The installer (`scripts/configure.py`) picks the directory from the machine's architecture.
+* Built for `x64`, `arm64` (64-bit Raspberry Pi OS, what AmpliPi targets and tests against) and `arm` (32-bit Raspberry Pi OS: supported opportunistically, not tested by the authors; built only for releases, not on PRs, because QEMU emulation is too slow). The installer (`scripts/configure.py`) picks the directory from the machine's architecture.
 * Releases contain the built files in `bin/<arch>/` and also attach them as attested, immutable release assets
   (`gh attestation verify <file> --repo micro-nova/AmpliPi`).
 * On a development checkout run `bin/build.bash x64` (or `arm`, `arm64`) to build into `bin/<arch>/`.

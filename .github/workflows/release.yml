@@ -126,7 +126,7 @@ jobs:
           cp /tmp/notes.md /tmp/release/notes.md
           # the same files as in the tag, also attached to the release (attested and immutable, see the publish job)
           mkdir /tmp/release/assets
-          for d in bin/x64 bin/arm bin/arm64; do
+          for d in bin/x64 bin/arm64; do
             tar -czf "/tmp/release/assets/amplipi-bins-${d#bin/}.tar.gz" -C "$d" .
           done
           cp fw/bin/preamp_*.bin /tmp/release/assets/

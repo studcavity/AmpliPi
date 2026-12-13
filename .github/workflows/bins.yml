@@ -12,13 +12,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # arm64 (64-bit Raspberry Pi OS) is the target. 32-bit arm is emulated under QEMU, which is too slow for every PR,
-        # so it is only built for releases (opportunistic support, not tested by the authors)
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"arch":"x64","runner":"ubuntu-latest"},{"arch":"arm64","runner":"ubuntu-24.04-arm"}]' || '[{"arch":"x64","runner":"ubuntu-latest"},{"arch":"arm64","runner":"ubuntu-24.04-arm"},{"arch":"arm","runner":"ubuntu-latest"}]') }}
+        # 32-bit arm is not built in CI (see bin/README.md)
+        include:
+        - {arch: x64, runner: ubuntu-latest}
+        - {arch: arm64, runner: ubuntu-24.04-arm}
     steps:
     - uses: actions/checkout@v4
-    - uses: docker/setup-qemu-action@v3 # arm is built under emulation
-      if: matrix.arch == 'arm'
     - uses: docker/setup-buildx-action@v3
     - run: bin/build.bash ${{ matrix.arch }}
     - name: Check the expected binaries were built

@@ -23,6 +23,12 @@ sources:
   - id: go-mldsa
     resource: https://pkg.go.dev/crypto/mldsa@go1.27.0
     title: Go crypto/mldsa package documentation
+  - id: pi3-gpt
+    resource: https://github.com/PotatoMania/uconsole-cm3/blob/dev/doc/make_partitions_gpt.md
+    title: "uConsole CM3: making GPT partitions (Pi 3 needs MBR or hybrid MBR)"
+  - id: rpi-eeprom-126
+    resource: https://github.com/raspberrypi/rpi-eeprom/issues/126
+    title: "rpi-eeprom issue #126: 2711 and earlier ROMs do not recognise 0xef partitions"
   - id: rt
     resource: https://github.com/studcavity/AmpliPi/blob/main/amplipi/rt.py
     title: amplipi/rt.py (Compute Module 3+ check)
@@ -53,6 +59,8 @@ This is a **plan, not a description of the code**: nothing below exists yet unle
   | 2 | 512 MB | FAT | Slot A: kernel, DTBs, `config.txt`, `cmdline.txt`, initramfs, `rootfs.squashfs` | Installing an OS into slot A |
   | 3 | 512 MB | FAT | Slot B: same as slot A | Installing an OS into slot B |
   | 4 | rest of the disk | ext4, `-O quota,project`, mounted `noatime,prjquota`, default 5 s commit | Data: Incus storage pool, AmpliPi config volume, persisted host files | See the write table below |
+
+  **Partition table: MBR on the Pi.** Community sources agree that the BCM2837 boot ROM (Pi 3, CM3+) finds `bootcode.bin` only through an MBR; GPT works only via a hybrid MBR, which has broken on firmware updates. No official Raspberry Pi statement was found. The layout's four primary partitions fit an MBR exactly, so the Pi images use plain MBR (also fine on a CM4); x86_64 uses GPT.[^pi3-gpt][^rpi-eeprom-126]
 
   Kernel and root filesystem live in the same slot, so they update together. The flashable image holds only partitions 1 and 2; first boot creates 3 and 4.
 * **Where writes go.** Goal: steady-state operation writes nothing to flash.
@@ -85,7 +93,7 @@ This is a **plan, not a description of the code**: nothing below exists yet unle
 * **OS liveness (tryboot commit).** A trial boot commits (rewrites `autoboot.txt`) only if, within a timeout, the updater's own `/healthcheck` passes **and** the last known-good container image comes up healthy, so a failure is attributable to the OS. Otherwise, or if the updater itself is broken, the next reboot (forced by the hardware watchdog if the system hangs) returns to the old slot.
 * **Display.** Implemented in the updater for both panels: e-ink at most **2 refreshes per boot** (a starting screen with OS version, IP and default password; one error screen if something fails), TFT without a refresh cap. It drives SPI/GPIO through the Linux device files and renders text with `golang.org/x/image`. Handoff: the container's display service waits until the updater releases the display (it polls an updater endpoint; the updater closes the SPI device), and the updater takes the display back only to show an error.
 * **`/healthcheck` in AmpliPi** (root path, no login): 200 or 503 with JSON details. Core checks decide the status: API responsive, controller lock obtainable, preamp I2C reachable (hardware mode), config writable. Stream health is reported but never fails the check, so a broken stream login cannot cause restart loops.
-* **OS releases** are versioned separately on `os/*` tags (like firmware's `fw/*`); the flashable images for both architectures (raw GPT `.img`, partitions 1-2; the x86_64 one can be written to a USB stick or SSD, or booted directly in QEMU) are attached to that release.
+* **OS releases** are versioned separately on `os/*` tags (like firmware's `fw/*`); the flashable images for both architectures (raw `.img`, partitions 1-2: MBR on arm64, GPT on x86_64; the x86_64 one can be written to a USB stick or SSD, or booted directly in QEMU) are attached to that release.
 * **Out of scope:** migrating existing Raspberry Pi OS units and their configs, multiple AirPlay containers, web UI for OS or container updates in the AmpliPi app.
 
 # Steps
@@ -111,5 +119,7 @@ Each step is one branch and PR, merged in this order. "Hardware" means it cannot
 [^snapd-piboot]: snapd bootloader/piboot.md
 [^pi-config]: Raspberry Pi config.txt documentation (autoboot.txt)
 [^go-mldsa]: Go crypto/mldsa package documentation
+[^pi3-gpt]: uConsole CM3: making GPT partitions (Pi 3 needs MBR or hybrid MBR)
+[^rpi-eeprom-126]: rpi-eeprom issue #126: 2711 and earlier ROMs do not recognise 0xef partitions
 [^rt]: amplipi/rt.py (Compute Module 3+ check)
 [^display-common]: amplipi/display/common.py (DefaultPass)

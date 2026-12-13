@@ -163,8 +163,16 @@ echo "VITE_BACKEND_VERSION=$(poetry version -s)" > .env # Collect the version nu
 npm run build           # Build the web app
 popd
 
-# pull in the latest binaries
+# pull in the binary files that are stored in git-lfs
 git lfs checkout
+
+# the binaries and firmware are built, not committed (see bin/README.md); the pi is 32-bit arm
+echo "Building the binaries for the pi (needs docker or buildah, and QEMU on a non-arm machine)"
+../bin/build.bash arm
+if $fw; then
+  echo "Building the preamp firmware (needs cmake and the arm-none-eabi toolchain)"
+  ../fw/preamp/build.bash
+fi
 
 # build release file (put in dist/)
 poetry build

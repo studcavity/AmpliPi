@@ -158,6 +158,7 @@ bin/arm64/
 bin/arm/*
 !bin/arm/rtl8761b_*
 fw/bin/
+fw/preamp/build/
 
 # Copied architecture specific files
 streams/pianobar

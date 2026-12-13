@@ -26,23 +26,19 @@ jobs:
       if: steps.toolchain-cache.outputs.cache-hit != 'true'
       run: wget -O arm-gnu-toolchain.tar.xz https://developer.arm.com/-/media/Files/downloads/gnu/13.2.rel1/binrel/arm-gnu-toolchain-13.2.rel1-x86_64-arm-none-eabi.tar.xz
 
+    # the compiler version changes the firmware bytes, so pin it by hash (the .sha256asc Arm publishes next to the download)
+    - name: Verify ARM toolchain
+      run: echo "6cd1bbc1d9ae57312bcd169ae283153a9572bd6a8e4eeae2fedfbc33b115fdbb  arm-gnu-toolchain.tar.xz" | sha256sum -c -
+
     - name: Install dependencies
       run: |
         sudo apt-get -y install cmake # already on the runner image, so no apt-get update
         sudo tar -xf arm-gnu-toolchain.tar.xz -C /usr/share
         sudo ln -s /usr/share/arm-gnu-toolchain-13.2.Rel1-x86_64-arm-none-eabi/bin/arm-none-eabi-* /usr/bin
 
-    - name: Build Preamp
-      run: |
-        cmake -S ${{github.workspace}}/fw/preamp -B ${{github.workspace}}/fw/preamp/build
-        cmake --build ${{github.workspace}}/fw/preamp/build -j $(nproc)
-
     # fw/bin/preamp_<MAJOR>.<MINOR>.bin is the name configure.py and hw/tests/program_preamps.bash look for
-    - name: Name the firmware after the latest fw/* tag
-      run: |
-        ver="$(git describe --match 'fw/*' --abbrev=0 | sed 's#^fw/##')"
-        mkdir fw/bin
-        cp fw/preamp/build/preamp_bd.bin "fw/bin/preamp_${ver}.bin"
+    - name: Build Preamp
+      run: fw/preamp/build.bash
 
     - uses: actions/upload-artifact@v4
       with:

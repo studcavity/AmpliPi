@@ -2,7 +2,21 @@
 # For more information see: https://help.github.com/actions/language-and-framework-guides/using-python-with-github-actions
 
 name: Python application
-on: pull_request
+on:
+  pull_request:
+    paths:
+    - amplipi/**
+    - streams/**
+    - scripts/**
+    - hw/**/*.py
+    - docs/**
+    - tests/**
+    - requirements*.txt
+    - pyproject.toml
+    - ruff.toml
+    - CHANGELOG.md # test_release.py checks it
+    - .github/workflows/python-app.yml
+    - .github/actions/python-deps/**
 jobs:
   # Each check is its own job so they run in parallel and the quickest feedback (style) doesn't wait on installs.
   pycodestyle:

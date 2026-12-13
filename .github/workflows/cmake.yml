@@ -5,6 +5,7 @@
 name: CMake
 on:
   pull_request:
+    paths: [fw/**, .github/workflows/cmake.yml]
   workflow_call: # the release workflow builds the firmware it ships with this
 jobs:
   preamp-build:

@@ -4,6 +4,7 @@
 name: Binaries
 on:
   pull_request:
+    paths: [bin/**, streams/find_lms_server.c, .github/workflows/bins.yml]
   workflow_call: # the release workflow builds the binaries it ships with this
 jobs:
   build:

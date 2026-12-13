@@ -1,8 +1,11 @@
 """Integration test of the Celery tasks against a real redis-server (skipped when redis-server is not installed)."""
 import json
+import re
 import shutil
+import signal
 import socket
 import subprocess
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -22,13 +25,26 @@ def _free_port() -> int:
     return s.getsockname()[1]
 
 
+def _redis_version() -> tuple:
+  out = subprocess.run(['redis-server', '--version'], capture_output=True, text=True, check=True).stdout
+  return tuple(int(x) for x in re.search(r'v=(\d+)\.(\d+)', out).groups())  # type: ignore[union-attr]
+
+
 @pytest.fixture(scope='module')
 def worker():
   """A real redis-server plus an in-process celery worker consuming from it."""
+  # kombu's redis transport uses ZRANGE BYSCORE; on older servers the worker thread dies and start_worker blocks forever
+  if _redis_version() < (6, 2):
+    pytest.skip('redis-server >= 6.2 is required by kombu')
   port = _free_port()
+  log = tempfile.TemporaryFile()
   redis = subprocess.Popen(['redis-server', '--port', str(port), '--bind', '127.0.0.1', '--save', '', '--appendonly', 'no'],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                           stdout=log, stderr=subprocess.STDOUT)
   old_broker = tasks.app.conf.broker_url
+
+  def on_alarm(*_):
+    raise TimeoutError('celery worker did not start in 30s')
+
   try:
     deadline = time.time() + 10
     while True:
@@ -39,12 +55,27 @@ def worker():
         assert time.time() < deadline, 'redis-server did not start'
         time.sleep(0.1)
     tasks.app.conf.broker_url = f'redis://127.0.0.1:{port}'
-    with start_worker(tasks.app, perform_ping_check=False, pool='solo', shutdown_timeout=10):
+    old_handler = signal.signal(signal.SIGALRM, on_alarm)
+    signal.alarm(30)  # start_worker waits forever if the worker thread dies, so bound it
+    try:
+      cm = start_worker(tasks.app, perform_ping_check=False, pool='solo', shutdown_timeout=10)
+      cm.__enter__()
+    finally:
+      signal.alarm(0)
+      signal.signal(signal.SIGALRM, old_handler)
+    try:
       yield
+    finally:
+      cm.__exit__(None, None, None)
+  except BaseException:
+    log.seek(0)
+    print('redis-server output:\n' + log.read().decode(errors='replace'))
+    raise
   finally:
     tasks.app.conf.broker_url = old_broker
     redis.terminate()
     redis.wait(timeout=10)
+    log.close()
 
 
 @pytest.fixture

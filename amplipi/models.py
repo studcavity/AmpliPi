@@ -26,8 +26,9 @@ from types import SimpleNamespace
 from enum import Enum
 from pathlib import Path
 import datetime
+import re
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.fields import FieldInfo
 from pydantic_settings import BaseSettings
 
@@ -1037,6 +1038,35 @@ class Alert(BaseModel):
   })
 
 
+class PersistLogs(BaseModel):
+  """Journald log persistence and the days before it is switched off again (0 keeps it on indefinitely)"""
+  persist_logs: bool
+  auto_off_delay: int
+
+  model_config = ConfigDict(json_schema_extra={'x_examples': {'Persist logs for 14 days': {'value': {'persist_logs': True, 'auto_off_delay': 14}}}})
+
+
+class PasswordInput(BaseModel):
+  """New web admin password; an empty string removes the password"""
+  password: str
+
+  model_config = ConfigDict(json_schema_extra={'x_examples': {'Set a password': {'value': {'password': 'CHANGEME'}}}})
+
+
+class SupportEndpoint(BaseModel):
+  """Support tunnel API endpoint: an https:// URL, or empty to disable support requests"""
+  support_api_endpoint: str = ''
+
+  model_config = ConfigDict(json_schema_extra={'x_examples': {'A support service': {'value': {'support_api_endpoint': 'https://support.example.com/v1/'}}}})
+
+  @field_validator('support_api_endpoint')
+  @classmethod
+  def _https_only(cls, v: str) -> str:
+    if v and not re.fullmatch(r'https://[^\s/?#]+(/[^\s?#]*)?', v):
+      raise ValueError('must be an https:// URL')
+    return v
+
+
 class Info(BaseModel):
   """ AmpliPi System information """
   version: str = Field(description="software version")
@@ -1058,6 +1088,7 @@ class Info(BaseModel):
   extra_fields: Optional[Dict] = Field(default=None, description='Optional fields for customization')
   connected_drives: List[str] = Field(default=[], description='A list of all external drives connected')
   global_alerts: List[Alert] = Field(default=[], description='A list of alerts to be shown to all users via the frontend global alert bar')
+  updater_url: str = Field(default='', description="URL of the host's updater page, from /etc/amplipi/host.json; empty on the legacy install")
 
   model_config = ConfigDict(json_schema_extra={
       'x_examples': {

@@ -23,9 +23,9 @@ jobs:
           sudo apt-get install -y python3-gi python3-dbus
           python3 -m venv --system-site-packages /tmp/venv
           # the pinned requirements.txt targets a Pi's Python; these are the imports the mock controller needs
-          /tmp/venv/bin/pip install "pydantic<2" fastapi==0.91.0 uvicorn aiofiles jinja2 loguru psutil pyyaml requests \
-            deepdiff validators httpx python-multipart sse-starlette==0.10.3 websockets zeroconf argon2-cffi netifaces \
-            numpy Pillow pydora redis "setuptools<81" wrapt smbus2 pyserial dasbus celery
+          /tmp/venv/bin/pip install "pydantic>=2" pydantic-settings fastapi starlette uvicorn jinja2 loguru psutil pyyaml requests \
+            validators httpx python-multipart sse-starlette==0.10.3 websockets zeroconf argon2-cffi netifaces \
+            numpy Pillow pydora redis wrapt smbus2 pyserial dasbus celery
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: web/package.json

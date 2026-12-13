@@ -1,6 +1,8 @@
 # AmpliPi Software Releases
 
 # Future Release
+
+# 2.2.0
 * Developing
   * PR workflows only run when files they depend on change (for example Cypress no longer runs for `requirements.txt` or firmware edits, and the firmware and binary builds only run for `fw/` and `bin/`); the backend Cypress specs are now their own workflow, `cypress-backend.yml`; see `docs/DEVELOPING.md`
 * System

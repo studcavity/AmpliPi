@@ -59,7 +59,7 @@ Error codes: new `H`-prefixed codes (for example `H1` data partition missing, `H
 
 **Handoff.** `GET /api/display` (from step 07) returns `{"owner": "host"|"container"}`. The updater owns the display at boot. When the container becomes healthy and no Error screen is pending, it calls `Release()` and sets `owner=container`. To show an Error it sets `owner=host`, waits 10 s for the container to let go (the container's display service polls every 5 s), then `Acquire()`s and draws. Owner is in memory, not in state (every boot starts as `host`).
 
-**Container side** (Python, in this repo): `amplipi/display/display.py` gains a wait at start and a check in its loop: read `updater_url` from `/etc/amplipi/host.json`; if present, poll `GET <updater_url>/api/display` every 5 s and only initialise and drive the panel while `owner == "container"`; when it turns `host`, stop the display (existing `stop()`), release SPI/GPIO, and wait. If `host.json` is missing (Pi OS installs) or the updater is unreachable for 60 s, behave as today. Add pytest cases with a fake HTTP server for these rules.
+**Container side** (Python, in this repo): `amplipi/display/display.py` gains a wait at start and a check in its loop: read `updater_url` from `/etc/amplipi/host.json`; if present, poll `GET <updater_url>/api/display` every 5 s and only initialise and drive the panel while `owner == "container"`; when it turns `host`, stop the display (existing `stop()`), release SPI/GPIO, and wait. If `host.json` is missing (development runs, and Raspberry Pi OS installs until step 10 deletes that path) or the updater is unreachable for 60 s, behave as today. Add pytest cases with a fake HTTP server for these rules.
 
 # Tests
 
@@ -77,7 +77,7 @@ Error codes: new `H`-prefixed codes (for example `H1` data partition missing, `H
 - [ ] Golden-image and byte-sequence tests pass; Python handoff tests pass.
 - [ ] E-ink never refreshes more than twice per boot from the host.
 - [ ] With no panel (x86_64) nothing fails.
-- [ ] Pi OS installs (no `host.json`) keep today's display behaviour.
+- [ ] Without `host.json` (development, and Raspberry Pi OS installs until step 10) the display behaves as today.
 
 # Out of scope
 

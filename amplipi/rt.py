@@ -159,6 +159,7 @@ class _Preamps:
 
   def __init__(self, reset: bool = True, set_addr: bool = True, bootloader: bool = False, debug=True):
     self.preamps = {}
+    self.last_ok: Optional[float] = None  # time.monotonic() of the last successful bus transaction, for /healthcheck
     if not is_amplipi():
       self.bus = None  # TODO: Use i2c-stub
       logger.info('Not running on AmpliPi hardware, mocking preamp connection')
@@ -316,12 +317,14 @@ class _Preamps:
       try:
         time.sleep(0.001)  # space out sequential calls to avoid bus errors
         self.bus.write_byte_data(preamp_addr, reg, data)
+        self.last_ok = time.monotonic()
       except Exception:
         # Fallback 1: reopen the bus handle and retry (transient bus glitch).
         try:
           time.sleep(0.001)
           self.bus = SMBus(1)
           self.bus.write_byte_data(preamp_addr, reg, data)
+          self.last_ok = time.monotonic()
         except Exception:
           # Fallback 2: a reopened fd can't revive a hung preamp MCU.
           # Escalate to an in-place preamp reset + re-flush, then retry once
@@ -330,6 +333,7 @@ class _Preamps:
           if self._recover_preamps():
             time.sleep(0.001)
             self.bus.write_byte_data(preamp_addr, reg, data)
+            self.last_ok = time.monotonic()
           else:
             raise
 
@@ -339,6 +343,7 @@ class _Preamps:
     if self.bus is not None:
       try:
         self.bus.read_byte_data(addr, _REG_ADDRS['VERSION_MAJOR'])
+        self.last_ok = time.monotonic()
         return True
       except Exception:
         return False
@@ -373,6 +378,7 @@ class _Preamps:
       git_hash4_stat = self.bus.read_byte_data(preamp * 8, _REG_ADDRS['GIT_HASH_STATUS'])
       git_hash |= (git_hash4_stat >> 4)
       dirty = (git_hash4_stat & 0x01) != 0
+      self.last_ok = time.monotonic()
       return major, minor, git_hash, dirty
     return None, None, None, None
 
@@ -392,6 +398,7 @@ class _Preamps:
       pg_9v = (pstat & 0x01) != 0
       fvstat = self.bus.read_byte_data(preamp * 8, _REG_ADDRS['FAN_VOLTS'])
       v12 = fvstat / 2**4
+      self.last_ok = time.monotonic()
       return PowerStatus(pg_5vd, pg_5va, pg_9v, en_9v, pg_12v, en_12v, v12)
     return None
 
@@ -415,6 +422,7 @@ class _Preamps:
       ovr_tmp = (fstat & 0x08) != 0
       failed = (fstat & 0x10) != 0
       smbus = (fstat & 0x20) != 0
+      self.last_ok = time.monotonic()
       return ctrl, fans_on, ovr_tmp, failed, smbus
     return None, None, None, None, None
 

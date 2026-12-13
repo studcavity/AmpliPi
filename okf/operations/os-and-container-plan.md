@@ -147,7 +147,7 @@ Each step is one branch and PR, merged in this order. Each has a detailed spec i
 | # | Step | Testable without hardware |
 |---|---|---|
 | 01 | This plan | OKF validator |
-| [02](../plans/step-02-healthcheck.md) | AmpliPi `/healthcheck` endpoint, with pytest cases | Yes (mock mode) |
+| [02](../plans/step-02-healthcheck.md) (done) | AmpliPi `/healthcheck` endpoint, with pytest cases | Yes (mock mode) |
 | [03](../plans/step-03-container-build.md) | Container build script (production and `--debug`, arm64 and x86_64); the old updater's settings move into the app (its deletion is step 10) | x86_64 build where LXC can start containers; arm64 in CI |
 | [04](../plans/step-04-container-release.md) | Release workflow publishes the signed arm64 and x86_64 production images; PR CI smoke test of an x86_64 image's `/healthcheck` (touches `.github/`, needs maintainer confirmation) | CI only |
 | [05](../plans/step-05-os-build.md) | Alpine OS build script and flashable images for arm64 and x86_64 (partitions 1-2), read-only root, bridge networking, LXC, built as root in a throwaway LXC container; CM3+ `os_prefix`/tryboot go/no-go | x86_64: build and boot in QEMU/OVMF. arm64: build yes (qemu-user), boot needs hardware |

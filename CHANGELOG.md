@@ -1,6 +1,8 @@
 # AmpliPi Software Releases
 
 # Future Release
+* API
+  * Added an unauthenticated `GET /healthcheck` that returns 200, or 503 when a critical check (controller, expected hardware, writable config) fails, with the checks' details as JSON
 
 # 2.3.0
 * Developing

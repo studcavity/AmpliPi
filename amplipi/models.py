@@ -1436,6 +1436,38 @@ class AppSettings(BaseSettings):
   delay_saves: bool = True
 
 
+class HealthCheckItem(BaseModel):
+  """ Result of one /healthcheck check """
+  ok: bool
+  critical: bool
+  detail: str = ''
+
+
+class HealthCheck(BaseModel):
+  """ Response from /healthcheck """
+  status: str  # 'ok' | 'degraded' | 'failing'
+  version: str  # same value /api/info reports
+  uptime_s: float  # seconds since the controller was (re)initialised
+  checks: Dict[str, HealthCheckItem]
+
+  model_config = ConfigDict(json_schema_extra={
+      'x_examples': [
+        {
+          "status": "ok",
+          "version": "2.3.0",
+          "uptime_s": 1234.5,
+          "checks": {
+            "controller": {"ok": True, "critical": True, "detail": ""},
+            "hardware": {"ok": True, "critical": True, "detail": "not expected"},
+            "preamps": {"ok": True, "critical": False, "detail": "last I2C success 12s ago"},
+            "config": {"ok": True, "critical": True, "detail": ""},
+            "streams": {"ok": True, "critical": False, "detail": ""}
+          }
+        }
+      ]
+  })
+
+
 class DebugResponse(BaseModel):
   """ Response from /debug, which directly reads a file from JSON or returns an empty response """
   debug: Optional[bool] = None

@@ -142,6 +142,8 @@ class Api:
 
     Initializes the system to to base configuration """
     self._change_notifier = change_notifier
+    self._init_time = time.monotonic()  # for /healthcheck uptime
+    self._last_save_error: Optional[str] = None  # for /healthcheck, None when the last save worked
     self._mock_hw = settings.mock_ctrl
     self._mock_streams = settings.mock_streams
     self._save_timer = None
@@ -460,7 +462,10 @@ class Api:
       with open(self.config_file, 'w', encoding='utf-8') as cfg:
         cfg.write(self.status.model_dump_json(exclude_none=True, indent=2))
       self.config_file_valid = True
+      self._last_save_error = None
     except Exception as exc:
+      # still swallowed (as before): save() runs from timers and request handlers that must not fail
+      self._last_save_error = str(exc)
       logger.exception(f'Error saving config: {exc}')
 
   def mark_changes(self):

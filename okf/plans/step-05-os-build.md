@@ -43,12 +43,12 @@ Outputs in `--out` (default `build/os/<arch>`):
 
 1. Download `apk-tools-static` for the build machine's arch from the pinned release and verify its signature with the Alpine keys committed in `os/keys/alpine/` (copy them from an Alpine install or `alpine-keys`; record their source).
 2. `apk.static --arch <alpine arch> --root $ROOTFS --initdb --keys-dir os/keys/alpine --repository <main> --repository <community> add` the package list in `os/packages/common` plus `os/packages/<arch>`. Starting list (**verify** names):
-   * common: `alpine-base openrc busybox-openrc ca-certificates chrony dropbear incus incus-client lxcfs e2fsprogs dosfstools sfdisk kmod iproute2 bridge-utils curl` (curl only if the updater shells out to it; drop otherwise).
+   * common: `alpine-base openrc busybox-openrc ca-certificates chrony dropbear doas incus incus-client lxcfs e2fsprogs dosfstools sfdisk kmod iproute2 bridge-utils curl` (curl only if the updater shells out to it; drop otherwise).
    * arm64: `linux-rpi raspberrypi-bootloader`.
    * x86_64: `linux-lts efibootmgr efi-mkuki` (the last one is build-only: install it on the build machine, not in the rootfs).
    No Python, no compilers, no package manager cache in the result (`rm -rf $ROOTFS/var/cache/apk/*`). Keep `apk` itself out of the image if possible (there is no runtime install); if a package depends on it, keep it and say so.
 3. Copy `os/rootfs/` over `$ROOTFS` (files listed below), and move host configuration out of `config/`: `modules.conf` to `/etc/modules`, `sound.conf` to `/etc/modprobe.d/sound.conf`, the USB-audio udev rule converted for the device manager in use (Alpine uses `mdev` or `eudev`: Incus needs `eudev` for device hotplug? **verify** and pick one; document why).
-4. Enable OpenRC services: `sysinit`: `devfs dmesg mdev|udev hwdrivers modules`; `boot`: `hostname sysctl bootmisc syslog cgroups`; `default`: `networking chronyd dropbear incusd`. Use busybox `syslogd` with in-memory ring buffer only (`SYSLOGD_OPTS="-C512"`), never a log file. Set `rc_cgroup_mode="unified"` in `/etc/rc.conf` (Incus needs cgroup v2).
+4. Enable OpenRC services: `sysinit`: `devfs dmesg mdev|udev hwdrivers modules`; `boot`: `hostname sysctl bootmisc syslog cgroups`; `default`: `networking chronyd amplipi-users dropbear incusd`. Use busybox `syslogd` with in-memory ring buffer only (`SYSLOGD_OPTS="-C512"`), never a log file. Set `rc_cgroup_mode="unified"` in `/etc/rc.conf` (Incus needs cgroup v2).
 5. `mksquashfs $ROOTFS rootfs.squashfs -comp zstd -noappend -all-root` (use `xz` if the kernel lacks `CONFIG_SQUASHFS_ZSTD`; **verify** in the kernel config shipped by the package).
 
 `os/rootfs/` contents (each small; comment the why in one line):
@@ -58,7 +58,11 @@ Outputs in `--out` (default `build/os/<arch>`):
 * `/etc/fstab`: only `proc`, `sysfs`, `devpts`, `tmpfs /tmp size=32m`, `cgroup2`. The root, slot and data mounts are done by the initramfs.
 * `/etc/chrony/chrony.conf`: public pool, `makestep 1 -1`, no drift file on disk (`driftfile` omitted).
 * `/etc/init.d/amplipi-clock`: at boot set the clock to the newest of the build time (`/etc/amplipi-os-release` `BUILD_TIME`) and `/data/host/clock`; at shutdown save the time to `/data/host/clock`. The Pi has no RTC, and TLS fails with a 1970 clock.
-* `/etc/dropbear`: key-only login (`-s -g`), `root` login with keys from `/data/host/ssh/authorized_keys` (bind-mounted). No password logins on the host. With no keys installed, SSH accepts nobody; the updater API manages keys (step 07).
+* Users and SSH (the system password is shared with the container and managed by the updater, step 07):
+  * `/etc/passwd`, `/etc/group`, `/etc/shadow`: user `pi` (uid 1000, home `/home/pi`, shell `/bin/ash`, groups `wheel`), password locked (`!`) in the squashfs. `/etc/doas.d/amplipi.conf`: `permit persist :wheel`.
+  * `/etc/init.d/amplipi-users` (before `dropbear`): if `/var/lib/amplipi-updater/pi.hash` exists, set it with `chpasswd -e` (`pi:<hash>` on stdin); `/etc/shadow` is on the tmpfs layer, so this runs every boot. Without the data partition `pi` stays locked.
+  * Make busybox `passwd` write SHA-512 crypt (`$6$`) hashes (**verify** Alpine's busybox default; pass `-a sha512` through a wrapper or config if needed), so the updater can read a password changed on the host.
+  * `/etc/conf.d/dropbear`: `DROPBEAR_OPTS="-p 2222 -w"` (port 2222, no root login; password and key logins for `pi`). Port 22 is left for the container (the updater forwards it, step 07). Host keys and `pi`'s `authorized_keys` persist on the data partition (initramfs step 7).
 * `/etc/amplipi-os-release`: `VERSION=`, `ARCH=`, `BUILD_TIME=` (epoch), `GIT_COMMIT=`.
 * `/etc/amplipi-updater/keys/`: the trusted release public keys from `os/keys/*.pub` (plus `--extra-keys`). They live in the squashfs so the data partition can never add trust.
 * `/etc/sysctl.d/amplipi.conf`: `kernel.panic=10` (reboot 10 s after a panic, so a trial boot falls back).
@@ -75,7 +79,7 @@ Custom, small, built by `os/initramfs/build-initramfs`: a static busybox (`busyb
 4. Hook for step 06 (`/lib/amplipi/partition.sh`, absent in this step: skip if missing).
 5. If partition 4 exists and is ext4 labelled `amplipi-data`: `e2fsck -p` (exit codes 0-1 continue; 2 reboot; 4 or more: continue **without** data and write `DATA_FAILED` to `/run/amplipi/boot-status`), then mount at `/run/data` with `noatime,prjquota`. If it does not exist, continue without data (`DATA_MISSING`). Never format here.
 6. Mount a tmpfs at `/run/upper` (`size=64m`: a host process that writes too much gets ENOSPC instead of exhausting RAM), make `upper` and `work`, and mount `overlay` at `/newroot` (`lowerdir=/run/lower,upperdir=/run/upper/upper,workdir=/run/upper/work`).
-7. Move `/run/slot`, `/run/lower`, `/run/data` and `/run/upper` under `/newroot/run/...` (`mount --move`). If data is mounted, bind the persisted paths (create the source directories on first use): `/data/host/ssh` to `/etc/dropbear` keys and `authorized_keys`, `/data/host/machine-id` to `/etc/machine-id`, `/data/incus` to `/var/lib/incus`, `/data/updater` to `/var/lib/amplipi-updater`. Write `/run/amplipi/boot-status` (`OK`, `DATA_MISSING` or `DATA_FAILED`) and `/run/amplipi/slot` (`a`/`b`), which the updater reads.
+7. Move `/run/slot`, `/run/lower`, `/run/data` and `/run/upper` under `/newroot/run/...` (`mount --move`). If data is mounted, bind the persisted paths (create the source directories on first use): `/data/host/ssh/dropbear` to `/etc/dropbear` (host keys), `/data/host/ssh/pi_authorized_keys` to `/home/pi/.ssh/authorized_keys`, `/data/host/machine-id` to `/etc/machine-id`, `/data/incus` to `/var/lib/incus`, `/data/updater` to `/var/lib/amplipi-updater`. Write `/run/amplipi/boot-status` (`OK`, `DATA_MISSING` or `DATA_FAILED`) and `/run/amplipi/slot` (`a`/`b`), which the updater reads.
 8. `exec switch_root /newroot /sbin/init`. On any failure before that: print the error to the console and `/dev/kmsg`, wait 10 s, reboot (`reboot -f`); on a trial boot this falls back to the committed slot.
 
 # Slot contents
@@ -102,7 +106,7 @@ Assemble with no root and no loop devices: create the FAT filesystems as files (
 
 # Tests
 
-* `os/tests/qemu-boot` (x86_64): copies the image, extends it to 8 GiB (`truncate`), boots `qemu-system-x86_64 -machine q35 -m 1024` with OVMF (`ovmf` package; KVM if `/dev/kvm` exists), serial console to a log file, user networking with `hostfwd=tcp::2222-:22`. Pass when the console log shows OpenRC reaching the `default` runlevel and `incusd` started, within 180 s. Without step 06 there is no data partition: expect `DATA_MISSING` in the log, and that is a pass for this step.
+* `os/tests/qemu-boot` (x86_64): copies the image, extends it to 8 GiB (`truncate`), boots `qemu-system-x86_64 -machine q35 -m 1024` with OVMF (`ovmf` package; KVM if `/dev/kvm` exists), serial console to a log file, user networking with `hostfwd=tcp::2222-:2222` (host SSH). Pass when the console log shows OpenRC reaching the `default` runlevel and `incusd` started, within 180 s. Without step 06 there is no data partition: expect `DATA_MISSING` in the log, and that is a pass for this step.
 * `os/tests/check-image`: inspects an image without booting: partition table type and sizes, labels, `autoboot.txt` content (arm64), presence of every slot file, the squashfs lists `/sbin/init` and has no `/var/cache/apk/*` files, and no file in the squashfs is larger than expected (prints the 10 largest).
 * Report the squashfs and image sizes in the PR (target: squashfs under 150 MiB; not a gate).
 

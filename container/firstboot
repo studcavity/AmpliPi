@@ -87,6 +87,19 @@ def chown_tree(path: pathlib.Path, user: str) -> None:
     pass
 
 
+def empty_dir(d: pathlib.Path) -> None:
+  """ Delete everything under d but keep d, and every mount point below it (srcs/ and web/generated/ are tmpfs mounts, rmdir fails with EBUSY) """
+  if not d.is_dir():
+    return
+  for child in d.iterdir():
+    if child.is_dir() and not child.is_symlink():
+      empty_dir(child)
+      if not os.path.ismount(child) and not any(child.iterdir()):  # a kept mount point below keeps its parents
+        child.rmdir()
+    else:
+      child.unlink()
+
+
 def restore_backup(state: pathlib.Path, config: pathlib.Path, name) -> bool:
   """ After a rollback the updater names the backup to restore in AMPLIPI_RESTORE_BACKUP. Restore it once: replace the
       config directory's contents and record the name so a restart does not restore again. Returns True when restored. """
@@ -96,12 +109,11 @@ def restore_backup(state: pathlib.Path, config: pathlib.Path, name) -> bool:
   done = state / 'restored'
   if not src.is_dir() or (done.exists() and done.read_text(encoding='utf-8').strip() == name):
     return False
-  for child in list(config.iterdir()) if config.is_dir() else []:
-    shutil.rmtree(child) if child.is_dir() and not child.is_symlink() else child.unlink()
+  empty_dir(config)
   config.mkdir(parents=True, exist_ok=True)
   for child in src.iterdir():
     if child.is_dir() and not child.is_symlink():
-      shutil.copytree(child, config / child.name, symlinks=True)
+      shutil.copytree(child, config / child.name, symlinks=True, dirs_exist_ok=True)
     else:
       shutil.copy2(child, config / child.name, follow_symlinks=False)
   chown_tree(config, 'pi')

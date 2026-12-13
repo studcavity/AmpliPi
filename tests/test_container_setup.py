@@ -129,6 +129,28 @@ def test_restore_backup_once(tmp_path):
   assert (config / 'house.json').read_text(encoding='utf-8') == 'edited after restore'
 
 
+def test_restore_keeps_mount_points(tmp_path, monkeypatch):
+  """ The tmpfs directories under the config dir cannot be removed while mounted; restore must only empty them """
+  state, config = tmp_path / 'state', tmp_path / 'config'
+  (state / 'backups' / 'b' / 'srcs').mkdir(parents=True)
+  (state / 'backups' / 'b' / 'srcs' / 'a').write_text('old', encoding='utf-8')
+  (config / 'srcs').mkdir(parents=True)
+  (config / 'srcs' / 'b').write_text('new', encoding='utf-8')
+  (config / 'web' / 'generated').mkdir(parents=True)
+  mounts = {str(config / 'srcs'), str(config / 'web' / 'generated')}
+  real_rmdir = pathlib.Path.rmdir
+
+  def rmdir(self):
+    if str(self) in mounts:
+      raise OSError(16, 'Device or resource busy')
+    real_rmdir(self)
+  monkeypatch.setattr(pathlib.Path, 'rmdir', rmdir)
+  monkeypatch.setattr(os.path, 'ismount', lambda p: str(p) in mounts)
+  assert firstboot.restore_backup(state, config, 'b')
+  assert [p.name for p in (config / 'srcs').iterdir()] == ['a']
+  assert (config / 'web' / 'generated').is_dir()
+
+
 @pytest.mark.parametrize('name', [None, '', 'none', '../escape', 'missing-to-x', '.hidden'])
 def test_restore_ignores_bad_names(tmp_path, name):
   config = tmp_path / 'config'

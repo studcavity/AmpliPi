@@ -12,6 +12,7 @@
   * The installer detects 64-bit Raspberry Pi OS (`aarch64`) and installs the `bin/arm64` binaries built in CI
   * 64-bit Raspberry Pi OS is now the target base OS (`scripts/bootstrap_pi`, `scripts/deploy`, docs); 32-bit is still built for releases but is opportunistic and not tested by the authors
 * Streams
+  * Fixed LMS metadata discovery always using the arm64 `find_lms_server` regardless of the machine architecture
   * Updated pianobar to 2024.12.21, shairport-sync to 4.3.7 and go-librespot to v0.10.8, and added their Debian 12 runtime libraries to the installer
   * Removed the unused `spotifyd` and `squeezelite` binaries
 

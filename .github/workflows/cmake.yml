@@ -26,7 +26,8 @@ jobs:
       if: steps.toolchain-cache.outputs.cache-hit != 'true'
       run: wget -O arm-gnu-toolchain.tar.xz https://developer.arm.com/-/media/Files/downloads/gnu/13.2.rel1/binrel/arm-gnu-toolchain-13.2.rel1-x86_64-arm-none-eabi.tar.xz
 
-    # the compiler version changes the firmware bytes, so pin it by hash (the .sha256asc Arm publishes next to the download)
+    # the compiler version changes the firmware bytes, so pin it by hash. Arm publishes no PGP signature (its .sha256asc is a
+    # plain checksum from the same host, which matched this hash when it was pinned), so this is trust on first use, not authenticity
     - name: Verify ARM toolchain
       run: echo "6cd1bbc1d9ae57312bcd169ae283153a9572bd6a8e4eeae2fedfbc33b115fdbb  arm-gnu-toolchain.tar.xz" | sha256sum -c -
 

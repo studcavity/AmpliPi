@@ -70,8 +70,8 @@ integration where they apply:
 * **Set up a working dev environment yourself, and test eagerly.** Do not wait for the user to ask or confirm:
   install what `scripts/test` needs (a Python 3.11 `venv/` with `requirements.txt` and `requirements-dev.txt`,
   plus `setuptools<81` for `pkg_resources`; the pins do not build on newer Pythons, so get 3.11 with `uv python install 3.11`
-  from the PyPI `uv` package if the OS lacks it, and install the apt headers pip asks for, e.g. `libdbus-1-dev`,
-  `libgirepository1.0-dev`, `libcairo2-dev`, `meson`) and run the relevant tests after every change, the full `scripts/test` before committing.
+  from the PyPI `uv` package if the OS lacks it, and the apt build headers listed under `base` in `_os_deps` in
+  `scripts/configure.py` and in `.github/actions/python-deps/action.yml`) and run the relevant tests after every change, the full `scripts/test` before committing.
 * **Software:** add or extend pytest cases in `tests/` (mock controller/streams
   need no hardware), and run `scripts/test` (ruff, mypy, pytest) before
   committing. Bug fixes get a test that fails without the fix.

@@ -86,6 +86,7 @@ _os_deps: Dict[str, Dict[str, Any]] = {
                 'redis',                       # background job queue
                 # pygobject dependencies (Spotifyd)
                 'libgirepository1.0-dev', 'libcairo2-dev',
+                'libdbus-1-dev',               # builds dbus-python
                 ],
     },
     'usb': {

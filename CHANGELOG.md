@@ -1,6 +1,8 @@
 # AmpliPi Software Releases
 
 # Future Release
+
+# 2.0.0
 * Developing
   * Removed the committed (git-lfs) binaries in `bin/` and `streams/` and the preamp firmware in `fw/bin/`: they are built from source by `bin/Dockerfile` (`bin/build.bash`) and the preamp CMake project, CI builds them on every PR, and releases contain them
   * `scripts/deploy` builds the binaries (and with `--fw` the preamp firmware) it deploys; the preamp firmware build is reproducible (toolchain pinned by sha256)

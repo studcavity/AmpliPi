@@ -95,6 +95,8 @@ integration where they apply:
   version: the release workflow fills them in after a push to `main`.
 * Write commit subjects (and squash-merge PR titles) as conventional commits (`feat:`, `fix:`,
   `docs:`, `test:`, `ci:`, `chore:`): they decide whether and how `main` is released.
+* When referencing this repo in new content (docs, links, commands such as `gh attestation verify --repo`, commit
+  or PR text), use the current fork, `studcavity/AmpliPi`, not upstream `micro-nova/AmpliPi`.
 * Python uses **2-space indentation** (see `.editorconfig`, `pycodestyle` flags in
   CI).
 * Never commit built web assets (`web/dist`) to source branches; they exist only on

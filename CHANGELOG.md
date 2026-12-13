@@ -4,7 +4,7 @@
 * Developing
   * Removed unused `aiofiles`, `deepdiff`, `fastapi-utils` and `importlib-metadata` from `requirements.txt`, moved `httpx` (only needed by the test client) to `requirements-dev.txt`, and read the app version with `importlib.metadata` instead of `pkg_resources` so `setuptools` is no longer needed
   * `redis` is now installed through `celery[redis]` and only has a `>=6.1` floor (newer kombu rejects older clients) instead of an exact pin
-  * Added `tests/test_tasks.py`, an integration test that runs a Celery worker against a real `redis-server` (skipped when it is missing or older than 6.2; CI installs redis from the Redis PPA because Ubuntu 22.04's is 6.0)
+  * Added `tests/test_tasks.py`, an integration test that runs a Celery worker against a real `redis-server` (uses `TEST_REDIS_URL` or a local `redis-server` >= 6.2, else it is skipped; CI runs a `redis:7` service container because Ubuntu 22.04's apt redis is 6.0)
 
 # 2.2.0
 * Developing

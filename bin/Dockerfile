@@ -19,7 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libao-dev libcu
     libavcodec-dev libavfilter-dev libavformat-dev libavutil-dev && rm -rf /var/lib/apt/lists/*
 # 2024.12.21
 RUN fetch https://github.com/PromyLOPh/pianobar.git 6f4e4cac83d15cc5cb921dcb01625e40724809f1 /src
-RUN make -C /src -j"$(nproc)" DYNLINK=1 && mkdir -p /out && cp /src/pianobar /out/
+RUN make -C /src -j"$(nproc)" && mkdir -p /out && cp /src/pianobar /out/
 
 FROM base AS shairport-sync
 RUN apt-get update && apt-get install -y --no-install-recommends xmltoman autoconf automake libtool libpopt-dev libconfig-dev \
@@ -35,7 +35,7 @@ RUN make clean && ./configure $FLAGS && make -j"$(nproc)" && cp shairport-sync /
 
 # go-librespot's go.mod needs a newer Go than Debian ships, so this stage uses the official Go image (also Bookworm)
 FROM golang:1.25-bookworm AS go-librespot
-RUN apt-get update && apt-get install -y --no-install-recommends libasound2-dev libogg-dev libvorbis-dev git && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends libasound2-dev libflac-dev libmpg123-dev libogg-dev libvorbis-dev git && rm -rf /var/lib/apt/lists/*
 # v0.10.8
 RUN git init -q /src && cd /src && git fetch -q --depth 1 https://github.com/devgianlu/go-librespot.git e03bec6f0ee6308ddfdcc870da9f743bdea1fe99 \
     && git checkout -q FETCH_HEAD && [ "$(git rev-parse HEAD)" = e03bec6f0ee6308ddfdcc870da9f743bdea1fe99 ]

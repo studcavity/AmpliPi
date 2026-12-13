@@ -22,6 +22,7 @@ This allows remote development with the ability to test changes on your AmpliPi
 
 1. Checkout [this repo](https://github.com/micro-nova) using git on a linux based system.
   You will need git-lfs installed as well to handle large files.
+  The binaries in `bin/` are not committed: build the ones you need with `bin/build.bash x64|arm` (see [`bin/README.md`](../bin/README.md)).
   A git bash shell on windows works fine as well, we suggest Windows Subsystem for Linux (WSL).
 2. Make changes with your favorite editor, we suggest vscode
 3. Use `scripts/deploy` to deploy the latest software.

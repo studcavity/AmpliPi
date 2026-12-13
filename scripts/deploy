@@ -101,8 +101,8 @@ if ! which pnpm; then
   echo "pnpm & nodejs needs to be installed to use this script (see docs/DEVELOPING.md)"
   exit 1;
 fi
-if [ $(node --version | tr -d v | cut -f1 -d.) -lt 20 ]; then
-  echo "nodejs needs to be version 20 or above to use this script"
+if [ $(node --version | tr -d v | cut -f1 -d.) -lt 22 ]; then
+  echo "nodejs needs to be version 22 or above to use this script"
   exit 1;
 fi
 if [ $(pnpm --version | cut -f1 -d.) -lt 10 ]; then

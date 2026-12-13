@@ -158,7 +158,7 @@ poetry version ${git_info}
 
 echo "Building web app"
 pushd ../web            # Change to web directory
-npm install             # Install nodejs dependencies
+CYPRESS_INSTALL_BINARY=0 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund # Install nodejs dependencies from the lockfile (the build needs no test browsers)
 echo "VITE_BACKEND_VERSION=$(poetry version -s)" > .env # Collect the version number and bake it into the frontend
 npm run build           # Build the web app
 popd

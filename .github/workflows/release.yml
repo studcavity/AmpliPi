@@ -83,13 +83,18 @@ jobs:
         if: needs.plan.outputs.release == 'true'
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: build the web app into the release commit
         if: needs.plan.outputs.release == 'true'
         working-directory: web
         env:
           VITE_BACKEND_VERSION: ${{ needs.plan.outputs.version }}
+          # the build needs neither the Cypress binary nor the Playwright browser
+          CYPRESS_INSTALL_BINARY: 0
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
         run: |
-          npm ci
+          npm ci --no-audit --no-fund
           npm run build
           git add -f dist
           git commit -m "Build web app for release ${VITE_BACKEND_VERSION}"

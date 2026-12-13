@@ -23,7 +23,13 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: install modules
-        run: npm ci
+        # lint, typecheck and build need neither the Cypress binary nor the Playwright browser
+        env:
+          CYPRESS_INSTALL_BINARY: 0
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+        run: npm ci --no-audit --no-fund
+      - name: audit shipped dependencies
+        run: npm audit --omit=dev --audit-level=high
       - name: run eslint
         run: npx eslint src cypress cypress.config.ts --ext .ts,.tsx
       - name: type check

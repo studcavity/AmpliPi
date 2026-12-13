@@ -1,6 +1,8 @@
 # AmpliPi Software Releases
 
 # Future Release
+
+# 2.1.0
 * Developing
   * The web app now uses pnpm instead of npm (`web/pnpm-lock.yaml`, pinned by `packageManager`; build scripts of dependencies are allowlisted in `web/pnpm-workspace.yaml`); install it with `corepack enable`; removed `web/package-lock.json` and the stale `web/yarn.lock`
   * The release caches the pnpm store and skips the Cypress binary download, and `scripts/deploy` installs from the lockfile with `pnpm install --frozen-lockfile`

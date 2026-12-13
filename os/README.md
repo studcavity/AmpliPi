@@ -21,4 +21,5 @@ host (step 05 of [the OS and container plan](../okf/operations/os-and-container-
 * `OS_BUILD_PRIVILEGED=1` runs the builder privileged, for test hosts that cannot start unprivileged LXC containers (a nested sandbox);
   `OS_BUILD_EMULATED=1` allows a foreign `--arch` through qemu-user binfmt (register `qemu-aarch64` with the `F` flag first). Both are test
   aids and never used for releases.
+* A/B updates: `os/tests/ab-qemu` (wrapped by `tests/test_os_build.py::test_ab_updates_in_qemu`, opt in with `AMPLIPI_OS_AB_TEST=1`; root or passwordless sudo, LXC, QEMU with OVMF, go and the repo venv; five builds and about 30 minutes of VM time under TCG) boots a built image in QEMU and runs a good update (trial, commit, reboot), an update whose updater exits, a `system_reset` during a trial and a hang in the initramfs, with the container stub described in its header. `OS_BUILD_TEST_BAD_UPDATER=1` and `OS_BUILD_TEST_TRIAL_HANG=1` make `os/build` produce the two broken variants; they are test aids and never used for releases.
 * The Compute Module 3+ go/no-go for `os_prefix` and tryboot, which only hardware can answer, is in [`HARDWARE_TEST.md`](HARDWARE_TEST.md).

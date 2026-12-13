@@ -1,0 +1,634 @@
+#!/usr/bin/env python3
+"""A/B OS updates end to end: the x86_64 host OS in QEMU with OVMF (UEFI), a local signed release server, and the real updater.
+
+  os/tests/ab-qemu --key-dir DIR --image V1.img --good V2-slot.tar --bad V3-slot.tar --cut V4-slot.tar --hang V5-slot.tar [--work DIR]
+
+The images are built by tests/test_os_build.py (or by hand) with `os/build --extra-keys DIR/pub`, DIR holding the release key made by
+`amplipi-sign keygen --out-dir DIR`: V1 is the flashable image (slot A, committed); --good is a normal newer OS; --bad was built with
+OS_BUILD_TEST_BAD_UPDATER=1 (its amplipi-updater exits at once, so it can never commit); --cut is another good OS (the VM is reset in
+the middle of its trial); --hang was built with OS_BUILD_TEST_TRIAL_HANG=1 (the initramfs trial hook sleeps forever after arming the
+watchdog). Versions are read from the archives and must increase.
+
+What it does, in one VM disk that is never recreated (so UEFI variables, the data partition and both slots persist):
+ 0. boot V1; the updater installs a stub container image (a minimal Alpine system container with an httpd that answers /healthcheck;
+    real LXC on the host OS, NOT the AmpliPi application) and marks it known good.
+ 1. apply --good: the VM reboots into slot B (a trial), the updater's checks and the known-good container pass, BootOrder and
+    amplipi/committed are written; after a reboot it still runs the new OS from B. The disk is then inspected from outside: slot A's
+    partition and directory are byte for byte what they were, slot B holds the new files, BOOTX64.EFI is a copy of slot B's image.
+ 2. apply --bad (trial of slot A): nothing can commit; the initramfs watchdog resets the VM, which comes back on slot B; the version is
+    blacklisted and the failure shown in the status. (Must happen within 12 minutes.)
+ 3. apply --cut: system_reset from the QEMU monitor while the trial boots: back on the committed slot, failure recorded.
+ 4. apply --hang: the trial hangs in the initramfs: the watchdog resets it, back on the committed slot, failure recorded.
+ At the end the container is healthy on the committed OS and its configuration directory still holds the marker file the disk was
+ made with. Exit codes: 0 pass, 1 fail, 77 skipped. Takes about 30 minutes under TCG (no /dev/kvm).
+
+What this does not cover: the AmpliPi application in the container (a stub stands in), real hardware watchdogs (the VM's softdog is
+what loads; it does not catch kernel hangs), the Raspberry Pi tryboot path, and a power cut during the commit writes themselves.
+"""
+import argparse
+import hashlib
+import http.server
+import io
+import json
+import lzma
+import os
+import pathlib
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import time
+import urllib.request
+
+HERE = pathlib.Path(__file__).resolve().parent
+UPDATER = HERE.parent / 'updater'
+ALPINE = (HERE.parent / 'ALPINE_VERSION').read_text().strip()
+PRIMARY = 'x86_64'
+
+
+def skip(why):
+  print('SKIP:', why)
+  sys.exit(77)
+
+
+def fail(why):
+  print('FAIL:', why, flush=True)
+  raise SystemExit(1)
+
+
+def step(msg):
+  print(f'==> {msg}', flush=True)
+
+
+def sh(*cmd, check=True, **kw):
+  p = subprocess.run([str(c) for c in cmd], text=True, capture_output=True, **kw)
+  if check and p.returncode != 0:
+    fail(f'{" ".join(str(c) for c in cmd)}: {p.stderr.strip() or p.stdout.strip()}')
+  return p
+
+
+def wait(cond, timeout, what, every=3):
+  end = time.time() + timeout
+  while time.time() < end:
+    got = cond()
+    if got:
+      return got
+    time.sleep(every)
+  fail(f'timeout ({timeout}s): {what}')
+
+
+def free_port():
+  s = socket.socket()
+  s.bind(('127.0.0.1', 0))
+  port = s.getsockname()[1]
+  s.close()
+  return port
+
+
+def sha(b):
+  return hashlib.sha256(b).hexdigest()
+
+
+# ---- release server: container stub and OS archives, all signed with the test key ---------------------------------------------------
+
+
+def stub_container(work, version):
+  """An AmpliPi-shaped container image tarball (metadata.json first, rootfs/...) made from Alpine's minirootfs: its init gets an address
+  by DHCP on eth0 and serves /healthcheck with httpd; usermod and a pi user exist because the updater applies the system password with
+  `lxc-attach -- usermod -p HASH pi`."""
+  cache = work / 'cache'
+  cache.mkdir(exist_ok=True)
+  base = f'https://dl-cdn.alpinelinux.org/alpine/v{ALPINE}/releases/x86_64'
+  yaml = urllib.request.urlopen(f'{base}/latest-releases.yaml', timeout=60).read().decode()
+  name = re.search(r'file: (alpine-minirootfs-[0-9.]+-x86_64\.tar\.gz)', yaml).group(1)
+  mini = cache / name
+  if not mini.exists():
+    mini.write_bytes(urllib.request.urlopen(f'{base}/{name}', timeout=300).read())
+  want = urllib.request.urlopen(f'{base}/{name}.sha256', timeout=60).read().split()[0].decode()
+  if sha(mini.read_bytes()) != want:
+    fail(f'{name} does not match its published SHA-256')
+  init = b'''#!/bin/sh
+mount -t proc proc /proc 2>/dev/null
+ip link set lo up
+ip link set eth0 up
+udhcpc -i eth0 -n -q -s /usr/share/udhcpc/default.script >/dev/null 2>&1
+mkdir -p /www /home/pi/.config/amplipi
+echo '{"status":"ok"}' > /www/healthcheck
+date >> /home/pi/.config/amplipi/starts
+exec httpd -f -p 80 -h /www
+'''
+  usermod = b'''#!/bin/sh
+# usermod -p HASH USER, enough for the updater
+[ "$1" = -p ] || exit 1
+sed -i "s|^$3:[^:]*:|$3:$2:|" /etc/shadow
+'''
+  out = io.BytesIO()
+  with tarfile.open(mini, 'r:gz') as tin, tarfile.open(fileobj=out, mode='w', format=tarfile.PAX_FORMAT) as tout:
+    md = json.dumps({'os': 'amplipi', 'version': version, 'architecture': 'amd64'}).encode()
+    ti = tarfile.TarInfo('metadata.json')
+    ti.size = len(md)
+    tout.addfile(ti, io.BytesIO(md))
+    ti = tarfile.TarInfo('rootfs')
+    ti.type, ti.mode = tarfile.DIRTYPE, 0o755
+    tout.addfile(ti)
+    shadow = passwd = None
+    for m in tin:
+      data = tin.extractfile(m).read() if m.isreg() else None
+      if m.name in ('./etc/shadow', 'etc/shadow'):
+        shadow = data
+        continue
+      if m.name in ('./etc/passwd', 'etc/passwd'):
+        passwd = data
+        continue
+      if m.name in ('./sbin/init', 'sbin/init'):
+        continue
+      m.name = 'rootfs/' + m.name.lstrip('./') if m.name not in ('.', './') else 'rootfs'
+      if m.name == 'rootfs':
+        continue
+      if m.islnk():
+        m.linkname = 'rootfs/' + m.linkname.lstrip('./')
+      tout.addfile(m, io.BytesIO(data) if data is not None else None)
+
+    def add(path, data, mode):
+      ti = tarfile.TarInfo('rootfs/' + path)
+      ti.size, ti.mode = len(data), mode
+      tout.addfile(ti, io.BytesIO(data))
+    add('etc/shadow', shadow + b'pi:!:20000:0:99999:7:::\n', 0o640)
+    add('etc/passwd', passwd + b'pi:x:1000:1000:pi:/home/pi:/bin/sh\n', 0o644)
+    add('sbin/init', init, 0o755)
+    add('usr/sbin/usermod', usermod, 0o755)
+  return lzma.compress(out.getvalue(), preset=1)
+
+
+class Releases:
+  """index.json and the files it points at, served from memory; releases appear when published."""
+
+  def __init__(self, sign_bin, seed, work):
+    self.sign_bin, self.seed, self.work = sign_bin, seed, work
+    self.files, self.index, self.lock = {}, [], threading.Lock()
+    self.port = free_port()
+    self.url = f'http://10.0.2.2:{self.port}'  # how the guest reaches this machine (QEMU user networking)
+
+  def _sign(self, sums, d):
+    path = self.work / 'sums' / d
+    path.mkdir(parents=True, exist_ok=True)
+    (path / 'SHA256SUMS').write_text(sums)
+    sh(self.sign_bin, 'sign', '--seed-file', self.seed, path / 'SHA256SUMS')
+    return (path / 'SHA256SUMS').read_bytes(), (path / 'SHA256SUMS.sig').read_bytes()
+
+  def _add(self, tag, d, files):
+    sums, sg = self._sign(''.join(f'{sha(b)}  {n}\n' for n, b in files.items()), d)
+    files = {**files, 'SHA256SUMS': sums, 'SHA256SUMS.sig': sg}
+    with self.lock:
+      for n, b in files.items():
+        self.files[f'/{d}/{n}'] = b
+      self.index.append({'tag': tag, 'assets': {n: f'{self.url}/{d}/{n}' for n in files}})
+
+  def publish_container(self, version, image):
+    manifest = json.dumps({'version': version, 'min_os_version': '0.0.0'}).encode()
+    self._add(version, 'c-' + version, {f'amplipi-{version}-amd64.tar.xz': image, f'amplipi-{version}-container.json': manifest})
+
+  def publish_os(self, slot_tar):
+    with tarfile.open(slot_tar) as t:
+      version = t.extractfile('VERSION').read().decode().strip()
+    self._add(f'os/{version}', 'os-' + version, {f'amplipi-os-{version}-{PRIMARY}-slot.tar': pathlib.Path(slot_tar).read_bytes()})
+    return version
+
+  def serve(self):
+    rel = self
+
+    class H(http.server.BaseHTTPRequestHandler):
+      def do_GET(self):
+        with rel.lock:
+          body = json.dumps(rel.index).encode() if self.path == '/index.json' else rel.files.get(self.path)
+        if body is None:
+          self.send_error(404)
+          return
+        self.send_response(200)
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+      def log_message(self, *a):
+        pass
+    srv = http.server.ThreadingHTTPServer(('0.0.0.0', self.port), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+
+# ---- signed API client (ML-DSA-87, RFC 9421, as in os/tests/updater-lxc) ----------------------------------------------------------
+
+
+class Client:
+  def __init__(self, port):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import mldsa
+    self.key = mldsa.MLDSA87PrivateKey.generate()
+    der = self.key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    self.pem = self.key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+    self.key_id = hashlib.sha256(der).hexdigest()[:16]
+    self.base = f'http://127.0.0.1:{port}'
+
+  def call(self, method, path, obj=None, signed=True, timeout=30):
+    import requests
+    import secrets
+    from http_message_signatures import HTTPMessageSigner, MappingKeyResolver, algorithms, ContentDigest
+
+    class D(ContentDigest):
+      algorithm = 'sha-512'
+
+    class S(HTTPMessageSigner):
+      content_digest_class = D
+    body = json.dumps(obj).encode() if obj is not None else b''
+    req = requests.Request(method, self.base + path, data=body).prepare()
+    if signed:
+      S(signature_algorithm=algorithms.ML_DSA_87, key_resolver=MappingKeyResolver(public_keys={}, private_keys={self.key_id: self.key})).sign(
+        req, key_id=self.key_id, tag='amplipi', nonce=secrets.token_urlsafe(18), include_alg=True,
+        covered_component_ids=('@method', '@target-uri', 'content-digest'), body=body)
+    r = requests.Session().send(req, timeout=timeout)
+    try:
+      return r.status_code, r.json()
+    except ValueError:
+      return r.status_code, {}
+
+
+# ---- the VM -------------------------------------------------------------------------------------------------------------------------
+
+
+class VM:
+  def __init__(self, work, code, vars_fd, disk, ssh_port, api_port):
+    self.work, self.code, self.vars, self.disk = work, code, vars_fd, disk
+    self.ssh_port, self.api_port = ssh_port, api_port
+    self.log = work / 'serial.log'
+    self.log.write_text('')
+    self.mon = work / 'monitor.sock'
+    self.proc = None
+    self.accel = 'kvm' if os.access('/dev/kvm', os.W_OK) else 'tcg'
+
+  def start(self):
+    self.mon.unlink(missing_ok=True)
+    self.proc = subprocess.Popen([
+      'qemu-system-x86_64', '-machine', 'q35', '-m', '1536', '-smp', '2', '-accel', self.accel, '-display', 'none',
+      '-serial', f'file:{self.log}', '-monitor', f'unix:{self.mon},server,nowait',
+      '-drive', f'if=pflash,format=raw,readonly=on,file={self.code}', '-drive', f'if=pflash,format=raw,file={self.vars}',
+      '-drive', f'file={self.disk},format=raw,if=virtio',
+      '-netdev', f'user,id=n0,hostfwd=tcp:127.0.0.1:{self.ssh_port}-:2222,hostfwd=tcp:127.0.0.1:{self.api_port}-:5001',
+      '-device', 'virtio-net-pci,netdev=n0'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+  def alive(self):
+    return self.proc is not None and self.proc.poll() is None
+
+  def text(self, since=0):
+    return self.log.read_bytes()[since:].decode(errors='replace').replace('\r', '').replace('\x1b', '')
+
+  def size(self):
+    return self.log.stat().st_size
+
+  def monitor(self, cmd):
+    s = socket.socket(socket.AF_UNIX)
+    s.connect(str(self.mon))
+    s.settimeout(5)
+    s.recv(4096)
+    s.sendall(cmd.encode() + b'\n')
+    time.sleep(0.5)
+    s.close()
+
+  def stop(self):
+    if self.alive():
+      self.proc.kill()
+      self.proc.wait()
+
+
+def main():
+  ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+  ap.add_argument('--key-dir', required=True)
+  ap.add_argument('--image', required=True)
+  for n in ('good', 'bad', 'cut', 'hang'):
+    ap.add_argument(f'--{n}', required=True)
+  ap.add_argument('--work')
+  ap.add_argument('--keep', action='store_true')
+  a = ap.parse_args()
+
+  for tool in ('qemu-system-x86_64', 'ssh', 'ssh-keygen', 'openssl', 'sfdisk', 'mkfs.ext4', 'mtype', 'mcopy', 'debugfs'):
+    if shutil.which(tool) is None:
+      skip(f'{tool} is not installed')
+  go = os.environ.get('GO') or shutil.which('go')
+  if go is None:
+    skip('go is not installed (set GO=/path/to/go)')
+  code = vars_src = None
+  for d in ('/usr/share/OVMF', '/usr/share/edk2/ovmf', '/usr/share/edk2/x64'):
+    for c in ('OVMF_CODE_4M.fd', 'OVMF_CODE.fd'):
+      if (pathlib.Path(d) / c).exists() and (pathlib.Path(d) / c.replace('CODE', 'VARS')).exists():
+        code, vars_src = pathlib.Path(d) / c, pathlib.Path(d) / c.replace('CODE', 'VARS')
+  if code is None:
+    skip('OVMF firmware is not installed (apt install ovmf)')
+  try:
+    import cryptography.hazmat.primitives.asymmetric.mldsa  # noqa: F401
+    import http_message_signatures  # noqa: F401
+    import requests  # noqa: F401
+  except ImportError as e:
+    skip(f'the python test client needs cryptography>=48, http-message-signatures and requests (the repo venv has them): {e}')
+
+  work = pathlib.Path(a.work or tempfile.mkdtemp(prefix='ab-qemu.'))
+  work.mkdir(parents=True, exist_ok=True)
+  vm = None
+  try:
+    step(f'work dir {work}')
+    env = {**os.environ, 'CGO_ENABLED': '0', 'GOFLAGS': '-trimpath'}
+    sh(go, 'build', '-o', work / 'amplipi-sign', './cmd/amplipi-sign', cwd=UPDATER, env=env)
+    key_dir = pathlib.Path(a.key_dir)
+    rel = Releases(work / 'amplipi-sign', key_dir / 'signing.seed', work)
+    rel.serve()
+    versions = {}
+    for n in ('good', 'bad', 'cut', 'hang'):
+      with tarfile.open(getattr(a, n)) as t:
+        versions[n] = t.extractfile('VERSION').read().decode().strip()
+    print('   OS versions:', versions)
+
+    step('disk: the flashable image grown to 4 GiB, partitions 3 (slot B, empty) and 4 (data) as the first boot would make them')
+    disk = work / 'disk.img'
+    shutil.copy(a.image, disk)
+    sh('truncate', '-s', '4G', disk)
+    sh('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', work / 'ssh_key')
+    cli = Client(0)
+    data = work / 'data'
+    (data / 'host/ssh').mkdir(parents=True)
+    (data / 'updater').mkdir()
+    (data / 'updater/volumes/config').mkdir(parents=True)
+    (data / 'host/ssh/pi_authorized_keys').write_text((work / 'ssh_key.pub').read_text())
+    (data / 'updater/pi.hash').write_text(sh('openssl', 'passwd', '-6', 'amplipi-test').stdout)
+    (data / 'updater/volumes/config/marker').write_text('configuration that must survive every OS trial\n')
+    (data / 'updater/settings.json').write_text(json.dumps({
+      'source': {'type': 'index', 'url': rel.url}, 'auto_update': {'container': 'apply', 'os': 'off'}, 'check_interval_hours': 1}))
+    (data / 'updater/clients.json').write_text(json.dumps([{'id': cli.key_id, 'name': 'ab-qemu', 'alg': 'ml-dsa-87', 'public_key': cli.pem,
+                                                            'added': '2026-12-13T00:00:00Z', 'via': 'ssh'}]))
+    sh('mkfs.ext4', '-q', '-L', 'amplipi-data', '-O', 'quota,project', '-E', 'quotatype=prjquota', '-d', data, work / 'data.ext4', '256M')
+    table = sh('sfdisk', '-d', disk).stdout
+    table = '\n'.join(ln for ln in table.splitlines() if not ln.startswith(('device:', 'last-lba:')))
+    table += f'\n{disk}3 : start=1574912, size=1048576, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="amplipi-slot-b"'
+    table += f'\n{disk}4 : start=2623488, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="amplipi-data"\n'
+    sh('sfdisk', '--quiet', disk, input=table)
+    sh('dd', f'if={work / "data.ext4"}', f'of={disk}', 'bs=512', 'seek=2623488', 'conv=notrunc', 'status=none')
+    shutil.copy(vars_src, work / 'vars.fd')
+    mt = {**os.environ, 'MTOOLS_SKIP_CHECK': '1'}
+
+    def p1_file(path):
+      p = subprocess.run(['mtype', '-i', f'{disk}@@1M', f'::{path}'], capture_output=True, env=mt)
+      return p.stdout if p.returncode == 0 else None
+
+    def p1_tree():
+      files = {}
+      for line in subprocess.run(['mdir', '-/', '-b', '-i', f'{disk}@@1M', '::'], capture_output=True, text=True, env=mt).stdout.splitlines():
+        path = line.strip().removeprefix('::/')
+        b = p1_file(path)
+        if b is not None and path:
+          files[path] = sha(b)
+      return files
+
+    def part_hash(start, n_bytes):
+      h = hashlib.sha256()
+      with open(disk, 'rb') as f:
+        f.seek(start * 512)
+        left = n_bytes
+        while left:
+          b = f.read(min(left, 1 << 20))
+          h.update(b)
+          left -= len(b)
+      return h.hexdigest()
+
+    def slot_tar_member(tar_path, name):
+      with tarfile.open(tar_path) as t:
+        return t.extractfile(name).read()
+
+    step('release server: the stub container image (signed)')
+    rel.publish_container('1.0.0', stub_container(work, '1.0.0'))
+
+    ssh_port, api_port = free_port(), free_port()
+    cli.base = f'http://127.0.0.1:{api_port}'
+    vm = VM(work, code, work / 'vars.fd', disk, ssh_port, api_port)
+    ssh_opts = ['-p', str(ssh_port), '-i', str(work / 'ssh_key'), '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null',
+                '-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=10']
+
+    def host(cmd):
+      p = subprocess.run(['ssh', *ssh_opts, 'pi@127.0.0.1', cmd], capture_output=True, text=True, timeout=60)
+      return p.stdout
+
+    def api(method, path, obj=None, signed=True):
+      try:
+        return cli.call(method, path, obj, signed)
+      except Exception:  # not listening yet
+        return 0, {}
+
+    def status():
+      code_, body = api('GET', '/api/status')
+      return body if code_ == 200 else {}
+
+    def up(timeout=900):
+      def ok():
+        if not vm.alive():
+          fail('QEMU exited')
+        code_, _ = api('GET', '/healthcheck', signed=False)
+        return code_ == 200 and status().get('os')
+      wait(ok, timeout, 'the updater answers /healthcheck with 200 (serial log: ' + str(vm.log) + ')')
+
+    def mgr():
+      return status().get('os', {}).get('manager', {})
+
+    def boots(since, slot, committed, trial):
+      pat = rf'amplipi-init: slot {slot}\n(?:.*\n)*?amplipi-init: committed {committed}, trial {trial}'
+      return re.search(pat, vm.text(since)) is not None
+
+    def container_healthy(version='1.0.0'):
+      st = status()
+      c = st.get('container', {})
+      return c.get('installed') == version and c.get('state') == 'running' and c.get('running') == version and \
+        api('GET', '/healthcheck', signed=False)[1].get('checks', {}).get('container', {}).get('ok') is True
+
+    def apply(version):
+      code_, body = api('POST', '/api/os/apply', {'version': version})
+      if code_ != 202:
+        fail(f'apply {version}: {code_} {body}')
+
+    def blacklisted(version):
+      m = mgr()
+      f = m.get('last_failure') or {}
+      return version in (m.get('blacklisted') or {}) and f.get('version') == version
+
+    step('0. boot the flashed image (slot A); the updater installs the stub container and waits for it to become healthy')
+    want_p2 = part_hash(526336, 512 * 1024 * 1024)
+    tree0 = p1_tree()
+    vm.start()
+    mark = 0
+    up()
+    wait(lambda: container_healthy(), 900, 'the stub container is installed and healthy')
+    m = mgr()
+    if (m.get('booted'), m.get('committed'), m.get('trial')) != ('a', 'a', False):
+      fail(f'unexpected boot: {m}')
+    print(f'   slot a committed, container 1.0.0 healthy; OS {status()["os"]["version"]}')
+    if not boots(mark, 'a', 'a', 0):
+      fail('the serial log does not show slot a, committed a, trial 0')
+
+    # ---- 1. a good OS commits ---------------------------------------------------------------------------------------------------
+    v2 = versions['good']
+    step(f'1. apply {v2} (good): trial in slot B, commit, still running from B after a reboot')
+    rel.publish_os(a.good)
+    mark = vm.size()
+    apply(v2)
+    wait(lambda: boots(mark, 'b', 'a', 1), 900, f'the VM boots slot B as a trial (serial log {vm.log})')
+    print('   trial boot of slot b seen')
+    if 'trial: watchdog armed for 300 s' not in vm.text(mark):
+      fail('the initramfs did not arm the watchdog on the trial boot')
+    up()
+    wait(lambda: mgr().get('committed') == 'b' and mgr().get('trial') is False, 720, 'the trial commits')
+    print(f'   committed: {mgr()}')
+    if not container_healthy():
+      fail('the known-good container is not healthy after the commit')
+    out = host('efibootmgr')
+    order = re.search(r'BootOrder: (\S+)', out).group(1).split(',')
+    labels = dict(re.findall(r'Boot([0-9A-F]{4})\*? ([^\t\n]*)', out))
+    if labels.get(order[0]) != 'AmpliPi B' or labels.get(order[1]) != 'AmpliPi A':
+      fail(f'BootOrder after the commit is {order} with {labels}')
+    print('   BootOrder:', [labels.get(n, n) for n in order])
+    mark = vm.size()
+    code_, body = api('POST', '/api/host/reboot')
+    if code_ != 202:
+      fail(f'host reboot: {code_} {body}')
+    wait(lambda: boots(mark, 'b', 'b', 0), 900, 'after the reboot the VM runs slot B as the committed slot')
+    up()
+    wait(lambda: container_healthy(), 600, 'the container is healthy after the reboot')
+    if status()['os']['version'] != v2:
+      fail(f'running OS {status()["os"]["version"]}, want {v2}')
+    print(f'   after a reboot: slot b, OS {v2}, container healthy')
+    api('POST', '/api/host/poweroff')
+    wait(lambda: not vm.alive(), 300, 'the VM powers off')
+    committed = p1_file('amplipi/committed')
+    if (committed or b'').strip() != b'b':
+      fail(f'amplipi/committed is {committed!r}')
+    tree = p1_tree()
+    changed = {k for k in set(tree) | set(tree0) if tree.get(k) != tree0.get(k)}
+    expected = {'amplipi/committed', 'EFI/BOOT/BOOTX64.EFI', 'slot_b/amplipi.efi'}
+    if changed != expected:
+      fail(f'files on partition 1 that changed: {sorted(changed)}, expected {sorted(expected)}')
+    efi_b = sha(slot_tar_member(a.good, 'boot/amplipi-b.efi'))
+    if tree['slot_b/amplipi.efi'] != efi_b or tree['EFI/BOOT/BOOTX64.EFI'] != efi_b:
+      fail('slot_b/amplipi.efi or EFI/BOOT/BOOTX64.EFI is not the new OS image')
+    if part_hash(526336, 512 * 1024 * 1024) != want_p2:
+      fail('slot A\'s partition (the committed slot before the update) was written')
+    root = slot_tar_member(a.good, 'rootfs.squashfs')
+    if part_hash(1574912, len(root)) != sha(root):
+      fail('partition 3 does not hold the new rootfs.squashfs')
+    print('   outside check: only amplipi/committed, BOOTX64.EFI and slot_b/ changed on p1; partition 2 untouched; partition 3 = new squashfs')
+    tree_b = {k: v for k, v in tree.items() if k.startswith('slot_b/')}
+    vm.start()
+    mark = vm.size()
+    up()
+    wait(lambda: container_healthy(), 600, 'the container is healthy again')
+    if not boots(mark, 'b', 'b', 0):
+      fail('after the power-off the VM did not boot slot B as the committed slot')
+
+    def lastly_failed(version, why):
+      wait(lambda: blacklisted(version), 600, f'{version} is blacklisted with a recorded failure')
+      f = mgr()['last_failure']
+      if why not in f['reason']:
+        fail(f'failure reason {f["reason"]!r} lacks {why!r}')
+      print(f'   {version} blacklisted: {f["reason"]}')
+
+    def stays_on_b(since):
+      if mgr().get('committed') != 'b' or mgr().get('booted') != 'b':
+        fail(f'not on the committed slot B: {mgr()}')
+      if not container_healthy():
+        fail('the known-good container is not healthy on the committed OS')
+      c = (p1_file('amplipi/committed') or b'').strip()
+      if c not in (b'', b'b'):
+        fail(f'amplipi/committed is {c!r}')
+
+    # ---- 2. a bad OS (its updater exits) is rolled back by the initramfs watchdog and blacklisted -------------------------------------
+    v3 = versions['bad']
+    step(f'2. apply {v3} (its updater exits at start): the watchdog armed in the initramfs resets the VM within 12 minutes')
+    rel.publish_os(a.bad)
+    mark = vm.size()
+    t0 = time.time()
+    apply(v3)
+    wait(lambda: boots(mark, 'a', 'b', 1), 900, 'the VM boots slot A as a trial')
+    t_trial = time.time()
+    wait(lambda: len(re.findall(r'amplipi-init: slot ', vm.text(mark))) >= 2, 900, 'the watchdog resets the VM')
+    print(f'   reset {time.time() - t_trial:.0f} s after the trial boot began')
+    up()
+    wait(lambda: container_healthy(), 600, 'the container is healthy on the committed OS')
+    lastly_failed(v3, 'did not commit')
+    elapsed = time.time() - t0
+    if elapsed > 12 * 60:
+      fail(f'the rollback took {elapsed:.0f} s, more than 12 minutes')
+    stays_on_b(mark)
+    print(f'   back on slot b after {elapsed:.0f} s, container healthy')
+
+    # ---- 3. power cut (system_reset) during a trial ---------------------------------------------------------------------------------
+    v4 = versions['cut']
+    step(f'3. apply {v4}, system_reset while its trial boots: back on the committed slot')
+    rel.publish_os(a.cut)
+    mark = vm.size()
+    apply(v4)
+    wait(lambda: boots(mark, 'a', 'b', 1), 900, 'the VM boots slot A as a trial')
+    wait(lambda: 'trial: watchdog armed' in vm.text(mark), 300, 'the trial arms the watchdog')
+    vm.monitor('system_reset')
+    mark2 = vm.size()
+    wait(lambda: boots(mark2, 'b', 'b', 0), 900, 'after the reset the committed slot B boots')
+    up()
+    wait(lambda: container_healthy(), 600, 'the container is healthy')
+    lastly_failed(v4, 'did not commit')
+    stays_on_b(mark2)
+
+    # ---- 4. a hang in the initramfs ---------------------------------------------------------------------------------------------------
+    v5 = versions['hang']
+    step(f'4. apply {v5} (the trial hangs in the initramfs after arming the watchdog): reset by the watchdog')
+    rel.publish_os(a.hang)
+    mark = vm.size()
+    apply(v5)
+    wait(lambda: 'TEST: hanging the trial in the initramfs' in vm.text(mark), 900, 'the trial hangs')
+    t_hang = time.time()
+    mark2 = vm.size()
+    wait(lambda: boots(mark2, 'b', 'b', 0), 900, 'the watchdog resets the hung trial and the committed slot boots')
+    print(f'   reset {time.time() - t_hang:.0f} s after the hang')
+    up()
+    wait(lambda: container_healthy(), 600, 'the container is healthy')
+    lastly_failed(v5, 'did not commit')
+    stays_on_b(mark2)
+    if mgr().get('known_good') != [v2]:
+      fail(f'known-good OS versions are {mgr().get("known_good")}, want [{v2}]')
+    code_, _ = api('POST', '/api/os/apply', {'version': v5})
+    time.sleep(2)
+    if status().get('operation', {}).get('state') != 'failed' or mgr().get('booted') != 'b':
+      fail('an explicit apply of a blacklisted OS was not refused')
+
+    step('5. final: the committed slot, its files and the container configuration are as the good update left them')
+    api('POST', '/api/host/poweroff')
+    wait(lambda: not vm.alive(), 300, 'the VM powers off')
+    tree = p1_tree()
+    if {k: v for k, v in tree.items() if k.startswith('slot_b/')} != tree_b or (p1_file('amplipi/committed') or b'').strip() != b'b':
+      fail('the committed slot B directory or amplipi/committed changed during the failed trials')
+    if tree['EFI/BOOT/BOOTX64.EFI'] != efi_b:
+      fail('BOOTX64.EFI changed during the failed trials')
+    if part_hash(1574912, len(root)) != sha(root):
+      fail('slot B\'s partition (the committed one) changed during the failed trials')
+    p4 = work / 'p4.img'
+    sh('dd', f'if={disk}', f'of={p4}', 'bs=512', 'skip=2623488', 'conv=sparse', 'status=none')
+    got = subprocess.run(['debugfs', '-R', 'cat /updater/volumes/config/marker', p4], capture_output=True).stdout
+    if got != b'configuration that must survive every OS trial\n':
+      fail(f'the container configuration marker is {got!r}')
+    print('   committed slot B and its files untouched by three failed trials; the container configuration is intact')
+    print('PASS')
+    return 0
+  finally:
+    if vm is not None:
+      vm.stop()
+    if not a.keep and not a.work:
+      shutil.rmtree(work, ignore_errors=True)
+    else:
+      print(f'(work dir kept: {work})')
+
+
+if __name__ == '__main__':
+  sys.exit(main())

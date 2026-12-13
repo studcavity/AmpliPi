@@ -62,7 +62,7 @@ from starlette.responses import FileResponse
 from sse_starlette.sse import EventSourceResponse
 
 # amplipi
-from amplipi import utils, models, defaults
+from amplipi import utils, models, defaults, host_updater
 from amplipi.ctrl import Api, ApiResponse, ApiCode  # we don't import ctrl here to avoid naming ambiguity with a ctrl variable
 from amplipi.auth import CookieOrParamAPIKey, router as auth_router, NotAuthenticatedException, not_authenticated_exception_handler, \
   set_password_hash, unset_password_hash, create_access_key
@@ -210,7 +210,34 @@ def reboot():
   """
   # preemptively save the state (just in case the shutdown procedure doesn't invoke a save)
   get_ctrl().save()
+  if host_updater.available():  # the container runs on a host OS: reboot that, not just this container
+    _call_updater('/api/host/reboot')
+    return
   # start the restart, and return immediately (hopefully before the restart process begins)
+  Popen('sleep 1 && sudo systemctl reboot', shell=True)
+
+
+def _call_updater(path: str):
+  """ Signed request to the host updater; a refusal or an unreachable updater is a 502, never a silent container-only action """
+  try:
+    host_updater.post(path)
+  except host_updater.UpdaterError as e:
+    raise HTTPException(status_code=502, detail=str(e)) from e
+
+
+@api.post(
+  '/api/restart', tags=['config'],
+  response_class=Response,
+  responses={
+    200: {}
+  }
+)
+def restart():
+  """ Restart only AmpliPi: the container through the host updater, or the whole system when there is no host updater. """
+  get_ctrl().save()
+  if host_updater.available():
+    _call_updater('/api/container/restart')
+    return
   Popen('sleep 1 && sudo systemctl reboot', shell=True)
 
 
@@ -228,6 +255,9 @@ def shutdown():
   """
   # preemptively save the state (just in case the shutdown procedure doesn't invoke a save)
   get_ctrl().save()
+  if host_updater.available():  # power off the host, not just this container
+    _call_updater('/api/host/poweroff')
+    return
   # start the shutdown process and returning immediately (hopefully before the shutdown process begins)
   Popen('sleep 1 && sudo systemctl poweroff', shell=True)
 

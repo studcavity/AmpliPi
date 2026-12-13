@@ -2715,6 +2715,20 @@ paths:
       security:
       - APIKeyCookie: []
       - APIKeyQuery: []
+  /api/restart:
+    post:
+      tags:
+      - config
+      summary: Restart
+      description: 'Restart only AmpliPi: the container through the host updater,
+        or the whole system when there is no host updater.'
+      operationId: restart_api_restart_post
+      responses:
+        '200':
+          description: Successful Response
+      security:
+      - APIKeyCookie: []
+      - APIKeyQuery: []
   /api/lms_mode:
     post:
       tags:

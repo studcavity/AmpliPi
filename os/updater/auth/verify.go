@@ -133,8 +133,9 @@ func (v *Verifier) Verify(r *http.Request, remoteIP string, allowContainer bool)
 	keyID := *details.KeyID
 	var verifier *httpsign.Verifier
 	var id *Identity
+	// the created window is checked above with the verifier's own clock (httpsign's check uses the wall clock and cannot be tested)
 	cfg := httpsign.NewVerifyConfig().SetKeyID(keyID).SetAllowedTags([]string{Tag}).SetAllowedAlgs([]string{details.Alg}).
-		SetNotOlderThan(MaxAge).SetNotNewerThan(MaxAhead).SetVerifyCreated(true).
+		SetVerifyCreated(false).
 		SetNonceValidator(func(n string) error {
 			if v.Nonces.Seen(n) {
 				return errors.New("nonce reused")

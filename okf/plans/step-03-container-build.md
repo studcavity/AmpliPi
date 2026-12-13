@@ -38,8 +38,8 @@ Two parts in one PR, because the image must not ship the old updater: (A) `conta
    Keep their error handling as is. Add pydantic models to `models.py` if the old file defined them inline.
 2. Web app: add an "Admin" item to Settings with a page holding three controls: set/clear admin password, request support, persist-logs toggle. Copy the wording from the old `index.html`. Replace the old "Update" item: show it only when `/api/info` returns a non-empty `updater_url` (new optional field on `models.Info`, read from `/etc/amplipi/host.json` key `updater_url` when that file exists; step 07 writes the file), and link to that URL. Remove the `/update` proxy from `vite.config.ts`.
 3. `scripts/increment_auto_off.py`: call `http://localhost/api/settings/persist_logs`, keeping its API-key handling.
-4. `scripts/configure.py`: delete `_update_service`, the `amplipi-updater` and `amplipi-updater-test` tasks in `_update_web`, the updater hint in `_start_restart_service`, and the "OLDER UPDATERS" message. Keep `--restart-updater`/`--reboot` as an accepted flag meaning "reboot at the end" (scripts and old releases pass it). On an existing Pi OS install, add a task that stops, disables and removes an `amplipi-updater` user service if present.
-5. Fix the fresh-install crash: `install()` does `re.search(...).group(1)` on `_check_version` output, which is `None` when no AmpliPi API is running (every fresh system, including the container build). Treat "no running API" as "fresh install, no version gate". Add a test in `tests/test_configure.py` that fails without the fix.
+4. `scripts/configure.py` (the Raspberry Pi OS installer): **pending maintainer decision** on whether the Raspberry Pi OS install path is kept or retired; do not change it until the plan records the answer. The old updater imports each new release's `configure.py`, so this decision also decides what existing field units do on their next update.
+5. (Moved: the fresh-install crash in `configure.py`, where `install()` calls `.group(1)` on a failed version check, is not hit by the container, which no longer uses `configure.py`. Fix it only if the maintainer keeps the Raspberry Pi OS path.)
 6. Delete `amplipi/updater/` (including `static/`) and `scripts/run_debug_updater`; update `scripts/deploy`, docs and `NEW_RELEASE.md` mentions. Update `okf/architecture/runtime-architecture.md` and `okf/operations/updates-and-releases.md` (the updater section becomes "removed; see the plan").
 7. Tests: move any updater tests to the new routes; add REST tests that the three routes require login when a password is set and behave as before.
 
@@ -52,26 +52,67 @@ Two parts in one PR, because the image must not ship the old updater: (A) `conta
 **Steps** (each echoed; on any failure the builder instance is deleted unless `--keep`):
 
 1. `incus launch images:debian/12/<arch> amplipi-build-<random>`; wait until `incus exec ... -- systemctl is-system-running --wait` returns `running` or `degraded`, and until DNS resolves `deb.debian.org`.
-2. Create user `pi` (uid 1000, groups `sudo,audio,i2c,spi,gpio,dialout`, creating missing groups) with passwordless sudo (configure.py uses `sudo`), and enable linger (`loginctl enable-linger pi`) so user services start at boot.
-3. Copy the source to `/home/pi/amplipi-dev` (`incus file push -r`; exclude `.git`, `node_modules`, `venv`, `build`), owned by `pi`.
-4. As `pi`: `python3 scripts/configure.py --os-deps --python-deps --web --display --audiodetector --ci-mode`. Do **not** pass `--firmware` (no preamp at build time) or `--password` (the updater sets the password, step 07). **Verify** what `ci_mode` skips: services must be created and enabled but not started; if `ci_mode` skips enabling, enable the units explicitly here.
-5. Add to the web, display and audiodetector user units `EnvironmentFile=-/etc/amplipi/amplipi.env` (change the unit templates in `configure.py`, not by editing files in the image), so the host can pass `MOCK_CTRL`/`MOCK_STREAMS` (step 07 writes the file). Create `/etc/amplipi/` (root-owned, mode 755).
-6. Add a system oneshot unit `amplipi-firmware.service` (before the web unit) that runs the firmware step of `configure.py` when the preamp is present. **Verify** that `_update_firmware` is a no-op when the flashed version is current; if not, make it so with a test. Without hardware it must exit 0.
-7. Container-specific trims, both variants: mask units that cannot work in an unprivileged container or belong to the host (`udisks2`, `systemd-timesyncd`, `ModemManager` if present); set the hostname to `amplipi`; keep journald `Storage=volatile`.
-8. **Production only**: purge build-only packages (every `*-dev` package `_os_deps` installs, `gcc`, `make`, `git`, `autotools-dev`, `automake`, `libtool`, `m4`), then `apt-get autoremove --purge`, `apt-get clean`, remove `/var/lib/apt/lists/*`, `/usr/share/doc`, `/usr/share/man`, pip caches, and in `/home/pi/amplipi-dev`: `tests`, `docs`, `hw`, `fw` except `fw/bin`, `web` except `web/dist`, `.github`. **Verify** after purging that `python -c 'import amplipi.app'` works in the venv and the web unit starts (a purged runtime library is the likely failure).
-9. **Debug only**: install `requirements-dev.txt` into the venv and keep everything.
-10. Stop the instance, `incus publish <instance> --alias amplipi-build/<version>-<arch>[-debug] --compression xz` with properties `os=amplipi`, `version=<version from pyproject.toml>`, `architecture=<arch>`, `variant=production|debug`, `description="AmpliPi <version> (<variant>, <arch>)"`.
-11. `incus image export` to `--out`, rename the unified tarball to `amplipi-<version>-<arch>[-debug].tar.xz`, write its SHA-256 to `<name>.sha256`, delete the published image and the instance (unless `--keep`).
-12. Smoke test before exporting (both variants): start a throwaway instance from the published image with `/etc/amplipi/amplipi.env` containing `MOCK_CTRL=true` and `MOCK_STREAMS=true`, wait up to 180 s for `curl -fsS http://<instance IP>/healthcheck` to return 200, then delete it. Fail the build otherwise.
+2. Copy the source to `/opt/amplipi-src` in the instance (`incus file push -r`; exclude `.git`, `node_modules`, `venv`, `build`), then copy `container/setup` in and run it as root: `python3 /opt/amplipi-src/container/setup --variant production|debug --arch <arch>`. Everything that configures the image happens inside `container/setup` (next section), so the build script stays a thin Incus driver.
+3. (Done by `container/setup`; listed for the reviewer.) Container-specific trims, both variants: mask units that cannot work in an unprivileged container or belong to the host (`udisks2`, `systemd-timesyncd`, `ModemManager` if present); set the hostname to `amplipi`; keep journald `Storage=volatile`.
+4. (Done by `container/setup`.) **Production only**: purge build-only packages (every `*-dev` package `_os_deps` installs, `gcc`, `make`, `git`, `autotools-dev`, `automake`, `libtool`, `m4`), then `apt-get autoremove --purge`, `apt-get clean`, remove `/var/lib/apt/lists/*`, `/usr/share/doc`, `/usr/share/man`, pip caches, and in the install directory: `tests`, `docs`, `hw`, `fw` except `fw/bin`, `web` except `web/dist`, `.github`. **Verify** after purging that `python -c 'import amplipi.app'` works in the venv and the web unit starts (a purged runtime library is the likely failure).
+5. (Done by `container/setup`.) **Debug only**: install `requirements-dev.txt` into the venv and keep everything.
+6. Stop the instance, `incus publish <instance> --alias amplipi-build/<version>-<arch>[-debug] --compression xz` with properties `os=amplipi`, `version=<version from pyproject.toml>`, `architecture=<arch>`, `variant=production|debug`, `description="AmpliPi <version> (<variant>, <arch>)"`.
+7. `incus image export` to `--out`, rename the unified tarball to `amplipi-<version>-<arch>[-debug].tar.xz`, write its SHA-256 to `<name>.sha256`, delete the published image and the instance (unless `--keep`).
+8. Smoke test before exporting (both variants): start a throwaway instance from the published image with `/etc/amplipi/amplipi.env` containing `MOCK_CTRL=true` and `MOCK_STREAMS=true`, wait up to 180 s for `curl -fsS http://<instance IP>/healthcheck` to return 200, then delete it. Fail the build otherwise.
 
 Print the image size at the end. Target (not a gate): production under 400 MB compressed; report the number in the PR.
 
 **Known gaps to record in the PR, not solve here:** Bluetooth (BlueZ needs the host's HCI socket; unprivileged containers cannot normally use it), USB storage mounting (moves to the host, step 05/07), and RCA input detection's access to sound devices (verified with real devices in step 07).
 
+
+# Part A2: `container/setup` and the container's first boot (a rewrite, not `configure.py`)
+
+The maintainer decided that container-level setup is **written fresh**, not done by modifying `scripts/configure.py`. `configure.py` is a reference for *what* must happen; read it fully, but copy no structure from it (no `Task` framework, no version gate, no service restarts).
+
+**`container/setup`**: Python 3.11, standard library only, runs as root inside the build instance, idempotent, `--variant production|debug --arch amd64|arm64`. It exits non-zero on the first failure with the failed command's output. Sections, in order:
+
+1. Users: `pi` (uid 1000, home `/home/pi`, shell bash, groups `sudo,audio,i2c,spi,gpio,dialout`, creating missing groups), passwordless `sudo` (AmpliPi's own code calls `sudo` today; **verify** where with `rg -n sudo amplipi streams`, and list them in the PR). Locked password (`!`): the updater sets it (step 07). Set PAM to hash with SHA-512 crypt (in `/etc/pam.d/common-password` replace `yescrypt` with `sha512`) so `passwd` writes `$6$` hashes the updater understands.
+2. Packages: `apt-get update`, `apt-get dist-upgrade` (build time only, never at runtime), then the runtime packages from the inventory below, plus `openssh-server`.
+3. App: install the source to `/home/pi/amplipi` (owned by `pi`), create the venv, install `requirements.txt` (and `requirements-dev.txt` for debug), install the stream binaries from `bin/<arch>/` and the configuration files the inventory assigns to the container.
+4. Services (system units, `User=pi` where the old user units ran as `pi`; one `amplipi.target` grouping them): web (authbind on port 80, as today), display, audiodetector, the first-boot unit below; each with `EnvironmentFile=-/etc/amplipi/amplipi.env`. Mounts: the two tmpfs directories configure.py adds to `fstab` today (`srcs` and `web/generated`, `size=100M`) as systemd mount units. SSH: OpenSSH on port 22, password and key logins for `pi`, no root login; **delete the host keys the package generated during the build** (every unit would otherwise share them).
+5. Trims for both variants, then production purge or debug extras (Part A steps 3-5).
+
+**`amplipi-firstboot.service`** (oneshot, before the web unit, `RemainAfterExit=yes`): runs `container/firstboot` (installed as `/usr/local/lib/amplipi/firstboot`), Python, standard library only, every start (it is cheap when nothing is needed):
+
+1. SSH host keys: a second Incus custom volume `amplipi-state` is mounted at `/var/lib/amplipi` (the updater adds it to the profile, step 07). If `/var/lib/amplipi/ssh/` holds host keys, copy them to `/etc/ssh/`; otherwise run `ssh-keygen -A` and save them there. Keys therefore survive container updates.
+2. Config backup on version change: if `/var/lib/amplipi/last-version` differs from the installed version, copy the config directory to `/var/lib/amplipi/backups/<old>-to-<new>/` (keep the newest 3), then write the new version. Mirrors configure.py's pre/post-upgrade backups.
+3. Preamp firmware: when `/dev/i2c-1` exists, flash the newest `fw/bin/preamp_*.bin` if it is newer than what the preamp reports, using the same tools and pins as `_update_firmware` and `scripts/program_firmware` (**verify** the exact sequence there). Without the device, skip. A flash failure is logged and the unit still exits 0 (the app reports preamp problems through `/healthcheck`).
+4. Streamer detection, if `_check_and_update_streamer` turns out to depend on hardware at runtime (**verify**); otherwise do it at build time or drop it.
+
+**Inventory: where each `configure.py` task goes.** Starting list; the implementer must confirm that every task in `configure.py` appears here, add missing ones, and include the final table in the PR.
+
+| `configure.py` task or `_os_deps` group | Goes to |
+|---|---|
+| `base` apt packages, Python venv and `requirements.txt` | `container/setup` |
+| `logging` (journald volatile, `logging.ini`, persist-logs cron) | `container/setup` |
+| `support_tunnel` (packages, cron, scripts, `/etc/support_tunnel`) | `container/setup`; **verify** whether `/var/lib/support_tunnel` must survive updates (if so, put it on `amplipi-state`) |
+| `airplay`, `internet_radio`, `lms`, `dlna`, `plexamp`, `spotify`, `pandora` | `container/setup` (binaries from `bin/<arch>`) |
+| `fmradio` packages | `container/setup`; its udev rules for the RTL-SDR dongle go to the host (step 05) and the USB device is passed through (step 07) |
+| `bluetooth` | `container/setup`, but record as a known gap (see below) |
+| `usb` (`udisks2`, `udiskie`, polkit and udev rules) | Not in the container; USB storage is a host follow-up |
+| Loopback module config (`config/modules.conf`, `config/sound.conf`) | Host OS (step 05) |
+| `config/boot_config.txt` | Host OS slot `config.txt` (step 05) |
+| `config/85-amplipi-usb-audio.rules` | Host OS (step 05) |
+| `config/asound.conf` | `container/setup` (ALSA configuration is userspace) |
+| tmpfs `fstab` entries | `container/setup` (mount units) |
+| Web, display, audiodetector services, linger, authbind | `container/setup` (as system units, see above) |
+| `_check_password` / `scripts/set_pass` | Updater (system password, step 07); not in the container |
+| Firmware update | `container/firstboot` |
+| Pre/post-upgrade config backups | `container/firstboot` |
+| Version gate, desktop icons, `add_tests` (hardware test icons), `--restart-updater` reboot | Dropped (debug variant may keep the test scripts in the source tree) |
+| `config/crontab` entries | `container/setup`, except a release-check job if present (the updater checks releases) |
+| `fix_file_props` | `container/setup` |
+| apt `dist-upgrade` | `container/setup` (build time only) |
+
 # Deliverables
 
-* `container/build`, `container/README.md` (usage, requirements, outputs: 20 lines at most).
-* Part B changes listed above; tests in `tests/test_rest.py`, `tests/test_configure.py`.
+* `container/build`, `container/setup`, `container/firstboot`, `container/README.md` (usage, requirements, outputs: 20 lines at most). Unit tests for `container/setup` and `container/firstboot` logic in `tests/test_container_setup.py` (pure functions: inventory-driven package lists, backup rotation, firmware version comparison).
+* Part B changes listed above; tests in `tests/test_rest.py`.
 * `CHANGELOG.md`: `System` (updater removed; settings moved to Admin page), `Developing` (container build script), `Web App` (Admin page).
 * OKF: new section "Container image" in `okf/operations/development-and-testing.md` (how to build), updater removal in the pages named in B.6, step ticked in the plan.
 
@@ -84,7 +125,8 @@ Print the image size at the end. Target (not a gate): production under 400 MB co
 
 - [ ] No file references port 5001 or `amplipi.updater` except CHANGELOG history and the OKF's history pages.
 - [ ] Admin page sets/clears the admin password, requests support, toggles persisted logs; routes need login when a password is set.
-- [ ] `configure.py` no longer crashes on a fresh system (test proves it).
+- [ ] Every `configure.py` task is accounted for in the inventory table in the PR.
+- [ ] Each unit gets its own SSH host keys, kept across container updates.
 - [ ] `container/build` produces `amplipi-<version>-<arch>.tar.xz` and the `-debug` variant on request, each passing the smoke test.
 - [ ] Production image contains no compilers or `-dev` packages; debug image contains `requirements-dev.txt` packages.
 

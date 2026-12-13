@@ -87,7 +87,7 @@ This checkout targets **64-bit Raspberry Pi OS Bookworm** (Python 3.11; 32-bit i
 
 # In flight upstream (not in this checkout)
 
-PR #1106 (open July 2026) reworks the system for **64-bit Raspberry Pi OS trixie with A/B `tryboot` slots** and full-image updates, documented upstream in `docs/a_b_update_design.md`; the PR text does not mention AirPlay. Separately, maintainers said in 2024 that a 64-bit release was the prerequisite for multiple AirPlay 2 streams, so this is the likely route, but no source says this PR delivers it.[^gh-1106][^forum-301] Treat everything above as describing the current tarball-based flow.
+PR #1106 (open July 2026) reworks the system for **64-bit Raspberry Pi OS trixie with A/B `tryboot` slots** and full-image updates, documented upstream in `docs/a_b_update_design.md`; the PR text does not mention AirPlay. Separately, maintainers said in 2024 that a 64-bit release was the prerequisite for multiple AirPlay 2 streams, so this is the likely route, but no source says this PR delivers it.[^gh-1106][^forum-301] Treat everything above as describing the current tarball-based flow. This fork has its own agreed plan (not yet implemented) for an Alpine host with A/B slots, a Go out-of-band updater replacing the tarball updater, and AmpliPi as an Incus container: see [the OS and container plan](os-and-container-plan.md).
 
 [^gh-559]: PR #559: Switch to trunk based development & explicit semantic versioning
 [^releases]: AmpliPi GitHub releases

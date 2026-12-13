@@ -39,7 +39,7 @@ Assets per OS release: `amplipi-os-<v>-arm64.img.zst`, `amplipi-os-<v>-x86_64.im
 
 # Docs
 
-* `docs/os_imaging.md` (new): download, verify (OpenSSL commands from step 04), flash (`scripts/image_pi` for the CM3+; `dd`/balenaEtcher for x86_64; QEMU command line for trying it), first boot, where the updater page is, default password on the display.
+* `docs/os_imaging.md` (new): download, verify (OpenSSL commands from step 04), flash (`scripts/image_pi` for the CM3+; `dd`/balenaEtcher for x86_64; QEMU command line for trying it), first boot, where the updater page is, default password on the display. A section **"Coming from upstream AmpliPi or Raspberry Pi OS"**: flashing is the only supported path onto this fork; there is no in-place upgrade; do not use the old updater (port 5001) to install a release of this fork, the result is undefined; save the config with Settings → Config → Download Config, flash, then restore it with Upload Config.
 * `NEW_RELEASE.md`: how to cut an OS release (tag `os/<semver>` on `main`, push the tag), and that app releases need nothing new.
 * `okf/operations/updates-and-releases.md`: the two release streams and their assets; the plan's step table fully ticked, and the plan's status changed from `draft` to describing what exists (or the page set to `status: deprecated` with `superseded_by` pointing at the host OS and updater pages if nothing remains to plan).
 

@@ -38,9 +38,19 @@ Two parts in one PR, because the image must not ship the old updater: (A) `conta
    Keep their error handling as is. Add pydantic models to `models.py` if the old file defined them inline.
 2. Web app: add an "Admin" item to Settings with a page holding three controls: set/clear admin password, request support, persist-logs toggle. Copy the wording from the old `index.html`. Replace the old "Update" item: show it only when `/api/info` returns a non-empty `updater_url` (new optional field on `models.Info`, read from `/etc/amplipi/host.json` key `updater_url` when that file exists; step 07 writes the file), and link to that URL. Remove the `/update` proxy from `vite.config.ts`.
 3. `scripts/increment_auto_off.py`: call `http://localhost/api/settings/persist_logs`, keeping its API-key handling.
-4. `scripts/configure.py` (the Raspberry Pi OS installer): **pending maintainer decision** on whether the Raspberry Pi OS install path is kept or retired; do not change it until the plan records the answer. The old updater imports each new release's `configure.py`, so this decision also decides what existing field units do on their next update.
-5. (Moved: the fresh-install crash in `configure.py`, where `install()` calls `.group(1)` on a failed version check, is not hit by the container, which no longer uses `configure.py`. Fix it only if the maintainer keeps the Raspberry Pi OS path.)
-6. Delete `amplipi/updater/` (including `static/`) and `scripts/run_debug_updater`; update `scripts/deploy`, docs and `NEW_RELEASE.md` mentions. Update `okf/architecture/runtime-architecture.md` and `okf/operations/updates-and-releases.md` (the updater section becomes "removed; see the plan").
+4. **Delete the Raspberry Pi OS install path** (maintainer decision: delete outright; the only supported way onto this fork is flashing the OS image). Delete each file below after `rg -n <name>` shows no remaining user outside the deleted set; anything the inventory in Part A2 assigns elsewhere moves to its new owner first (for example `config/asound.conf` stays, read by `container/setup`).
+
+   | Delete | Why it goes |
+   |---|---|
+   | `scripts/configure.py`, `tests/test_configure.py`, `scripts/install_python_deps.bash` | Raspberry Pi OS installer and its helper; replaced by `container/setup` |
+   | `scripts/deploy` | Pushes a tree to a Raspberry Pi OS unit over SSH and runs `configure.py` |
+   | `scripts/bootstrap_pi` | Builds a Raspberry Pi OS unit from the upstream image |
+   | `scripts/first_boot_partitioning` | Raspberry Pi OS partitioning; replaced by step 06 |
+   | `scripts/cleanup`, `scripts/show-delivery-message` | Pre-ship cleanup of a Raspberry Pi OS unit (`systemctl --user`, `~/amplipi-dev`); a freshly flashed image has nothing to clean. If manufacturing still wants the e-ink delivery message, record it as a follow-up for step 09, do not port it here |
+   | `scripts/run_debug_updater`, `amplipi/updater/` | The old updater (item 6) |
+
+   Keep `scripts/image_pi` and `scripts/mount_pi.bash`: they flash and mount a CM3+ over the service port and are how the new OS image is written (steps 05 and 10). Keep `scripts/set_pass` only if the inventory gives it a user; otherwise delete it too. **Verify** the classification of every other file in `scripts/` and `config/` against the inventory and list any change in the PR.
+5. Fix every reference: `scripts/test` and `.github/workflows/python-app.yml` (drop `tests/test_configure.py`; the `.github/` change holds the PR for review), `pyproject.toml` (`exclude` list and the dead `amplipi_install_deps` entry point, which names a module that does not exist), the `cmake.yml` comment naming `configure.py`, `docs/DEVELOPING.md` (the `deploy`, `bootstrap-pi` and `configure.py` instructions: replace with "run locally with `scripts/run_debug_webserver`" and "on a unit, build and install a debug container image (step 07's updater page) or SSH into the container on port 22 and edit `/home/pi/amplipi` there"), `okf/operations/development-and-testing.md` and `okf/operations/updates-and-releases.md` (Raspberry Pi OS sections become history pointing at the plan). In `NEW_RELEASE.md` and the `CHANGELOG.md` entry, state in bold that units on Raspberry Pi OS must not update through the old updater to this release and must be flashed instead (`docs/os_imaging.md`; until step 10 lands, point at the plan).
 7. Tests: move any updater tests to the new routes; add REST tests that the three routes require login when a password is set and behave as before.
 
 # Part A: `container/build`
@@ -113,7 +123,7 @@ The maintainer decided that container-level setup is **written fresh**, not done
 
 * `container/build`, `container/setup`, `container/firstboot`, `container/README.md` (usage, requirements, outputs: 20 lines at most). Unit tests for `container/setup` and `container/firstboot` logic in `tests/test_container_setup.py` (pure functions: inventory-driven package lists, backup rotation, firmware version comparison).
 * Part B changes listed above; tests in `tests/test_rest.py`.
-* `CHANGELOG.md`: `System` (updater removed; settings moved to Admin page), `Developing` (container build script), `Web App` (Admin page).
+* `CHANGELOG.md`: `System` (updater removed; settings moved to Admin page; Raspberry Pi OS install path removed, with the flash-only warning), `Developing` (container build script), `Web App` (Admin page).
 * OKF: new section "Container image" in `okf/operations/development-and-testing.md` (how to build), updater removal in the pages named in B.6, step ticked in the plan.
 
 # Tests
@@ -126,6 +136,8 @@ The maintainer decided that container-level setup is **written fresh**, not done
 - [ ] No file references port 5001 or `amplipi.updater` except CHANGELOG history and the OKF's history pages.
 - [ ] Admin page sets/clears the admin password, requests support, toggles persisted logs; routes need login when a password is set.
 - [ ] Every `configure.py` task is accounted for in the inventory table in the PR.
+- [ ] `scripts/configure.py`, `scripts/deploy`, `scripts/bootstrap_pi`, `scripts/first_boot_partitioning` and the rest of item 4's table are gone, and `rg -n 'configure\.py|bootstrap_pi|scripts/deploy|first_boot_partitioning'` finds them only in `CHANGELOG.md` history, the OKF's history and plan pages.
+- [ ] `NEW_RELEASE.md` and the changelog entry warn that Raspberry Pi OS units must be flashed, not updated.
 - [ ] Each unit gets its own SSH host keys, kept across container updates.
 - [ ] `container/build` produces `amplipi-<version>-<arch>.tar.xz` and the `-debug` variant on request, each passing the smoke test.
 - [ ] Production image contains no compilers or `-dev` packages; debug image contains `requirements-dev.txt` packages.

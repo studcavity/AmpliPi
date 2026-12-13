@@ -29,7 +29,7 @@ sources:
 generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-13T00:00:00Z" }
 ---
 
-Step 05 of [the OS and container plan](os-and-container-plan.md) added `os/`: a script that builds the Alpine host (the read-only OS that will run the AmpliPi container) and the images that carry it.[^step-05] The code is authoritative; [`os/README.md`](../../os/README.md) has the commands. Step 06 added the first-boot partitioning described below.[^step-06] Step 07 added the updater, `amplipi-updater`, built from `os/updater` by `os/build` and installed at `/usr/sbin/amplipi-updater` with the `amplipi-updater` OpenRC service (default runlevel) and the udev rule `90-amplipi-container.rules` (see [host-updater](host-updater.md)). What is **not** built yet: installing a slot and the trial boot (08), the display (09), publishing (10).
+Step 05 of [the OS and container plan](os-and-container-plan.md) added `os/`: a script that builds the Alpine host (the read-only OS that will run the AmpliPi container) and the images that carry it.[^step-05] The code is authoritative; [`os/README.md`](../../os/README.md) has the commands. Step 06 added the first-boot partitioning described below.[^step-06] Step 07 added the updater, `amplipi-updater`, built from `os/updater` by `os/build` and installed at `/usr/sbin/amplipi-updater` with the `amplipi-updater` OpenRC service (default runlevel) and the udev rule `90-amplipi-container.rules` (see [host-updater](host-updater.md)). Step 08 added the A/B installer, the trial boot and the commit (see [host-updater](host-updater.md#os-updates-a-b-slots)) and the initramfs's `trial.sh`. What is **not** built yet: the display (09), publishing (10).
 
 # Build
 

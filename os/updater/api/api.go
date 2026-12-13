@@ -248,6 +248,33 @@ func (s *Server) Handler() http.Handler {
 		}
 		writeJSON(w, 200, map[string]string{"status": "ok"})
 	}))
+	mux.HandleFunc("POST /api/os/check", s.signed(false, func(w http.ResponseWriter, r *http.Request, _ *auth.Identity) {
+		s.start(w, "os-check", func(ctx context.Context) error { return d.CheckOS(ctx, d.Settings.Get().AutoUpdate.OS) })
+	}))
+	mux.HandleFunc("POST /api/os/apply", s.signed(false, func(w http.ResponseWriter, r *http.Request, _ *auth.Identity) {
+		var in struct {
+			Version string `json:"version"`
+		}
+		if err := decode(r, &in, true); err != nil {
+			bad(w, err)
+			return
+		}
+		s.start(w, "os-apply", func(ctx context.Context) error { return d.ApplyOS(ctx, in.Version) })
+	}))
+	mux.HandleFunc("POST /api/os/unblacklist", s.signed(false, func(w http.ResponseWriter, r *http.Request, _ *auth.Identity) {
+		var in struct {
+			Version string `json:"version"`
+		}
+		if err := decode(r, &in, false); err != nil {
+			bad(w, err)
+			return
+		}
+		if err := d.UnblacklistOS(in.Version); err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, 200, map[string]string{"status": "ok"})
+	}))
 	mux.HandleFunc("GET /api/unverified", s.signed(false, func(w http.ResponseWriter, r *http.Request, _ *auth.Identity) {
 		writeJSON(w, 200, d.Held())
 	}))

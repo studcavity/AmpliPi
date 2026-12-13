@@ -172,12 +172,16 @@ func (m *Manager) Running() (version string, pub []byte, synced bool) {
 // hash applied since its start is never read (review B4).
 func (m *Manager) ContainerSide() auth.Side {
 	m.mu.Lock()
-	c := m.cur
+	var instance string
+	synced := false
+	if m.cur != nil {
+		instance, synced = m.cur.instance, m.cur.synced
+	}
 	m.mu.Unlock()
-	if c == nil || !c.synced {
+	if !synced {
 		return nil
 	}
-	return auth.ContainerSide(m.R, m.P.LXCPath(), c.instance, m.P.Rootfs(c.instance))
+	return auth.ContainerSide(m.R, m.P.LXCPath(), instance, m.P.Rootfs(instance))
 }
 
 // ContainerIP is the running instance's IPv4 address ("" if none), for the source check of the container key and the health check.

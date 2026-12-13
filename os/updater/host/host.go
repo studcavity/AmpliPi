@@ -1,5 +1,5 @@
-// Package host is what the updater knows about the machine it runs on: the health of the host, power control, and the seams
-// for the OS manager (step 08) and the display (step 09).
+// Package host is what the updater knows about the machine it runs on: the health of the host, power control, the OS manager's
+// interface (implemented by package osupdate) and the seam for the display (step 09).
 package host
 
 import (
@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/studcavity/AmpliPi/os/updater/release"
 	"github.com/studcavity/AmpliPi/os/updater/run"
 )
 
@@ -125,30 +126,40 @@ func (p Power) Do(ctx context.Context, action string) error {
 	return err
 }
 
-// OSManager is the seam for step 08 (OS slot updates and the trial commit); no-op for now.
+// OSManager is the OS side of the updater (step 08, package osupdate): installing a slot archive and rebooting into its trial,
+// and deciding a trial boot.
 type OSManager interface {
 	Status() map[string]any
-	Check(ctx context.Context) error
-	Install(ctx context.Context, version string) error
-	Commit(ctx context.Context) error
+	// Install writes the verified archive into the inactive slot and reboots into its trial; it returns only on failure.
+	Install(ctx context.Context, vf release.VerifiedFile) error
+	// InTrial says this boot is a trial of an OS that is not committed yet.
+	InTrial() bool
+	// RunTrial decides a trial boot: it returns once the OS committed, and on failure reboots into the committed slot.
+	RunTrial(ctx context.Context) error
+	// Reconcile records a trial that did not commit, at the start of the committed slot's updater.
+	Reconcile(ctx context.Context)
 }
 
-// NoOS is the OSManager of this step.
+// ErrNoOS is returned by NoOS.Install.
+var ErrNoOS = errors.New("OS updates are not available on this machine")
+
+// NoOS is the OSManager of a machine that does not boot from the A/B layout (a development machine, a test): nothing is installable.
 type NoOS struct{}
 
 // Status implements OSManager.
 func (NoOS) Status() map[string]any { return map[string]any{"supported": false} }
 
-// Check implements OSManager.
-func (NoOS) Check(context.Context) error { return nil }
-
 // Install implements OSManager.
-func (NoOS) Install(context.Context, string) error {
-	return errors.New("OS updates are not implemented yet")
-}
+func (NoOS) Install(context.Context, release.VerifiedFile) error { return ErrNoOS }
 
-// Commit implements OSManager.
-func (NoOS) Commit(context.Context) error { return nil }
+// InTrial implements OSManager.
+func (NoOS) InTrial() bool { return false }
+
+// RunTrial implements OSManager.
+func (NoOS) RunTrial(context.Context) error { return nil }
+
+// Reconcile implements OSManager.
+func (NoOS) Reconcile(context.Context) {}
 
 // Screen is what the display should show (step 09).
 type Screen struct {

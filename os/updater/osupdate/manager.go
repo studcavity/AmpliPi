@@ -81,6 +81,7 @@ func (m *Manager) Install(ctx context.Context, vf release.VerifiedFile) error {
 	if st := m.St.Get(); st.OSTrial != nil {
 		return refuse("OS %s is installed in slot %s and waits for its trial", st.OSTrial.Version, st.OSTrial.Slot)
 	}
+	m.Inst.Boot = m.boot() // a commit earlier in this boot changed the committed slot
 	res, err := m.Inst.Install(ctx, vf)
 	if err != nil {
 		return err

@@ -51,7 +51,7 @@ cat >> "${HOME}/.bashrc" << EOF
 [ -s "$NVM_DIR/bash_completion" ] && source "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
 EOF
 source "$NVM_DIR/nvm.sh"
-nvm install 20
+nvm install 22
 ```
 
 If building directly on an AmpliPi, the `pnpm run build` step must be set to limit its memory usage with

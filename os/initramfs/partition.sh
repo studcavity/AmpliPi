@@ -152,9 +152,8 @@ amplipi_partition() {
   case "$pt_arch" in arm64|x86_64) ;; *) pt_log "bad architecture '$pt_arch'"; return 1 ;; esac
   [ -e "$pt_disk" ] || { pt_log "no disk $pt_disk"; return 1; }
   pt_classify
-  if [ "$pt_state" = UNKNOWN ]; then pt_refuse; echo "state UNKNOWN"; return 3; fi
   pt_log "state $pt_state"
-  echo "state $pt_state"
+  if [ "$pt_state" = UNKNOWN ]; then pt_refuse; return 3; fi
   [ "$pt_state" != DONE ] || return 0
 
   local ptype pname3 pname4 size

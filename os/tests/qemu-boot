@@ -6,23 +6,25 @@
 # disk is inspected from outside: partition 3 has no signature, partition 4 is ext4 amplipi-data, partitions 1 and 2 are byte-for-byte as
 # built. Each boot must reach OpenRC's default runlevel and start lxcfs. --with-data instead gives the disk partitions 3 and 4 up front
 # (partition 4 holding a throwaway ssh key and password hash), boots once (state DONE), logs in over ssh (host port forwarded to dropbear)
-# and checks mounts, the read-only root, partition write counters and lxc-checkconfig.
+# and checks mounts, the read-only root, partition write counters and lxc-checkconfig. --refused changes the label of partition 1, so
+# the initramfs must refuse the layout: the disk stays byte-for-byte as it was, boot-status is PARTITION_REFUSED and the host still boots.
 # Exit codes: 0 pass, 1 fail, 77 skipped (QEMU, OVMF or a tool is missing).
 set -euo pipefail
 
-image=""; timeout=180; with_data=false; log=""
+image=""; timeout=180; with_data=false; refused=false; log=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --timeout) timeout="${2:?}"; shift ;;
     --with-data) with_data=true ;;
+    --refused) refused=true ;;
     --log) log="${2:?}"; shift ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
     -*) echo "unknown option: $1" >&2; exit 2 ;;
     *) image="$1" ;;
   esac
   shift
 done
-[ -f "$image" ] || { echo "usage: qemu-boot IMAGE [--timeout SEC] [--with-data] [--log FILE]" >&2; exit 2; }
+[ -f "$image" ] || { echo "usage: qemu-boot IMAGE [--timeout SEC] [--with-data|--refused] [--log FILE]" >&2; exit 2; }
 
 skip() { echo "SKIP: $*"; exit 77; }
 fail() { echo "FAIL: $*"; [ -z "$log" ] || echo "(serial log: $log)"; exit 1; }
@@ -32,6 +34,7 @@ for d in /usr/share/OVMF /usr/share/edk2/ovmf /usr/share/edk2/x64; do
   for c in "$d/OVMF_CODE_4M.fd" "$d/OVMF_CODE.fd"; do [ -f "$c" ] && code="$c" && vars="${c/CODE/VARS}"; done
 done
 [ -n "$code" ] && [ -f "$vars" ] || skip "OVMF firmware is not installed (apt install ovmf)"
+if [ "$refused" = true ]; then for t in mlabel sha256sum; do command -v "$t" >/dev/null || skip "$t is needed for --refused"; done; fi
 if [ "$with_data" = true ]; then
   for t in ssh ssh-keygen openssl sfdisk mkfs.ext4; do command -v "$t" >/dev/null || skip "$t is needed for --with-data"; done
 fi
@@ -86,6 +89,18 @@ boot() { # boot the disk, wait for the default runlevel (the serial log is trunc
 }
 stop_qemu() { kill "$qpid" 2>/dev/null || true; wait "$qpid" 2>/dev/null || true; qpid=""; }
 
+if [ "$refused" = true ]; then
+  MTOOLS_SKIP_CHECK=1 mlabel -i "$tmp/disk.img@@1M" ::OTHER
+  want=$(sha256sum < "$tmp/disk.img")
+  boot
+  plain | grep -q 'amplipi-partition: state UNKNOWN' || fail "expected the initramfs to refuse a disk whose partition 1 has another label"
+  plain | grep -q 'amplipi-init: data: PARTITION_REFUSED' || fail "expected boot-status PARTITION_REFUSED"
+  stop_qemu
+  [ "$(sha256sum < "$tmp/disk.img")" = "$want" ] || fail "the refused disk was written to"
+  echo "the unknown layout was refused, the host booted without data and the disk is unchanged"
+  echo "PASS"
+  exit 0
+fi
 if [ "$with_data" = true ]; then
   boot
   plain | grep -q 'amplipi-partition: state DONE' || fail "partitions 3 and 4 exist, so the initramfs must find the disk DONE"

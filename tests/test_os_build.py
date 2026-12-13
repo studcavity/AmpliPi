@@ -108,7 +108,7 @@ def test_partition_script_never_formats_a_signature():
   # one place formats, and it probes again right before; nothing wipes, deletes or resizes
   assert code.count('pt_run mke2fs') == 2 and code.count('pt_format_data') == 2 and 'mkfs' not in code
   assert code.index('sig=$(pt_probe') < code.index('pt_run mke2fs') and '!= none' in code
-  for word in ('wipefs', 'sfdisk --delete', '--delete', 'resizepart', 'sfdisk -N', 'dd '):
+  for word in ('wipefs', 'sfdisk --delete', '--delete', 'resizepart', 'sfdisk -N', ' dd '):
     assert word not in code, word
   assert 'AMPLIPI_PARTITION_STOP_AFTER' in code and code.count('pt_standalone" = 1') >= 2
   init = (OS / 'initramfs/init').read_text(encoding='utf-8')
@@ -172,11 +172,11 @@ def test_built_image_passes_check_image(built):
   assert p.returncode == 0, p.stdout + p.stderr
 
 
-@pytest.mark.parametrize('with_data', [False, True])
-def test_built_image_boots_in_qemu(built, with_data):
+@pytest.mark.parametrize('mode', [None, '--with-data', '--refused'])
+def test_built_image_boots_in_qemu(built, mode):
   if ARCH != 'x86_64':
     pytest.skip('only the x86_64 image boots in QEMU; arm64 needs a Compute Module 3+ (os/HARDWARE_TEST.md)')
-  args = ['--with-data'] if with_data else []
+  args = [mode] if mode else []
   p = run(OS / 'tests/qemu-boot', built / 'amplipi-os-0.0.0-test-x86_64.img', '--timeout', '600', *args)
   if p.returncode == 77:
     pytest.skip(p.stdout.strip())

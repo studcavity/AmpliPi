@@ -76,17 +76,19 @@ type Daemon struct {
 	// NewSource makes the release source from the settings (replaced in tests).
 	NewSource func(state.Source) (release.Source, error)
 
-	mu        sync.Mutex
-	op        *Operation
-	ops       sync.WaitGroup
-	trigger   chan struct{}
-	lastErr   string
-	lastCheck time.Time
-	available string
-	needsOS   string
-	skipped   map[string]string
-	noImage   bool
-	pwReport  auth.Report
+	mu          sync.Mutex
+	op          *Operation
+	ops         sync.WaitGroup
+	trigger     chan struct{}
+	lastErr     string
+	lastCheck   time.Time
+	available   string
+	needsOS     string
+	skipped     map[string]string
+	availableOS string
+	osMu        sync.Mutex
+	noImage     bool
+	pwReport    auth.Report
 }
 
 // New opens the stores and builds the daemon. Nothing is started.
@@ -225,6 +227,7 @@ func (d *Daemon) Run(ctx context.Context) {
 		d.setErr(err)
 	}
 	d.M.Op.Unlock()
+	d.runOS(ctx)
 	go d.Mon.Run(ctx)
 	d.checkLoop(ctx)
 }
@@ -283,6 +286,9 @@ func (d *Daemon) checkLoop(ctx context.Context) {
 				log.Printf("check: %v", err)
 			}
 		}
+		if err := d.CheckOS(ctx, d.Settings.Get().AutoUpdate.OS); err != nil {
+			log.Printf("os check: %v", err)
+		}
 	}
 }
 
@@ -309,7 +315,7 @@ func (d *Daemon) Status(ctx context.Context) map[string]any {
 	}
 	out := map[string]any{
 		"updater_version": d.Cfg.Version,
-		"os":              map[string]any{"version": d.Cfg.Host.OSVersion(), "slot": d.Cfg.Host.Slot(), "manager": d.OS.Status()},
+		"os":              map[string]any{"version": d.Cfg.Host.OSVersion(), "slot": d.Cfg.Host.Slot(), "available": d.availableOS, "manager": d.OS.Status()},
 		"container": map[string]any{
 			"running": cs.Running, "installed": st.Installed, "previous": st.Previous, "known_good": st.KnownGood, "state": cs.State,
 			"available": d.available, "blacklisted": black, "failing": d.Mon.Failing, "last_health": d.Mon.LastHealth, "last_error": d.Mon.LastError,

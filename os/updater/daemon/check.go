@@ -149,11 +149,14 @@ func (d *Daemon) ApplyUnverified(ctx context.Context, kind, version, prefix stri
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrBadRequest, err)
 	}
-	log.Printf("WARNING: installing container %s that no trusted key verified; the user confirmed SHA-256 %s", version, vf.SHA256())
+	log.Printf("WARNING: installing %s %s that no trusted key verified; the user confirmed SHA-256 %s", kind, version, vf.SHA256())
 	d.State.Update(func(s *state.State) {
 		s.Events = append(s.Events, state.Event{At: d.Cfg.Now(), Kind: "unverified_install",
-			Detail: fmt.Sprintf("container %s, sha256 %s, installed after the user typed its first 8 hex digits", version, vf.SHA256())})
+			Detail: fmt.Sprintf("%s %s, sha256 %s, installed after the user typed its first 8 hex digits", kind, version, vf.SHA256())})
 	})
+	if kind == "os" {
+		return d.installOS(ctx, vf)
+	}
 	return d.install(ctx, vf)
 }
 

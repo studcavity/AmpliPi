@@ -83,11 +83,16 @@ func (f *fakeLXC) IP(_ context.Context, i string) (string, error) {
 	return "", nil
 }
 
-type instantClock struct{ now time.Time }
+type instantClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
 
-func (c *instantClock) Now() time.Time { return c.now }
+func (c *instantClock) Now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.now }
 func (c *instantClock) Sleep(_ context.Context, d time.Duration) error {
+	c.mu.Lock()
 	c.now = c.now.Add(d)
+	c.mu.Unlock()
 	return nil
 }
 

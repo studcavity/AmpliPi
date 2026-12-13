@@ -121,6 +121,11 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	if osm, err := newOS(d, r); err != nil {
+		log.Printf("OS updates are off: %v", err)
+	} else {
+		d.SetOS(osm)
+	}
 	log.Printf("amplipi-updater %s starting on %s (OS %s)", version, arch, d.Cfg.Host.OSVersion())
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()

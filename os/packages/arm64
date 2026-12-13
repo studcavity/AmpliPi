@@ -1,0 +1,3 @@
+# Raspberry Pi kernel and firmware (bootcode.bin comes from the dependency raspberrypi-bootloader-common)
+linux-rpi
+raspberrypi-bootloader

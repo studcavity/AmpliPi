@@ -100,6 +100,11 @@ integration where they apply:
   managers or upgrading a runtime or dependency to a new major version, not `ci:` or `chore:`.
 * When referencing this repo in new content (docs, links, commands such as `gh attestation verify --repo`, commit
   or PR text), use the current fork, `studcavity/AmpliPi`, not upstream `micro-nova/AmpliPi`.
+* **Security ground rule:** AmpliPi is controlled over plain HTTP on the LAN (no TLS). Any new endpoint or
+  network feature with serious security impact (reboot, updates, passwords, keys, network, remote access,
+  config replace or export) must require RFC 9421 HTTP Message Signatures with CNSA algorithms and send
+  nothing private. Assess every addition against
+  [`okf/architecture/network-security.md`](okf/architecture/network-security.md).
 * Python uses **2-space indentation** (see `.editorconfig`, `pycodestyle` flags in
   CI).
 * Never commit built web assets (`web/dist`) to source branches; they exist only on

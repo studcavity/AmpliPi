@@ -51,7 +51,7 @@ The saved config (`house.json`) and any config posted to `/api/load` are raw JSO
 
 # Authentication
 
-Auth is optional and **off until a password is set**. `auth.py` stores argon2 password hashes and per-user API keys; requests authenticate with the `amplipi-session` cookie (browser login page) or an `api-key` query parameter (for apps/integrations).[^auth] It arrived in PR #518 ("Password CRUD; authenticated main UI") together with an updater password page.[^gh-518] The updater and display service read the same credentials, which is why 0.4.1 had to fix "updates / display on systems with an API password set".[^changelog]
+Auth is optional and **off until a password is set**. `auth.py` stores argon2 password hashes and per-user API keys; requests authenticate with the `amplipi-session` cookie (browser login page) or an `api-key` query parameter (for apps/integrations).[^auth] It arrived in PR #518 ("Password CRUD; authenticated main UI") together with an updater password page.[^gh-518] The updater and display service read the same credentials, which is why 0.4.1 had to fix "updates / display on systems with an API password set".[^changelog] Both the cookie and the query-parameter key are secrets sent over plain HTTP; they are listed as exceptions to [the LAN security ground rule](network-security.md), which new endpoints follow.
 
 # Spec generation
 

@@ -20,10 +20,13 @@ sources:
   - id: snapshot
     resource: https://snapshot.debian.org/
     title: snapshot.debian.org
+  - id: as-built
+    resource: https://github.com/studcavity/AmpliPi/blob/main/container/build
+    title: container/build as implemented
 generated: { by: "claude-code/claude-opus-5-5", at: "2026-12-13T00:00:00Z" }
 ---
 
-Two parts in one PR, because the image must not depend on the old updater: (A) `container/build`, a standalone script that turns an AmpliPi source tree into an image tarball (`rootfs/` plus `metadata.json`) using `mmdebstrap` and plain LXC, the same runtime the units use (step 07; no Incus anywhere, maintainer decision[^decision]); (B) moving the tarball updater's three non-update features into the main app. The image never installs or runs the old updater; deleting it, and the Raspberry Pi OS install path, is [step 10](step-10-os-release.md). Part of [the OS and container plan](../operations/os-and-container-plan.md).
+**As built, this spec differs in the base image and the output format: see the note.**[^as-built] Two parts in one PR, because the image must not depend on the old updater: (A) `container/build`, a standalone script that turns an AmpliPi source tree into an image tarball (`rootfs/` plus `metadata.json`) using `mmdebstrap` and plain LXC, the same runtime the units use (step 07; no Incus anywhere, maintainer decision[^decision]); (B) moving the tarball updater's three non-update features into the main app. The image never installs or runs the old updater; deleting it, and the Raspberry Pi OS install path, is [step 10](step-10-os-release.md). Part of [the OS and container plan](../operations/os-and-container-plan.md).
 
 # Context
 
@@ -164,6 +167,7 @@ The maintainer decided that container-level setup is **written fresh**, not done
 Publishing (step 04); device passthrough, profiles and networking (the updater owns those, step 07); moving host config files (step 05).
 
 [^configure]: scripts/configure.py
+[^as-built]: Changes made when step 03 was implemented (2026-12-19), which supersede the text above where they differ: `container/build` starts from `debian:bookworm-slim` pulled with `buildah` (a moving Docker Hub tag, digest recorded in the `base_image` label) instead of an `mmdebstrap` build from a pinned `snapshot.debian.org` timestamp, so there is no `container/BASE_SNAPSHOT`, `--snapshot` or `--mirror`, and builds are not reproducible; the output is an OCI image archive `amplipi-<version>-<arch>[-debug].oci.tar` (entrypoint `/sbin/init`, stop signal `SIGRTMIN+3`) plus a `.sha256`, not `.tar.xz` with `rootfs/` and `metadata.json`; the image's metadata is its config labels (`os`, `version`, `variant`, `base_image`, `min_os_version`, `lms`, `description`) and `base_snapshot` is gone; the setup runs in an LXC build container started from the buildah root filesystem, and the smoke test boots a second one; `--shift-ids` and `CONTAINER_BUILD_PRIVILEGED=1` exist for hosts that cannot idmap mounts or start unprivileged containers; `tests/test_container_image.py` starts a built archive under LXC. Steps 04 and 07 were updated for this; see `container/README.md` and the code.
 [^decision]: Maintainer decision on LXC for builds
 [^mmdebstrap]: mmdebstrap(1)
 [^snapshot]: snapshot.debian.org

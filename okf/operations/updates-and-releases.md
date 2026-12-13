@@ -59,7 +59,7 @@ Releases are automated (this repo, after the upstream manual process in `NEW_REL
 2. It fills the version into `CHANGELOG.md` (merging everything above the newest version heading, including the "Future Release" entries) and `pyproject.toml`, builds the web app into a detached release commit with `VITE_BACKEND_VERSION` set, tags it and packages the tarball.
 3. The changelog commit is pushed straight to `main`, the tag is pushed and a full (not pre-) release is created with the changelog section as notes.
 
-CI also keeps older configs loading (`tests/test_config_migration.py`, fixtures in `tests/configs`), the API spec current (`scripts/check_api_spec`) and the web app working in Chrome, Firefox and WebKit ([Cypress](web-app.md)). What it cannot replace is the hardware checklist (browsers on devices, Android/iOS apps, touchscreen, expanders, the end-of-line tester, audio): run it on a real unit **after** the release and fix forward. Production still has to be told so backstock units are updated.[^new-release]
+CI also keeps older configs loading (`tests/test_config_migration.py`, fixtures in `tests/configs`, upgraded by [`migrations.py`](../architecture/state-and-api.md)), the API spec current (`scripts/check_api_spec`) and the web app working in Chrome, Firefox and WebKit ([Cypress](web-app.md)). What it cannot replace is the hardware checklist (browsers on devices, Android/iOS apps, touchscreen, expanders, the end-of-line tester, audio): run it on a real unit **after** the release and fix forward. Production still has to be told so backstock units are updated.[^new-release]
 
 # How a unit updates
 

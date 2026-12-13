@@ -1,6 +1,8 @@
 # AmpliPi Software Releases
 
 # Future Release
+* System
+  * Configs saved by any older release are now upgraded by versioned migrations (`amplipi/migrations.py`, config version 2) before they are loaded; the RCA/aux stream and source fixups moved there from `ctrl.py`, and the original file is kept as `house.json.v1` when a config is upgraded
 
 # 2.1.0
 * Developing

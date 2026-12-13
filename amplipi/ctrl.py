@@ -42,6 +42,9 @@ import amplipi.streams
 from amplipi.eeprom import EEPROM, BoardType, find_boards
 from amplipi import auth
 from amplipi import defaults
+from amplipi import migrations
+import json
+import shutil
 import traceback
 
 from amplipi.streams.base_streams import PersistentStream, InvalidStreamField
@@ -191,8 +194,11 @@ class Api:
     self.backup_config_file = settings.config_file + '.bak'
     self.config_file_valid = True  # initially we assume the config file is valid
     errors = []
+    migrated_from: Optional[int] = None  # old config version, if the loaded config was upgraded
     if config:
-      self.status = config
+      # an uploaded config may be from an old release: its version defaults to 1 when it was left out
+      raw = json.loads(config.json(exclude_none=True))
+      self.status = models.Status.parse_obj(migrations.migrate(raw, self.is_streamer))
       loaded_config = True
     else:
       # try to load the config file or its backup
@@ -201,8 +207,17 @@ class Api:
       for cfg_path in config_paths:
         try:
           if os.path.exists(cfg_path):
-            self.status = models.Status.parse_file(cfg_path)
+            with open(cfg_path, encoding='utf-8') as cfg_file:
+              raw = json.load(cfg_file)
+            self.status = models.Status.parse_obj(migrations.migrate(raw, self.is_streamer))
             loaded_config = True
+            if raw.get('version', 1) < self.status.version:
+              migrated_from = raw.get('version', 1)
+              try:
+                # keep the pre-migration file around, save() only keeps the last good one
+                shutil.copyfile(cfg_path, f'{self.config_file}.v{migrated_from}')
+              except OSError:
+                logger.exception('Error backing up the config before migrating it')
             break
           errors.append(f'config file "{cfg_path}" does not exist')
         except Exception as exc:
@@ -285,8 +300,8 @@ class Api:
       if zone is None and self._rt.exists(zid):
         added_zone = True
         self.status.zones.append(models.Zone(id=zid, name=f'Zone {zid+1}'))
-    # save new config if zones were added
-    if added_zone:
+    # save new config if zones were added or the config was migrated
+    if added_zone or migrated_from is not None:
       self.save()
 
     # populate mute_all preset with all zones
@@ -300,35 +315,6 @@ class Api:
 
     # configure Aux and SPDIF
     utils.configure_inputs()
-
-    if not self.is_streamer:
-      # add any missing RCA stream, mostly used to migrate old configs where rca inputs were not streams
-      for rca_id in defaults.RCAs:
-        sid, stream = utils.find(self.status.streams, rca_id)
-        if sid is None:
-          idx = rca_id - defaults.RCAs[0]
-          # try to use the old name in the source if it was renamed from the default name of 1-4
-          input_name = f'Input {idx + 1}'
-          try:
-            src_name = self.status.sources[idx].name
-            if not src_name.isdigit():
-              input_name = src_name
-          except Exception as e:
-            logger.exception(f'Error discovering old source name for conversion to RCA stream: {e}')
-            logger.info(f'- Defaulting name to: {input_name}')
-          rca_stream = models.Stream(id=rca_id, name=input_name, type='rca', index=idx)
-          self.status.streams.insert(idx, rca_stream)
-
-    # make sure the config file contains the aux stream
-    has_aux_stream = False
-    for stream in self.status.streams:
-      if stream.type == "aux":
-        has_aux_stream = True
-        break
-
-    if not has_aux_stream:
-      # insert aux stream in appropriate place
-      self.status.streams.insert(0, models.Stream(id=defaults.AUX_STREAM_ID, type="aux", name="Aux"))
 
     # configure all streams into a known state
     self.streams: Dict[int, amplipi.streams.AnyStream] = {}
@@ -377,23 +363,6 @@ class Api:
       fm_stream.disabled = fm_disabled
     self.sync_stream_info()  # update stream status with potentially updated streams
 
-    # configure all sources so that they are in a known state
-    # only models.MAX_SOURCES are supported, keep the config from adding extra
-    # this helps us transition from weird and experimental configs
-    try:
-      self.status.sources[:] = self.status.sources[0:models.MAX_SOURCES]
-    except Exception:
-      logger.exception('Error configuring sources: using all defaults')
-      self.status.sources[:] = [models.Source(id=i, name=f'Input {i+1}') for i in range(models.MAX_SOURCES)]
-    # populate any missing sources, to match the underlying system's capabilities
-    for sid in range(len(self.status.sources), models.MAX_SOURCES):
-      logger.warning(f'Error: missing source {sid}, inserting default source')
-      self.status.sources.insert(sid, models.Source(id=sid, name=f'Input {sid+1}'))
-    # sequentially number sources if necessary
-    for sid, src in enumerate(self.status.sources):
-      if src.id != sid:
-        logger.info(f'Error: source at index {sid} is not sequentially numbered, fixing')
-        src.id = sid
     # configure all of the sources, now that they are layed out as expected
     for src in self.status.sources:
       if src.id is not None:

@@ -8,9 +8,11 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -383,5 +385,65 @@ func TestClientsStore(t *testing.T) {
 	}
 	if err := c.Remove("nope", ""); err == nil {
 		t.Fatal("missing key")
+	}
+}
+
+// Requests signed by the Python libraries the web app uses (http-message-signatures and cryptography), made by
+// testdata/gen_python_fixtures.py, verify with the same Verifier.
+func TestPythonFixtures(t *testing.T) { testFixtures(t, "../testdata/python-fixtures.json", 3) }
+
+// Requests signed by the page's JavaScript signer (testdata/gen_js_fixtures.mjs) verify too.
+func TestJSSignerFixtures(t *testing.T) { testFixtures(t, "../testdata/js-fixtures.json", 2) }
+
+func testFixtures(t *testing.T, file string, min int) {
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixtures []struct {
+		Name      string            `json:"name"`
+		Alg       string            `json:"alg"`
+		KeyID     string            `json:"key_id"`
+		PublicKey string            `json:"public_key"`
+		Method    string            `json:"method"`
+		URL       string            `json:"url"`
+		Body      string            `json:"body"`
+		Created   int64             `json:"created"`
+		Headers   map[string]string `json:"headers"`
+	}
+	if err := json.Unmarshal(raw, &fixtures); err != nil || len(fixtures) < min {
+		t.Fatal(err, len(fixtures))
+	}
+	for _, f := range fixtures {
+		t.Run(f.Name, func(t *testing.T) {
+			cl, _ := OpenClients(t.TempDir())
+			c, err := cl.Add("python", f.Alg, f.PublicKey, "ssh")
+			if err != nil || c.ID != f.KeyID {
+				t.Fatalf("the key id is the fingerprint of the key: %v %q vs %q", err, c.ID, f.KeyID)
+			}
+			now := time.Unix(f.Created, 0).Add(10 * time.Second)
+			mk := func(body string) *http.Request {
+				req := httptest.NewRequest(f.Method, f.URL, strings.NewReader(body))
+				for k, v := range f.Headers {
+					req.Header.Set(k, v)
+				}
+				return req
+			}
+			v := &Verifier{Clients: cl, Nonces: NewNonceCache(func() time.Time { return now }), Now: func() time.Time { return now }}
+			if _, err := v.Verify(mk(f.Body), "1.2.3.4", false); err != nil {
+				t.Fatalf("a request signed by Python does not verify: %v", err)
+			}
+			if _, err := v.Verify(mk(f.Body), "1.2.3.4", false); err == nil {
+				t.Fatal("replay accepted")
+			}
+			v.Nonces = NewNonceCache(func() time.Time { return now })
+			if _, err := v.Verify(mk(f.Body+" "), "1.2.3.4", false); err == nil {
+				t.Fatal("changed body accepted")
+			}
+			v.Now = func() time.Time { return now.Add(10 * time.Minute) }
+			if _, err := v.Verify(mk(f.Body), "1.2.3.4", false); err == nil {
+				t.Fatal("old request accepted")
+			}
+		})
 	}
 }

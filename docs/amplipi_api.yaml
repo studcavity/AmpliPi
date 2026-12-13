@@ -105,6 +105,46 @@ paths:
                 debug: null
                 environment: null
                 version: null
+  /healthcheck:
+    get:
+      tags:
+      - status
+      summary: Healthcheck
+      description: 'Unauthenticated health report used by the host''s updater: 200
+        when all critical checks pass, 503 otherwise. Writes nothing.'
+      operationId: healthcheck_healthcheck_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthCheck'
+              examples:
+              - checks:
+                  config:
+                    critical: true
+                    detail: ''
+                    ok: true
+                  controller:
+                    critical: true
+                    detail: ''
+                    ok: true
+                  hardware:
+                    critical: true
+                    detail: not expected
+                    ok: true
+                  preamps:
+                    critical: false
+                    detail: last I2C success 12s ago
+                    ok: true
+                  streams:
+                    critical: false
+                    detail: ''
+                    ok: true
+                status: ok
+                uptime_s: 1234.5
+                version: 2.3.0
   /api/:
     get:
       tags:
@@ -11126,6 +11166,73 @@ components:
           title: Detail
       type: object
       title: HTTPValidationError
+    HealthCheck:
+      properties:
+        status:
+          type: string
+          title: Status
+        version:
+          type: string
+          title: Version
+        uptime_s:
+          type: number
+          title: Uptime S
+        checks:
+          additionalProperties:
+            $ref: '#/components/schemas/HealthCheckItem'
+          type: object
+          title: Checks
+      type: object
+      required:
+      - status
+      - version
+      - uptime_s
+      - checks
+      title: HealthCheck
+      description: 'Response from /healthcheck '
+      x_examples:
+      - checks:
+          config:
+            critical: true
+            detail: ''
+            ok: true
+          controller:
+            critical: true
+            detail: ''
+            ok: true
+          hardware:
+            critical: true
+            detail: not expected
+            ok: true
+          preamps:
+            critical: false
+            detail: last I2C success 12s ago
+            ok: true
+          streams:
+            critical: false
+            detail: ''
+            ok: true
+        status: ok
+        uptime_s: 1234.5
+        version: 2.3.0
+    HealthCheckItem:
+      properties:
+        ok:
+          type: boolean
+          title: Ok
+        critical:
+          type: boolean
+          title: Critical
+        detail:
+          type: string
+          title: Detail
+          default: ''
+      type: object
+      required:
+      - ok
+      - critical
+      title: HealthCheckItem
+      description: 'Result of one /healthcheck check '
     Info:
       properties:
         version:

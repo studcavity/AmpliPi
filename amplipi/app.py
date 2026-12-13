@@ -40,6 +40,10 @@ import urllib.request  # For custom album art size
 from functools import lru_cache
 import asyncio
 import json
+import time
+import shutil
+import threading
+from concurrent.futures import ThreadPoolExecutor, Future, TimeoutError as FutureTimeout
 import yaml
 import pathlib
 from subprocess import Popen
@@ -648,6 +652,121 @@ def debug() -> models.DebugResponse:
   except Exception as e:
     logging.exception(f"couldn't load debug file: {e}")
     return models.DebugResponse()
+
+
+# /healthcheck: every check runs on its own single worker so a hung check holds one thread, never one per request
+_HC_TIMEOUT_S = 2.0
+_HC_MIN_FREE_BYTES = 1024 * 1024
+_HC_PREAMP_STALE_S = 120.0
+_HC_LOG_INTERVAL_S = 60.0
+_hc_workers: Dict[str, ThreadPoolExecutor] = {}
+_hc_pending: Dict[str, Future] = {}
+_hc_last_log: Dict[str, float] = {}
+_hc_lock = threading.Lock()
+
+
+def _hc_controller() -> models.HealthCheckItem:
+  get_ctrl().get_state()
+  return models.HealthCheckItem(ok=True, critical=True)
+
+
+def _hc_hardware() -> models.HealthCheckItem:
+  if os.environ.get('AMPLIPI_EXPECT_HW', '').lower() != 'true':
+    return models.HealthCheckItem(ok=True, critical=True, detail='not expected')
+  ctrl = get_ctrl()
+  bus = getattr(getattr(ctrl._rt, '_bus', None), 'bus', None)  # pylint: disable=protected-access
+  if ctrl._mock_hw or bus is None:  # pylint: disable=protected-access
+    return models.HealthCheckItem(ok=False, critical=True, detail='hardware expected but running in mock mode')
+  return models.HealthCheckItem(ok=True, critical=True)
+
+
+def _hc_preamps() -> models.HealthCheckItem:
+  # reads a timestamp only, no I2C traffic
+  preamps = getattr(get_ctrl()._rt, '_bus', None)  # pylint: disable=protected-access
+  if getattr(preamps, 'bus', None) is None:
+    return models.HealthCheckItem(ok=True, critical=False, detail='mock')
+  last_ok = getattr(preamps, 'last_ok', None)
+  if last_ok is None:
+    return models.HealthCheckItem(ok=False, critical=False, detail='no successful I2C transaction yet')
+  age = time.monotonic() - last_ok
+  return models.HealthCheckItem(ok=age <= _HC_PREAMP_STALE_S, critical=False, detail=f'last I2C success {age:.0f}s ago')
+
+
+def _hc_config() -> models.HealthCheckItem:
+  ctrl = get_ctrl()
+  cfg_dir = os.path.dirname(os.path.abspath(ctrl.config_file))
+  problems = []
+  if not os.path.isdir(cfg_dir) or not os.access(cfg_dir, os.W_OK):
+    problems.append('config directory not writable')
+  elif shutil.disk_usage(cfg_dir).free < _HC_MIN_FREE_BYTES:
+    problems.append('less than 1 MiB free')
+  if ctrl._last_save_error is not None:  # pylint: disable=protected-access
+    problems.append(f'last save failed: {ctrl._last_save_error}')  # pylint: disable=protected-access
+  return models.HealthCheckItem(ok=not problems, critical=True, detail='; '.join(problems))
+
+
+def _hc_streams() -> models.HealthCheckItem:
+  # shortcut: no stream sets an error state today ('error'/'failed' are the expected names), update when one does
+  bad = [f'{sid}:{state}' for sid, stream in list(get_ctrl().streams.items())
+         if (state := getattr(stream, 'state', None)) in ('error', 'failed')]
+  return models.HealthCheckItem(ok=not bad, critical=False, detail=','.join(bad))
+
+
+_HC_CHECKS: Dict[str, Callable[[], models.HealthCheckItem]] = {
+  'controller': _hc_controller,
+  'hardware': _hc_hardware,
+  'preamps': _hc_preamps,
+  'config': _hc_config,
+  'streams': _hc_streams,
+}
+_HC_CRITICAL = {'controller': True, 'hardware': True, 'preamps': False, 'config': True, 'streams': False}
+
+
+def _hc_failed(name: str, detail: str) -> models.HealthCheckItem:
+  now = time.monotonic()
+  if now - _hc_last_log.get(name, -_HC_LOG_INTERVAL_S) >= _HC_LOG_INTERVAL_S:
+    _hc_last_log[name] = now
+    logging.warning(f'healthcheck {name} failed: {detail}')
+  return models.HealthCheckItem(ok=False, critical=_HC_CRITICAL[name], detail=detail)
+
+
+def _run_health_checks() -> Dict[str, models.HealthCheckItem]:
+  """ Run all checks in parallel, each limited to _HC_TIMEOUT_S """
+  futures: Dict[str, Future] = {}
+  results: Dict[str, models.HealthCheckItem] = {}
+  with _hc_lock:
+    for name, fn in _HC_CHECKS.items():
+      pending = _hc_pending.get(name)
+      if pending is not None and not pending.done():
+        results[name] = _hc_failed(name, 'timeout (still running)')
+        continue
+      worker = _hc_workers.setdefault(name, ThreadPoolExecutor(max_workers=1, thread_name_prefix=f'hc-{name}'))
+      futures[name] = _hc_pending[name] = worker.submit(fn)
+  deadline = time.monotonic() + _HC_TIMEOUT_S
+  for name, fut in futures.items():
+    try:
+      item = fut.result(timeout=max(0.0, deadline - time.monotonic()))
+      results[name] = item if item.ok else _hc_failed(name, item.detail)
+    except FutureTimeout:
+      results[name] = _hc_failed(name, 'timeout')
+    except Exception as exc:
+      results[name] = _hc_failed(name, f'{type(exc).__name__}: {exc}')
+  return {name: results[name] for name in _HC_CHECKS}
+
+
+@app.get('/healthcheck', tags=['status'])
+def healthcheck(response: Response) -> models.HealthCheck:
+  """ Unauthenticated health report used by the host's updater: 200 when all critical checks pass, 503 otherwise. Writes nothing. """
+  checks = _run_health_checks()
+  failing = any(not c.ok and c.critical for c in checks.values())
+  degraded = any(not c.ok for c in checks.values())
+  if failing:
+    response.status_code = 503
+  return models.HealthCheck(
+    status='failing' if failing else 'degraded' if degraded else 'ok',
+    version=utils.detect_version(),
+    uptime_s=time.monotonic() - get_ctrl()._init_time,  # pylint: disable=protected-access
+    checks=checks)
 
 
 @api.patch("/api/info/alerts/hide", response_model=List[models.Alert])

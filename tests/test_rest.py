@@ -17,6 +17,8 @@ from copy import deepcopy  # copy test config
 # add some random delays to stream commands
 from time import sleep
 import random
+import threading
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -1783,3 +1785,169 @@ def test_alerts(client):
   hidden = amplipi.utils.select_alert(message=message, alerts=rvj)
   assert hidden is not None
   assert hidden.hidden == True
+
+
+# /healthcheck
+
+def _hc_ctrl():
+  return amplipi.app.get_ctrl()
+
+
+def test_healthcheck_ok(client):
+  """ A mock system is healthy """
+  resp = client.get('/healthcheck')
+  assert resp.status_code == 200
+  body = resp.json()
+  assert body['status'] == 'ok'
+  assert body['version'] and body['uptime_s'] >= 0
+  assert set(body['checks']) == {'controller', 'hardware', 'preamps', 'config', 'streams'}
+  assert body['checks']['preamps']['detail'] == 'mock'
+
+
+def test_healthcheck_no_auth(tmp_path, monkeypatch):
+  """ /healthcheck needs no login even when a password is set """
+  from amplipi import auth
+  monkeypatch.setattr(auth, 'USER_CONFIG_DIR', str(tmp_path))
+  monkeypatch.setattr(auth, 'USERS_FILE', str(tmp_path / 'users.json'))
+  (tmp_path / 'users.json').write_text(json.dumps({}), encoding='utf-8')
+  auth.set_password_hash('admin', 'test')
+  try:
+    assert not auth.no_user_passwords_set()
+    config_file = str(tmp_path / 'house.json')
+    with open(config_file, 'w', encoding='utf-8') as cfg_file:
+      cfg_file.write(json.dumps(TEST_CONFIG))
+    c = TestClient(amplipi.app.create_app(mock_ctrl=True, mock_streams=True, config_file=config_file, delay_saves=False))
+    resp = c.get('/healthcheck', follow_redirects=False)
+    assert resp.status_code == 200
+  finally:
+    auth.unset_password_hash('admin')
+
+
+def test_healthcheck_critical_failure(client, monkeypatch):
+  def boom():
+    raise RuntimeError('boom')
+  monkeypatch.setattr(_hc_ctrl(), 'get_state', boom)
+  resp = client.get('/healthcheck')
+  assert resp.status_code == 503
+  assert resp.json()['status'] == 'failing'
+  assert not resp.json()['checks']['controller']['ok']
+
+
+def test_healthcheck_timeout(client, monkeypatch):
+  monkeypatch.setattr(_hc_ctrl(), 'get_state', lambda: sleep(3))
+  start = time.monotonic()
+  resp = client.get('/healthcheck')
+  assert time.monotonic() - start < 5
+  assert resp.status_code == 503
+  assert resp.json()['checks']['controller']['detail'] == 'timeout'
+  sleep(1.2)  # let the worker finish so later tests are not affected
+
+
+def test_healthcheck_save_error(client, monkeypatch):
+  monkeypatch.setattr(_hc_ctrl(), '_last_save_error', 'disk full')
+  resp = client.get('/healthcheck')
+  assert resp.status_code == 503
+  assert not resp.json()['checks']['config']['ok']
+
+
+def test_healthcheck_save_error_recorded(client, monkeypatch):
+  """ A failed save() is recorded and cleared by the next good one """
+  ctrl = _hc_ctrl()
+  monkeypatch.setattr(ctrl, 'config_file', os.path.join(os.path.dirname(ctrl.config_file), 'missing', 'x.json'))
+  ctrl.save()
+  assert ctrl._last_save_error
+  monkeypatch.undo()
+  ctrl.save()
+  assert ctrl._last_save_error is None
+
+
+def test_healthcheck_stream_error_is_not_critical(client, monkeypatch):
+  ctrl = _hc_ctrl()
+  stream = next(iter(ctrl.streams.values()))
+  monkeypatch.setattr(stream, 'state', 'error', raising=False)
+  resp = client.get('/healthcheck')
+  assert resp.status_code == 200
+  assert resp.json()['status'] == 'degraded'
+  assert resp.json()['checks']['streams']['detail'].endswith(':error')
+
+
+def test_healthcheck_no_writes(client):
+  config_dir = os.path.dirname(_hc_ctrl().config_file)
+
+  def snapshot():
+    return {f: os.stat(os.path.join(config_dir, f)).st_mtime_ns for f in os.listdir(config_dir)}
+  before = snapshot()
+  for _ in range(3):
+    assert client.get('/healthcheck').status_code == 200
+  assert snapshot() == before
+
+
+def _fake_rpi(last_ok):
+  from amplipi import rt
+  pre = rt._Preamps.__new__(rt._Preamps)
+  pre.bus = type('Bus', (), {'close': lambda self: None})()
+  pre.last_ok = last_ok
+  fake = rt.Rpi.__new__(rt.Rpi)
+  fake._bus = pre
+  return fake
+
+
+def test_healthcheck_preamp_failure_is_not_critical(client, monkeypatch):
+  monkeypatch.setattr(_hc_ctrl(), '_rt', _fake_rpi(time.monotonic() - 500))
+  resp = client.get('/healthcheck')
+  assert resp.status_code == 200
+  assert resp.json()['status'] == 'degraded'
+  assert not resp.json()['checks']['preamps']['ok']
+  monkeypatch.setattr(_hc_ctrl(), '_rt', _fake_rpi(time.monotonic()))
+  assert client.get('/healthcheck').json()['status'] == 'ok'
+
+
+def test_healthcheck_hw_expected_but_mock(client, monkeypatch):
+  monkeypatch.setenv('AMPLIPI_EXPECT_HW', 'true')
+  resp = client.get('/healthcheck')
+  assert resp.status_code == 503
+  assert not resp.json()['checks']['hardware']['ok']
+  monkeypatch.delenv('AMPLIPI_EXPECT_HW')
+  assert client.get('/healthcheck').status_code == 200
+
+
+def test_healthcheck_hung_check_no_thread_leak(client, monkeypatch):
+  release = threading.Event()
+  monkeypatch.setattr(_hc_ctrl(), 'get_state', lambda: release.wait())
+  try:
+    client.get('/healthcheck')  # first call may start the single worker
+    before = threading.active_count()
+    for _ in range(5):
+      resp = client.get('/healthcheck')
+      assert resp.status_code == 503
+    assert threading.active_count() <= before + 1
+    assert resp.json()['checks']['controller']['detail'] == 'timeout (still running)'
+  finally:
+    release.set()
+    sleep(0.2)
+
+
+def test_preamps_last_ok(monkeypatch):
+  """ _Preamps.last_ok advances only after a successful bus write """
+  from amplipi import rt
+  pre = rt._Preamps.__new__(rt._Preamps)
+  pre.preamps = {}
+  pre.last_ok = None
+  pre.new_preamp(rt._DEV_ADDRS[0])
+
+  class Bus:
+    fail = False
+
+    def write_byte_data(self, *args):
+      if self.fail:
+        raise OSError('nack')
+  pre.bus = Bus()
+  pre.write_byte_data(rt._DEV_ADDRS[0], 0, 1)
+  assert pre.last_ok is not None
+  first = pre.last_ok
+  pre.bus.fail = True
+  monkeypatch.setattr(rt, 'SMBus', lambda n: pre.bus)
+  monkeypatch.setattr(pre, '_recover_preamps', lambda: False)
+  with pytest.raises(OSError):
+    pre.write_byte_data(rt._DEV_ADDRS[0], 0, 2)
+  assert pre.last_ok == first

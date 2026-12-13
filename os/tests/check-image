@@ -72,10 +72,9 @@ grep -E 'Compression|Filesystem size' "$tmp/sq.txt" | sed 's/^/  /'
 unsquashfs -lln "$tmp/p2" > "$tmp/list.txt"
 grep -q ' squashfs-root/sbin/init ' "$tmp/list.txt" || fail "the root has no /sbin/init"
 ! grep -q ' squashfs-root/var/cache/apk/[^ ]' "$tmp/list.txt" || fail "the root has files under /var/cache/apk"
-for f in etc/amplipi-os-release etc/init.d/amplipi-bridge etc/init.d/amplipi-clock etc/init.d/amplipi-users etc/conf.d/dropbear etc/subuid usr/bin/lxc-start usr/bin/lxcfs usr/sbin/dropbear; do
+for f in etc/amplipi-os-release etc/init.d/amplipi-bridge etc/init.d/amplipi-clock etc/init.d/amplipi-users etc/init.d/amplipi-updater usr/sbin/amplipi-updater etc/udev/rules.d/90-amplipi-container.rules etc/conf.d/dropbear etc/subuid usr/bin/lxc-start usr/bin/lxcfs usr/sbin/dropbear; do
   grep -q " squashfs-root/$f\( \|$\)" "$tmp/list.txt" || fail "the root lacks /$f"
 done
-! grep -q ' squashfs-root/etc/init.d/amplipi-updater' "$tmp/list.txt" || fail "the updater service must not ship before step 07"
 unsquashfs -cat "$tmp/p2" etc/shadow | grep -q '^pi:[!*]' || fail "pi is not locked in /etc/shadow"
 unsquashfs -cat "$tmp/p2" etc/conf.d/dropbear | grep -qF -e '-p 2222 -w' || fail "dropbear is not set to port 2222 without root login"
 ok "p2 is a squashfs with /sbin/init, the host configuration, a locked pi and no apk cache"

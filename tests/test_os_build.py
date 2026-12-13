@@ -86,7 +86,11 @@ def test_initramfs_module_lists():
 def test_rootfs_services_are_executable_and_openrc():
   for f in (OS / 'rootfs/etc/init.d').iterdir():
     assert os.access(f, os.X_OK) and f.read_text(encoding='utf-8').startswith('#!/sbin/openrc-run'), f
-  assert not (OS / 'rootfs/etc/init.d/amplipi-updater').exists(), 'the updater service arrives with its binary in step 07'
+  updater = (OS / 'rootfs/etc/init.d/amplipi-updater').read_text(encoding='utf-8')
+  assert 'supervisor=supervise-daemon' in updater and 'respawn_max=0' in updater and 'RC_RUNLEVEL' in updater
+  assert 'amplipi-updater' in (OS / 'assemble').read_text(encoding='utf-8').split('enable default')[1].splitlines()[0]
+  rules = (OS / 'rootfs/etc/udev/rules.d/90-amplipi-container.rules').read_text(encoding='utf-8')
+  assert all(f'"{g}"' in rules for g in ('100999', '100998', '100997', '100020', '100029', '100046'))
   assert (OS / 'rootfs/etc/doas.d/amplipi.conf').read_text(encoding='utf-8').strip() == 'permit persist :wheel'
   assert '-p 2222 -w' in (OS / 'rootfs/etc/conf.d/dropbear').read_text(encoding='utf-8')
   assert (OS / 'rootfs/etc/subuid').read_text(encoding='utf-8').strip() == 'root:100000:65536'

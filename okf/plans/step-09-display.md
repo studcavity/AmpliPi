@@ -51,11 +51,13 @@ Package `os/updater/display`:
 | Screen | When | Lines |
 |---|---|---|
 | Starting | Once at updater start | `AmpliPi starting`, `OS <version> (<slot>)`, `IP <host br0 IPv4 or "no network">`, `Password <default password>` only while `default_in_use` |
+| Pairing | `POST /api/pair/start` (step 07): 5 min or until used | `Pairing code`, the 8-digit code, `Expires in 5 min` |
+| Key added | A key was enrolled with the code | `Key added: <name>`, `Fingerprint`, the first 16 hex digits of its SHA-256 in two groups of 8; shown for 2 min |
 | Error | Container `no_working_image` or `failing` for 2 min, data partition `DATA_FAILED`/`DATA_MISSING`/`PARTITION_REFUSED`, or a failed OS trial | `Error <code>`, one short reason, `IP ...`, `Settings http://<ip>:5001` |
 
 Error codes: new `H`-prefixed codes (for example `H1` data partition missing, `H2` data partition failed check, `H3` disk layout not recognised, `H4` no working AmpliPi image, `H5` AmpliPi keeps failing, `H6` OS update rolled back). Add them to `docs/manual/EINK_ERROR_CODES.md` with what a user should do.
 
-**Refresh budget.** E-ink: at most 2 full refreshes per boot (Starting plus one Error; a later different error is not shown, but is in `/api/status`). Count in memory. TFT: no cap, but redraw only when content changes.
+**Refresh budget.** E-ink: at most 2 full refreshes per boot (Starting plus one Error; a later different error is not shown, but is in `/api/status`). Count in memory. Pairing and Key added are user-initiated and do not count against the cap; `POST /api/pair/start` is limited to once a minute. While either shows, the updater holds the display (`owner=host`) and hands it back afterwards as in Handoff. With this step the step 07 pairing endpoints stop returning 409. TFT: no cap, but redraw only when content changes.
 
 **Handoff.** `GET /api/display` (from step 07) returns `{"owner": "host"|"container"}`. The updater owns the display at boot. When the container becomes healthy and no Error screen is pending, it calls `Release()` and sets `owner=container`. To show an Error it sets `owner=host`, waits 10 s for the container to let go (the container's display service polls every 5 s), then `Acquire()`s and draws. Owner is in memory, not in state (every boot starts as `host`).
 

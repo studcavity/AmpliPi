@@ -1,7 +1,7 @@
 ---
 type: Playbook
 title: "Step 08: A/B OS updates and liveness"
-description: Specification for installing OS images into the inactive slot (a squashfs partition plus a boot directory), trial boots via tryboot and os_prefix or UEFI BootNext, commit and rollback rules, the watchdog armed from the initramfs, and the Incus database snapshot.
+description: Specification for installing OS images into the inactive slot (a squashfs partition plus a boot directory), trial boots via tryboot and os_prefix or UEFI BootNext, commit and rollback rules, the watchdog armed from the initramfs, and no container state to restore (plain LXC keeps none across OS versions).
 tags: [plan, updater, a-b, tryboot, uefi]
 status: draft
 sources:
@@ -42,9 +42,8 @@ OS releases are tagged `os/<semver>` (step 10). Asset: `amplipi-os-<version>-<ar
 2. Inactive slot: `b` (partition 3, directory `slot_b/`) if booted `a`, else `a` (partition 2, `slot_a/`). Refuse unless the disk still matches step 06's `DONE` layout and partition 1 passes a read-only check (`fsck.vfat -n`).
 3. Root filesystem: write `rootfs.squashfs` to the inactive partition (`dd`-style copy with `O_DIRECT` or `fsync`), then read back the written length and compare its SHA-256 with `MANIFEST.sha256`.
 4. Boot files: remount partition 1 read-write; extract `boot/` into `slot_<x>.new/`; place it as step 05 describes (`cmdline-<x>.txt` to `cmdline.txt` with `@DISKID@` replaced by `amplipi.diskid` **from `/proc/cmdline`**, review B1; or `amplipi-<x>.efi` to `amplipi.efi`); `fsync` every file; compare every file with `MANIFEST.sha256`; remove the old `slot_<x>/` and rename `slot_<x>.new/` to it; `fsync` the directory; remount read-only. The committed slot's directory and the shared files are never touched.
-5. **Incus database snapshot** (review B3: Incus schema upgrades are one-way, and an older `incusd` refuses a newer schema): stop the container (60 s, then force), stop `incusd`, copy `/var/lib/incus/database/` to `/var/lib/amplipi-updater/incus-db-before-trial/` (replacing an older copy), `fsync`.
-6. Record in state: `{"os_trial": {"version", "slot", "from_version", "started_at": null, "attempts": 0}}`, and the slot's `MANIFEST.sha256` contents under `slot_manifests.<x>` (step 12 checks a slot against it before rolling back to it).
-7. Arm the trial and reboot:
+5. Record in state: `{"os_trial": {"version", "slot", "from_version", "started_at": null, "attempts": 0}}`, and the slot's `MANIFEST.sha256` contents under `slot_manifests.<x>` (step 12 checks a slot against it before rolling back to it).
+6. Stop the container (60 s, then force), then arm the trial and reboot. No container state needs a snapshot (review B3 is resolved by plain LXC: the updater regenerates the LXC configuration at each start, and the instance directories are the same for every OS version):
    * arm64: `config.txt`'s `[tryboot]` section already names the other slot; reboot with `"0 tryboot"` via the `reboot(2)` syscall (`LINUX_REBOOT_CMD_RESTART2`; `syscall.Syscall6` in the standard library). The firmware boots the `[tryboot]` `os_prefix` once.
    * x86_64: ensure boot entries exist (`efibootmgr --create --disk <disk> --part 1 --label "AmpliPi A|B" --loader '\slot_a\amplipi.efi'|'\slot_b\amplipi.efi'`, created once and recorded by number in state; recreate if missing), `efibootmgr --bootnext <entry for the inactive slot>`, then a normal reboot.
 
@@ -58,30 +57,28 @@ On start, if this is a trial:
 
 1. Open `/dev/watchdog` with a 60 s timeout (taking over from the initramfs) and keep it fed from the main loop only while the trial is progressing; a hung system resets and boots the committed slot.
 2. Increment `attempts` in state. If `attempts > 1` (we already tried and came back here, which should not happen with one-shot trials), treat as failed.
-3. Within 10 min (deadline from boot), require: the updater's own `/healthcheck` checks pass (`data`, `incus`, `network`), **and** the last known-good container version (from state) reaches healthy. Using the known-good image means a failure is the OS's fault, not the app's.
-4. Pass: commit, then clear `os_trial`, keep the Incus database snapshot renamed to `incus-db-before-os-<new version>/` (only the newest is kept; step 12's manual OS rollback needs it), record in state the new OS version as known-good and each slot's version (`slots: {"a": ..., "b": ...}`), stop feeding the watchdog cleanly (magic close `V`).
+3. Within 10 min (deadline from boot), require: the updater's own `/healthcheck` checks pass (`data`, `network`), **and** the last known-good container version (from state) reaches healthy. Using the known-good image means a failure is the OS's fault, not the app's.
+4. Pass: commit, then clear `os_trial`, record in state the new OS version as known-good and each slot's version (`slots: {"a": ..., "b": ...}`), stop feeding the watchdog cleanly (magic close `V`).
    * arm64 commit: regenerate `config.txt` from the new slot's `config-hw.txt` with `[all] os_prefix=<new>/` and `[tryboot] os_prefix=<old>/`: write `config.txt.tmp`, `fsync`, keep the previous file as `config.bak`, rename the temporary file over `config.txt`, `fsync` the directory, read it back, then delete `config.bak`. FAT has no atomic rename: use what the CM3+ go/no-go (step 05 item 3) recorded about a missing or truncated `config.txt`, and document the recovery.
    * x86_64 commit: `efibootmgr --bootorder <new>,<old>,<rest>`; copy the new slot's `amplipi.efi` to `EFI/BOOT/BOOTX64.EFI` (same temporary-file-and-rename pattern) so the removable-media fallback boots the committed slot.
    * Both, last: write `amplipi/committed` (same pattern).
-5. Fail or deadline: record the failure (version, reason) in state on the data partition, blacklist that OS version, set `incus_db_restore_pending` in state, and reboot normally: the committed slot boots.
-
-**Restoring the Incus database.** `/etc/init.d/amplipi-incus-restore` (new, in `os/rootfs`, runs before `incusd`): if state says `incus_db_restore_pending` and the snapshot exists, replace `/var/lib/incus/database/` with it, clear the flag, and log it. It runs on the committed (old) slot, so the old `incusd` opens the schema it knows. Containers and volumes live outside the database directory and are untouched.
+5. Fail or deadline: record the failure (version, reason) in state on the data partition, blacklist that OS version, and reboot normally: the committed slot boots.
 
 On the next boot of the committed slot, if state shows a failed trial, report it in `/api/status` and on the display (step 09).
 
 # API additions
 
-`POST /api/os/check`, `POST /api/os/apply` (`{"version"}`, optional: newest), `POST /api/os/unblacklist`, the OS case of `POST /api/unverified/apply`, and OS fields in `/api/status` (booted, committed, trial, available, blacklisted, last failure, `needs_os` from step 07).
+All signed (step 07's RFC 9421 profile): `POST /api/os/check`, `POST /api/os/apply` (`{"version"}`, optional: newest), `POST /api/os/unblacklist`, the OS case of `POST /api/unverified/apply`, and OS fields in `/api/status` (booted, committed, trial, available, blacklisted, last failure, `needs_os` from step 07).
 
 # Tests
 
-* Unit: slot selection; refusal cases (trial in progress, layout not `DONE`, `fsck.vfat -n` failure, same version, boot-status not OK); disk id taken from `/proc/cmdline`, not the archive; trial detection; slot placement and commit writes (against a FAT image file mounted via a fake mounter: the committed slot's directory and the shared files are untouched by an install); commit write order (firmware record before `amplipi/committed`); x86_64 `efibootmgr` command sequences with a fake runner; the decision state machine with a fake clock (pass, fail, deadline, attempts > 1); Incus database snapshot and restore-pending handling; `amplipi-wdarm` with a fake device.
-* QEMU (x86_64), `os/tests/ab-qemu`: boot image v1; serve v2 (good) and v3 (its updater exits at start: build with an env flag that makes `os/build` install a failing `amplipi-updater` init script) signed with the test key. Apply v2: the VM reboots into slot B, commits, and after a further reboot still runs v2 from B. Apply v3: trial into A fails, VM returns to B within 12 min, v3 is blacklisted. Also: kill power (`system_reset` from the QEMU monitor) during the v2 trial: VM comes back on the committed slot. Hang the trial in the initramfs (an env flag that makes `trial.sh` sleep forever after arming): the watchdog resets the VM onto the committed slot (`softdog` does not catch kernel hangs, but this hang is in userspace). Incus database: v3 ships a newer schema stub (or, simpler, the test corrupts `/var/lib/incus/database` during the v3 trial); after rollback the snapshot is restored and the container starts.
+* Unit: slot selection; refusal cases (trial in progress, layout not `DONE`, `fsck.vfat -n` failure, same version, boot-status not OK); disk id taken from `/proc/cmdline`, not the archive; trial detection; slot placement and commit writes (against a FAT image file mounted via a fake mounter: the committed slot's directory and the shared files are untouched by an install); commit write order (firmware record before `amplipi/committed`); x86_64 `efibootmgr` command sequences with a fake runner; the decision state machine with a fake clock (pass, fail, deadline, attempts > 1); `amplipi-wdarm` with a fake device.
+* QEMU (x86_64), `os/tests/ab-qemu`: boot image v1; serve v2 (good) and v3 (its updater exits at start: build with an env flag that makes `os/build` install a failing `amplipi-updater` init script) signed with the test key. Apply v2: the VM reboots into slot B, commits, and after a further reboot still runs v2 from B. Apply v3: trial into A fails, VM returns to B within 12 min, v3 is blacklisted. Also: kill power (`system_reset` from the QEMU monitor) during the v2 trial: VM comes back on the committed slot. Hang the trial in the initramfs (an env flag that makes `trial.sh` sleep forever after arming): the watchdog resets the VM onto the committed slot (`softdog` does not catch kernel hangs, but this hang is in userspace). After the v3 rollback the container starts on v2 with its config intact.
 * Hardware (document in `os/HARDWARE_TEST.md`; state whether run): the same good/bad flow on a CM3+ with `tryboot` and `os_prefix`, including pulling power during the `config.txt` rewrite.
 
 # Deliverables
 
-`os/updater/osupdate` package and wiring, `cmd/amplipi-wdarm` and `os/initramfs/trial.sh`, `/etc/init.d/amplipi-incus-restore`, watchdog module config in `os/rootfs`, `os/tests/ab-qemu`, `os/HARDWARE_TEST.md` additions. `CHANGELOG.md` (`Updates`: A/B OS updates with automatic rollback). OKF: host updater page (OS updates, trial rules) and the plan.
+`os/updater/osupdate` package and wiring, `cmd/amplipi-wdarm` and `os/initramfs/trial.sh`, watchdog module config in `os/rootfs`, `os/tests/ab-qemu`, `os/HARDWARE_TEST.md` additions. `CHANGELOG.md` (`Updates`: A/B OS updates with automatic rollback). OKF: host updater page (OS updates, trial rules) and the plan.
 
 # Acceptance criteria
 
@@ -89,7 +86,7 @@ On the next boot of the committed slot, if state shows a failed trial, report it
 - [ ] Nothing commits unless the updater's checks and the known-good container are healthy.
 - [ ] An install writes only the inactive slot's partition and its directory on p1; a commit writes only `config.txt` (or `BootOrder` and the fallback loader) and `amplipi/committed`.
 - [ ] A hang anywhere in a trial, including the initramfs, ends on the committed slot.
-- [ ] A failed trial restores the Incus database snapshot before the old `incusd` starts.
+- [ ] After a failed trial the old OS starts the container with no restore step.
 
 # Out of scope
 

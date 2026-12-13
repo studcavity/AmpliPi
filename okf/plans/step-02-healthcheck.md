@@ -109,7 +109,7 @@ Run `scripts/test` (ruff, mypy, pytest) and `scripts/check_api_spec`.
 
 # Out of scope
 
-The updater's own `/healthcheck` (step 07). Checking the updater, Incus or the host from inside the container.
+The updater's own `/healthcheck` (step 07). Checking the updater, LXC or the host from inside the container.
 
 [^app]: amplipi/app.py
 [^ctrl]: amplipi/ctrl.py

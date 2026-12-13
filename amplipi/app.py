@@ -713,7 +713,7 @@ def add_response_examples(openapi_schema, route: APIRoute) -> None:
   if route.path in ['/api/zones', '/api/groups', '/api/sources', '/api/streams', '/api/presets']:
     if 'get' in openapi_schema['paths'][route.path]:
       piece = route.path.replace('/api/', '')
-      example_status = list(models.Status.Config.schema_extra['x_examples'].values())[0]['value']
+      example_status = list(models.Status.model_json_schema()['x_examples'].values())[0]['value']
       openapi_schema['paths'][route.path]['get']['responses']['200'][
         'content']['application/json']['example'] = {piece: example_status[piece]}
 
@@ -754,6 +754,17 @@ def add_example_params(openapi_schema, route: APIRoute) -> None:
         for param in path_method['parameters']:
           if param['name'] == xid_param:
             param['examples'] = live_examples
+
+
+def api_routes(routes=None) -> List[APIRoute]:
+  """ All APIRoutes of the app, including those of included routers (which newer FastAPI wraps in an _IncludedRouter; no prefixes are used) """
+  found: List[APIRoute] = []
+  for route in app.routes if routes is None else routes:
+    if isinstance(route, APIRoute):
+      found.append(route)
+    elif hasattr(route, 'original_router'):
+      found.extend(api_routes(route.original_router.routes))
+  return found
 
 
 def generate_openapi_spec(add_test_docs=True):
@@ -807,18 +818,16 @@ def generate_openapi_spec(add_test_docs=True):
     'url': 'https://github.com/micro-nova/AmpliPi/blob/main/COPYING',
   }
 
-  # Manually add examples present in pydancticModel.schema_extra into openAPI schema
-  for route in app.routes:
-    if isinstance(route, APIRoute):
-      add_creation_examples(openapi_schema, route)
-      add_response_examples(openapi_schema, route)
+  # Manually add examples present in pydantic Model json_schema_extra into openAPI schema
+  for route in api_routes():
+    add_creation_examples(openapi_schema, route)
+    add_response_examples(openapi_schema, route)
 
   if not add_test_docs:
     return openapi_schema
 
-  for route in app.routes:
-    if isinstance(route, APIRoute):
-      add_example_params(openapi_schema, route)
+  for route in api_routes():
+    add_example_params(openapi_schema, route)
 
   return openapi_schema
 

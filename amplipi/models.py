@@ -27,7 +27,7 @@ from enum import Enum
 from pathlib import Path
 import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.fields import FieldInfo
 from pydantic_settings import BaseSettings
 
@@ -184,8 +184,7 @@ class SourceInfo(BaseModel):
 class Source(Base):
   """ An audio source """
   input: str = fields.AudioInput
-  info: Optional[SourceInfo] = Field(default=None,
-    description='Additional info about the current audio playing from the stream (generated during playback)')
+  info: Optional[SourceInfo] = Field(default=None, description='Additional info about the current audio playing from the stream (generated during playback)')
 
   def get_stream(self) -> Optional[int]:
     """ Get a source's connected stream if any """
@@ -203,8 +202,7 @@ class Source(Base):
     update.pop('id')
     return SourceUpdate.parse_obj(update)
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'x_examples': {
         'stream connected': {
           'value': {
@@ -246,15 +244,14 @@ class Source(Base):
           }
         },
       }
-    }
+  })
 
 
 class SourceUpdate(BaseUpdate):
   """ Partial reconfiguration of an audio Source """
   input: Optional[str] = optional(fields.AudioInput)
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'x_examples': {
         'Update Input to RCA Input 2': {
           'value': {'input': 'stream=997'}
@@ -266,7 +263,7 @@ class SourceUpdate(BaseUpdate):
           'value': {'input': 'stream=1004'}
         },
       }
-    }
+  })
 
 
 class BrowsableItem(BaseModel):
@@ -281,8 +278,7 @@ class BrowsableItem(BaseModel):
 class BrowsableItemResponse(BaseModel):
   items: List[BrowsableItem]
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'x_examples': {
         'Pandora stream': {
           'value': {
@@ -315,7 +311,7 @@ class BrowsableItemResponse(BaseModel):
           }
         }
       }
-    }
+  })
 
 
 class SourceUpdateWithId(SourceUpdate):
@@ -346,8 +342,7 @@ class Zone(Base):
     update.pop('id')
     return ZoneUpdate.parse_obj(update)
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'x_examples': {
         'Living Room': {
           'value': {
@@ -374,7 +369,7 @@ class Zone(Base):
           }
         },
       }
-    }
+  })
 
 
 class ZoneUpdate(BaseUpdate):
@@ -388,8 +383,7 @@ class ZoneUpdate(BaseUpdate):
   vol_max: Optional[int] = optional(fields.VolumeMax)
   disabled: Optional[bool] = optional(fields.Disabled)
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'x_examples': {
         'Change name': {
           'value': {
@@ -433,7 +427,7 @@ class ZoneUpdate(BaseUpdate):
           }
         }
       },
-    }
+  })
 
 
 class ZoneUpdateWithId(ZoneUpdate):
@@ -454,8 +448,7 @@ class MultiZoneUpdate(BaseModel):
   groups: Optional[List[int]] = optional(fields.Groups)
   update: ZoneUpdate
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'x_examples': {
         'Connect all zones to source 1': {
           'value': {
@@ -482,7 +475,7 @@ class MultiZoneUpdate(BaseModel):
           }
         },
       },
-    }
+  })
 
 
 class Group(Base):
@@ -501,8 +494,7 @@ class Group(Base):
     update.pop('id')
     return GroupUpdate.parse_obj(update)
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'creation_examples': {
         'Upstairs Group': {
           'value': {
@@ -537,7 +529,7 @@ class Group(Base):
           }
         }
       },
-    }
+  })
 
 
 class GroupUpdate(BaseUpdate):
@@ -548,8 +540,7 @@ class GroupUpdate(BaseUpdate):
   vol_delta: Optional[int] = optional(fields.GroupVolume)
   vol_f: Optional[float] = optional(fields.GroupVolumeF)
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'x_examples': {
         'Rezone group': {
           'value': {
@@ -583,7 +574,7 @@ class GroupUpdate(BaseUpdate):
           }
         }
       },
-    }
+  })
 
 
 class GroupUpdateWithId(GroupUpdate):
@@ -625,8 +616,7 @@ class Stream(Base):
   token: Optional[str] = Field(default=None, description='Plexamp token for server.json')
   server: Optional[str] = Field(default=None, description='Server url')
   index: Optional[int] = Field(default=None, description='RCA index')
-  disabled: Optional[bool] = Field(default=None,
-    description="Soft disable use of this stream. It won't be shown as a selectable option")
+  disabled: Optional[bool] = Field(default=None, description="Soft disable use of this stream. It won't be shown as a selectable option")
   ap2: Optional[bool] = Field(default=None, description='Is Airplay stream AirPlay2?')
   port: Optional[int] = Field(default=None, description='Port used by LMS server for metadata listening')
   browsable: Optional[bool] = Field(default=None, description='Can this stream be browsed?')
@@ -634,8 +624,7 @@ class Stream(Base):
   has_pause: Optional[bool] = Field(default=None, description='This stream can be paused, only used on FilePlayers')
   # add examples for each type of stream
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'creation_examples': {
         'Add Beatles Internet Radio Station': {
           'value': {
@@ -790,7 +779,7 @@ class Stream(Base):
           }
         },
       }
-    }
+  })
 
 
 @lru_cache(1)
@@ -811,15 +800,13 @@ class StreamUpdate(BaseUpdate):
   freq: Optional[str] = None
   server: Optional[str] = None
   ap2: Optional[bool] = Field(default=None, description='Is Airplay stream AirPlay2?')
-  disabled: Optional[bool] = Field(default=None,
-    description="Soft disable use of this stream. It won't be shown as a selectable option")
+  disabled: Optional[bool] = Field(default=None, description="Soft disable use of this stream. It won't be shown as a selectable option")
   port: Optional[int] = Field(default=None, description='Port used by LMS server for metadata listening')
   temporary: Optional[bool] = None
   timeout: Optional[str] = None
   has_pause: Optional[bool] = None
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'x_examples': {
         'Change account info': {
           'value': {
@@ -843,7 +830,7 @@ class StreamUpdate(BaseUpdate):
           }
         }
       },
-    }
+  })
 
 
 class StreamCommand(str, Enum):
@@ -881,8 +868,7 @@ class Preset(Base):
   commands: Optional[List[Command]] = None
   last_used: Union[int, None] = None
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'creation_examples': {
         'Add Mute All': {
           'value': {
@@ -918,7 +904,7 @@ class Preset(Base):
           }
         }
       }
-    }
+  })
 
 
 class PresetUpdate(BaseUpdate):
@@ -930,8 +916,7 @@ class PresetUpdate(BaseUpdate):
   state: Optional[PresetState] = None
   commands: Optional[List[Command]] = None
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'x_examples': {
         'Only mute some': {
           'value': {
@@ -947,14 +932,13 @@ class PresetUpdate(BaseUpdate):
           }
         }
       }
-    }
+  })
 
 
 class BrowserSelection(BaseModel):
   item: str = Field(description="Identifier of piece of media in browser to play")
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'x_examples': {
         'Select the Music Directory': {
           'value': {
@@ -962,7 +946,7 @@ class BrowserSelection(BaseModel):
           }
         }
       }
-    }
+  })
 
 
 class Announcement(BaseModel):
@@ -977,8 +961,7 @@ class Announcement(BaseModel):
   zones: Optional[List[int]] = optional(fields.Zones)
   groups: Optional[List[int]] = optional(fields.Groups)
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'x_examples': {
         'Make NASA Announcement': {
           'value': {
@@ -986,7 +969,7 @@ class Announcement(BaseModel):
           }
         }
       }
-    }
+  })
 
 
 class PlayMedia(BaseModel):
@@ -999,8 +982,7 @@ class PlayMedia(BaseModel):
   vol_f: Optional[float] = Field(default=None, ge=MIN_VOL_F, le=MAX_VOL_F, description="Output Volume (float)")
   source_id: int = Field(ge=0, le=MAX_SOURCES - 1, description='Source to play media with')
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'x_examples': {
         'Play The Entertainer by Scott Joplin, Arranged by Kevin MacLeod': {
           'value': {
@@ -1009,7 +991,7 @@ class PlayMedia(BaseModel):
           }
         }
       }
-    }
+  })
 
 
 class FirmwareInfo(BaseModel):
@@ -1041,8 +1023,7 @@ class Alert(BaseModel):
   def expired(self) -> bool:  # Used to limit alerts to have only a single instance per week. If the state that caused the alert is still valid after a week, the same alert will be made.
     return (datetime.datetime.now(datetime.timezone.utc) - self.timestamp) > datetime.timedelta(weeks=1)
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'x_examples': {
         'Example Alert': {
           'value': {
@@ -1053,7 +1034,7 @@ class Alert(BaseModel):
           }
         },
       }
-    }
+  })
 
 
 class Info(BaseModel):
@@ -1078,8 +1059,7 @@ class Info(BaseModel):
   connected_drives: List[str] = Field(default=[], description='A list of all external drives connected')
   global_alerts: List[Alert] = Field(default=[], description='A list of alerts to be shown to all users via the frontend global alert bar')
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'x_examples': {
         "System info": {
           'value': {
@@ -1106,7 +1086,7 @@ class Info(BaseModel):
           }
         }
       }
-    }
+  })
 
 
 class Status(BaseModel):
@@ -1120,8 +1100,7 @@ class Status(BaseModel):
   presets: List[Preset] = []
   info: Optional[Info] = None
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'x_examples': {
         "Status of Jason's AmpliPi": {
           'value': {
@@ -1446,7 +1425,7 @@ class Status(BaseModel):
 
         }
       }
-    }
+  })
 
 
 class AppSettings(BaseSettings):
@@ -1464,8 +1443,7 @@ class DebugResponse(BaseModel):
   version: Optional[str] = None
   environment: Optional[str] = None
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'x_examples': [
         {
           "debug": "true",
@@ -1480,15 +1458,14 @@ class DebugResponse(BaseModel):
           "environment": None
         }
       ]
-    }
+  })
 
 
 class PlayItemResponse(BaseModel):
   directory: Optional[str] = None  # Directory that the browser is in
   status: Status
 
-  class Config:
-    schema_extra = {
+  model_config = ConfigDict(json_schema_extra={
       'x_examples': [
         {
           "directory": "/media/7FA5-ECB4",
@@ -1900,4 +1877,4 @@ class PlayItemResponse(BaseModel):
           }
         }
       ]
-    }
+  })

@@ -1,0 +1,32 @@
+# Builds the binaries in bin/ (see bin/README.md) so a PR that breaks them fails here, not at release time.
+# The release workflow calls this too and ships what it builds.
+
+name: Binaries
+on:
+  pull_request:
+  workflow_call: # the release workflow builds the binaries it ships with this
+jobs:
+  build:
+    name: Build ${{ matrix.arch }} binaries
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm, arm64]
+    steps:
+    - uses: actions/checkout@v4
+    - uses: docker/setup-qemu-action@v3 # arm and arm64 are built under emulation
+    - uses: docker/setup-buildx-action@v3
+    - run: bin/build.bash ${{ matrix.arch }}
+    - name: Check the expected binaries were built
+      run: |
+        cd bin/${{ matrix.arch }}
+        file *
+        if [ "${{ matrix.arch }}" = arm64 ]; then want="find_lms_server"
+        else want="find_lms_server go-librespot pianobar shairport-sync shairport-sync-ap2"; fi
+        [ "$(ls | xargs)" = "$(printf '%s\n' $want | sort | xargs)" ]
+    - uses: actions/upload-artifact@v4
+      with:
+        name: bins-${{ matrix.arch }}
+        path: bin/${{ matrix.arch }}/
+        if-no-files-found: error

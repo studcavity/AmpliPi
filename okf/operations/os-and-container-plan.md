@@ -36,16 +36,23 @@ This is a **plan, not a description of the code**: nothing below exists yet unle
 
 # Decisions
 
-* **Hardware.** Primary target is the shipping **Compute Module 3+** (arm64, 1 GB RAM; see `is_amplipi` in [`rt.py`](../../amplipi/rt.py)); the same image should also boot a CM4.[^rt] The Pi bootloader's `autoboot.txt`/`tryboot` A/B scheme is clearly documented for Pi 4/5; Ubuntu says it is enabled on all the Pis it supports and that pre-Pi 4 models read the boot chain from files on the boot partition, while snapd's notes call `autoboot.txt` not officially supported.[^ubuntu-piboot][^snapd-piboot][^pi-config] **Support on a CM3+ is unconfirmed**, so step 05 has a go/no-go test on a real CM3+ (tryboot, fallback, and RAM headroom with Incus and the container running) before later steps build on it.
+* **Hardware.** Primary target is the shipping **Compute Module 3+** (arm64, 1 GB RAM; see `is_amplipi` in [`rt.py`](../../amplipi/rt.py)); the same image should also boot a CM4.[^rt] (`is_amplipi()` only matches a CM3+, so step 05 must widen it if CM4 units are to drive real hardware.) The Pi bootloader's `autoboot.txt`/`tryboot` A/B scheme is clearly documented for Pi 4/5; Ubuntu says it is enabled on all the Pis it supports and that pre-Pi 4 models read the boot chain from files on the boot partition, while snapd's notes call `autoboot.txt` not officially supported.[^ubuntu-piboot][^snapd-piboot][^pi-config] **Support on a CM3+ is unconfirmed**, so step 05 has a go/no-go test on a real CM3+ (tryboot, fallback, and RAM headroom with Incus and the container running) before later steps build on it.
 * **Host distro.** Alpine Linux, latest stable pinned at build time, OpenRC, `incus` from Alpine's community repo, the Raspberry Pi kernel. No Python on the host.
-* **Partitions** (layout "A", built on the documented `autoboot.txt` mechanism):
+* **x86_64 builds for testing on commodity hardware.** Both the host OS and the AmpliPi container image (Debian 12, as on arm64) are also built and published for x86_64. This is a test and development target, not a supported product.
+  * *Host:* the same Alpine host with Alpine's `linux-lts` kernel, **UEFI only** (no legacy BIOS). Each slot holds a unified kernel image (kernel, initramfs and command line in one EFI binary) plus `rootfs.squashfs`, so slot contents mean the same thing on both architectures.
+  * *A/B on UEFI:* the firmware's one-shot `BootNext` variable plays the role of `tryboot`, and `BootOrder` the role of `autoboot.txt`; the updater writes both through `/sys/firmware/efi/efivars`. Partitions 2 and 3 are typed as EFI system partitions so firmware can load a slot's kernel directly. Partition 1 is a small EFI system partition whose removable-media loader (`\EFI\BOOT\BOOTX64.EFI`) is a copy of the committed slot's kernel image, rewritten only at commit; it boots a freshly written disk that has no firmware boot entries yet, and is the fallback if firmware ignores `BootNext` or loses its entries (inference: some consumer firmware does both).
+  * *Watchdog:* commodity boards may have no hardware watchdog driver; the host loads one if present (for example `iTCO_wdt`) and otherwise `softdog`, which does not catch kernel hangs, and the updater's trial timeout reboots into the committed slot.
+  * *Container on x86_64:* no AmpliPi hardware, so the updater starts it with the mock controller, and with mock streams unless the host has sound devices; the display code finds no SPI device and does nothing.
+  * *Disk discovery:* first-boot partitioning and the updater find their disk from the partition the system booted from (by partition UUID), never by device name, since it may be `mmcblk0`, `sda` or `nvme0n1`.
+  * *Payoff:* the x86_64 image boots in QEMU with OVMF (UEFI firmware), so CI can test steps 05-08 end to end without a Pi: first-boot partitioning, container start and `/healthcheck`, and an A/B trial that commits a good OS image and rolls back a deliberately broken one.
+* **Partitions** (layout "A", built on the documented `autoboot.txt` mechanism; x86_64 uses the same layout with EFI system partitions and a unified kernel image instead of the Pi boot files, as described above):
 
   | # | Size | Filesystem | Contents | Written when |
   |---|---|---|---|---|
   | 1 | 32 MB | FAT | `autoboot.txt` (selects slot; `[tryboot]` section names the other one) | OS commit only |
   | 2 | 512 MB | FAT | Slot A: kernel, DTBs, `config.txt`, `cmdline.txt`, initramfs, `rootfs.squashfs` | Installing an OS into slot A |
   | 3 | 512 MB | FAT | Slot B: same as slot A | Installing an OS into slot B |
-  | 4 | rest of the eMMC | ext4, `-O quota,project`, mounted `noatime,prjquota`, default 5 s commit | Data: Incus storage pool, AmpliPi config volume, persisted host files | See the write table below |
+  | 4 | rest of the disk | ext4, `-O quota,project`, mounted `noatime,prjquota`, default 5 s commit | Data: Incus storage pool, AmpliPi config volume, persisted host files | See the write table below |
 
   Kernel and root filesystem live in the same slot, so they update together. The flashable image holds only partitions 1 and 2; first boot creates 3 and 4.
 * **Where writes go.** Goal: steady-state operation writes nothing to flash.
@@ -61,7 +68,7 @@ This is a **plan, not a description of the code**: nothing below exists yet unle
 
   *Why not a persistent overlay over the whole host root:* a persistent upper layer drifts and shadows files that later OS images change (the classic A/B "new OS, old `/etc`" breakage), and makes writes unbounded. *Why ext4:* mature power-loss recovery (amps get unplugged) and the `dir` driver works on it; btrfs snapshots duplicate what keeping the previous container gives and copy-on-write amplifies writes; f2fs has a weaker power-loss record and the eMMC already does its own wear levelling. *Why not LVM thin pools:* with a single container nothing is shared, so 64 KiB copy-on-write chunks only add writes; the thin-pool metadata is a single point of failure on power loss; a full pool stops every volume; and it adds lvm2, thin tools and device-mapper activation to the host and initramfs. LVM's one real benefit, per-volume size caps, comes from ext4 project quotas instead. Revisit if several containers share one base image (for example separate AirPlay containers).
 * **Container.** Debian Bookworm (`images:debian/12`) system container, **unprivileged**, with only the devices it needs passed through (I2C, SPI, GPIO, the serial port used for preamp firmware, sound, USB). It gets its own LAN address via DHCP on a host bridge, so mDNS, AirPlay and Spotify Connect work from the container; the host does not advertise `amplipi.local`. Fall back to a privileged container only if passthrough proves impossible, and record why.
-* **Container images.** One standalone build script driving Incus produces a trimmed **production** image and, only on request, a **debug** image that keeps everything including `requirements-dev.txt` and CI requirements. arm64 production images are published on every release; PR CI builds an x64 image and checks that `/healthcheck` returns 200 in mock mode. CI uses native `ubuntu-24.04-arm` runners (assumes the repo is public).
+* **Container images.** One standalone build script driving Incus produces a trimmed **production** image and, only on request, a **debug** image that keeps everything including `requirements-dev.txt` and CI requirements. arm64 and x86_64 production images are published, signed, on every release; PR CI builds an x86_64 image and checks that `/healthcheck` returns 200 in mock mode. CI builds each architecture natively, arm64 on `ubuntu-24.04-arm` runners (assumes the repo is public).
 * **The old tarball updater is removed** (the `amplipi/updater` service on port 5001, its install and configure steps). Updates are out of band, handled by the host.
 * **`amplipi-updater` (working name): host-side, static Go.** One binary with no C library dependency and minimal dependencies, built into each OS slot and kept alive by OpenRC, so it survives many kinds of broken OS update. It:
   * manages container images: check, download, verify, import, start, health-poll, restart, roll back;
@@ -78,7 +85,7 @@ This is a **plan, not a description of the code**: nothing below exists yet unle
 * **OS liveness (tryboot commit).** A trial boot commits (rewrites `autoboot.txt`) only if, within a timeout, the updater's own `/healthcheck` passes **and** the last known-good container image comes up healthy, so a failure is attributable to the OS. Otherwise, or if the updater itself is broken, the next reboot (forced by the hardware watchdog if the system hangs) returns to the old slot.
 * **Display.** Implemented in the updater for both panels: e-ink at most **2 refreshes per boot** (a starting screen with OS version, IP and default password; one error screen if something fails), TFT without a refresh cap. It drives SPI/GPIO through the Linux device files and renders text with `golang.org/x/image`. Handoff: the container's display service waits until the updater releases the display (it polls an updater endpoint; the updater closes the SPI device), and the updater takes the display back only to show an error.
 * **`/healthcheck` in AmpliPi** (root path, no login): 200 or 503 with JSON details. Core checks decide the status: API responsive, controller lock obtainable, preamp I2C reachable (hardware mode), config writable. Stream health is reported but never fails the check, so a broken stream login cannot cause restart loops.
-* **OS releases** are versioned separately on `os/*` tags (like firmware's `fw/*`) and the flashable image is attached to that release.
+* **OS releases** are versioned separately on `os/*` tags (like firmware's `fw/*`); the flashable images for both architectures (raw GPT `.img`, partitions 1-2; the x86_64 one can be written to a USB stick or SSD, or booted directly in QEMU) are attached to that release.
 * **Out of scope:** migrating existing Raspberry Pi OS units and their configs, multiple AirPlay containers, web UI for OS or container updates in the AmpliPi app.
 
 # Steps
@@ -89,14 +96,14 @@ Each step is one branch and PR, merged in this order. "Hardware" means it cannot
 |---|---|---|
 | 01 | This plan | OKF validator |
 | 02 | AmpliPi `/healthcheck` endpoint, with pytest cases | Yes (mock mode) |
-| 03 | Container build script (production and `--debug`), removal of the old updater | x64 build if nested Incus is available; arm64 in CI |
-| 04 | Release workflow publishes the signed arm64 production image; PR CI smoke test of an x64 image's `/healthcheck` (touches `.github/`, needs maintainer confirmation) | CI only |
-| 05 | Alpine OS build script and flashable image (partitions 1-2), read-only root, bridge networking, Incus; CM3+ tryboot go/no-go | Build yes (qemu-user); boot needs hardware |
-| 06 | First-boot partitioning in the initramfs: create partitions 3 and 4 if missing, idempotent, refuse unknown layouts | Logic on a loop image; eMMC needs hardware |
+| 03 | Container build script (production and `--debug`, arm64 and x86_64), removal of the old updater | x86_64 build if nested Incus is available; arm64 in CI |
+| 04 | Release workflow publishes the signed arm64 and x86_64 production images; PR CI smoke test of an x86_64 image's `/healthcheck` (touches `.github/`, needs maintainer confirmation) | CI only |
+| 05 | Alpine OS build script and flashable images for arm64 and x86_64 (partitions 1-2), read-only root, bridge networking, Incus; CM3+ tryboot go/no-go | x86_64: build and boot in QEMU/OVMF. arm64: build yes (qemu-user), boot needs hardware |
+| 06 | First-boot partitioning in the initramfs: create partitions 3 and 4 if missing, idempotent, refuse unknown layouts | x86_64 in QEMU; eMMC needs hardware |
 | 07 | `amplipi-updater`: container lifecycle, failback, signature check, API, `/healthcheck`, auto-update settings, default password | Mostly (x64 container) |
-| 08 | A/B: OS slot install, tryboot reboot, commit, hardware watchdog | Hardware |
+| 08 | A/B: OS slot install, trial reboot (`tryboot` on Pi, `BootNext` on UEFI), commit, watchdog | x86_64 in QEMU/OVMF; Pi tryboot needs hardware |
 | 09 | Display in the updater: e-ink and TFT, handoff to the container | Hardware |
-| 10 | OS image release on `os/*` tags (touches `.github/`, needs maintainer confirmation) | CI only |
+| 10 | OS image release for both architectures on `os/*` tags, plus a CI job that boots the x86_64 image in QEMU and exercises A/B commit and rollback (touches `.github/`, needs maintainer confirmation) | CI only |
 
 [^ticket]: OS and container ticket
 [^planning]: Planning session decisions

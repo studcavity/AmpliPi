@@ -33,7 +33,7 @@ import pathlib
 import pwd
 from typing import Dict, Iterable, List, Optional, Set, Tuple, TypeVar, Union
 
-import pkg_resources  # version
+import importlib.metadata  # version
 
 from amplipi import models
 from amplipi.defaults import USER_CONFIG_DIR
@@ -284,7 +284,7 @@ def detect_version() -> str:
     pass
   if version == 'unknown':
     try:
-      version = pkg_resources.get_distribution('amplipi').version
+      version = importlib.metadata.version('amplipi')
     except:
       pass
   return version

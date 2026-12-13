@@ -1,6 +1,8 @@
 # AmpliPi Software Releases
 
 # Future Release
+
+# 2.2.1
 * Developing
   * Removed unused `aiofiles`, `deepdiff`, `fastapi-utils` and `importlib-metadata` from `requirements.txt`, moved `httpx` (only needed by the test client) to `requirements-dev.txt`, and read the app version with `importlib.metadata` instead of `pkg_resources` so `setuptools` is no longer needed
   * `redis` is now installed through `celery[redis]` and only has a `>=6.1` floor (newer kombu rejects older clients) instead of an exact pin

@@ -21,13 +21,15 @@ Encourages reuse of datastructures across AmpliPi
 
 # type handling, fastapi leverages type checking for performance and easy docs
 from functools import lru_cache
-from typing import List, Dict, Optional, Union, Set
+from typing import List, Dict, Optional, Union, Set, Any
 from types import SimpleNamespace
 from enum import Enum
 from pathlib import Path
 import datetime
 
-from pydantic import BaseSettings, BaseModel, Field
+from pydantic import BaseModel, Field
+from pydantic.fields import FieldInfo
+from pydantic_settings import BaseSettings
 
 
 MIN_VOL_F = 0.0
@@ -74,6 +76,11 @@ def pcnt2Vol(pcnt: float) -> int:
   """ Convert a percent to volume in dB """
   assert MIN_VOL_F <= pcnt <= MAX_VOL_F
   return round(pcnt * (MAX_VOL_DB - MIN_VOL_DB) + MIN_VOL_DB)
+
+
+def optional(field: Any) -> Any:
+  """ Copy of a shared field that defaults to None (pydantic 2 only makes an Optional field optional if it has a default) """
+  return FieldInfo.merge_field_infos(field, default=None)
 
 
 class fields(SimpleNamespace):
@@ -136,7 +143,7 @@ class Base(BaseModel):
     It is optional so this calls can be abstract enough to use for creation and returned state
   name: Associated name, not intended to be unique
   """
-  id: Optional[int] = fields.ID
+  id: Optional[int] = optional(fields.ID)
   name: str = fields.Name
 
 
@@ -144,7 +151,7 @@ class BaseUpdate(BaseModel):
   """ Base class for updates to AmpliPi models
   name: Associated name, updated if necessary
   """
-  name: Optional[str] = fields.Name
+  name: Optional[str] = optional(fields.Name)
 
 
 class PandoraRating(Enum):
@@ -177,7 +184,7 @@ class SourceInfo(BaseModel):
 class Source(Base):
   """ An audio source """
   input: str = fields.AudioInput
-  info: Optional[SourceInfo] = Field(
+  info: Optional[SourceInfo] = Field(default=None,
     description='Additional info about the current audio playing from the stream (generated during playback)')
 
   def get_stream(self) -> Optional[int]:
@@ -244,7 +251,7 @@ class Source(Base):
 
 class SourceUpdate(BaseUpdate):
   """ Partial reconfiguration of an audio Source """
-  input: Optional[str] = fields.AudioInput
+  input: Optional[str] = optional(fields.AudioInput)
 
   class Config:
     schema_extra = {
@@ -372,14 +379,14 @@ class Zone(Base):
 
 class ZoneUpdate(BaseUpdate):
   """ Reconfiguration of a Zone """
-  source_id: Optional[int] = fields.SourceId
-  mute: Optional[bool] = fields.Mute
-  vol: Optional[int] = fields.Volume
-  vol_f: Optional[float] = fields.VolumeF
-  vol_delta_f: Optional[float] = fields.VolumeDeltaF
-  vol_min: Optional[int] = fields.VolumeMin
-  vol_max: Optional[int] = fields.VolumeMax
-  disabled: Optional[bool] = fields.Disabled
+  source_id: Optional[int] = optional(fields.SourceId)
+  mute: Optional[bool] = optional(fields.Mute)
+  vol: Optional[int] = optional(fields.Volume)
+  vol_f: Optional[float] = optional(fields.VolumeF)
+  vol_delta_f: Optional[float] = optional(fields.VolumeDeltaF)
+  vol_min: Optional[int] = optional(fields.VolumeMin)
+  vol_max: Optional[int] = optional(fields.VolumeMax)
+  disabled: Optional[bool] = optional(fields.Disabled)
 
   class Config:
     schema_extra = {
@@ -443,8 +450,8 @@ class ZoneUpdateWithId(ZoneUpdate):
 class MultiZoneUpdate(BaseModel):
   """ Reconfiguration of multiple zones specified by zone_ids and group_ids """
 
-  zones: Optional[List[int]] = fields.Zones
-  groups: Optional[List[int]] = fields.Groups
+  zones: Optional[List[int]] = optional(fields.Zones)
+  groups: Optional[List[int]] = optional(fields.Groups)
   update: ZoneUpdate
 
   class Config:
@@ -482,11 +489,11 @@ class Group(Base):
   """ A group of zones that can share the same audio input and be controlled as a group ie. Upstairs.
 
   Volume, mute, and source_id fields are aggregates of the member zones."""
-  source_id: Optional[int] = fields.SourceId
+  source_id: Optional[int] = optional(fields.SourceId)
   zones: List[int] = fields.Zones  # should be a set, but JSON doesn't have native sets
-  mute: Optional[bool] = fields.GroupMute
-  vol_delta: Optional[int] = fields.GroupVolume
-  vol_f: Optional[float] = fields.GroupVolumeF
+  mute: Optional[bool] = optional(fields.GroupMute)
+  vol_delta: Optional[int] = optional(fields.GroupVolume)
+  vol_f: Optional[float] = optional(fields.GroupVolumeF)
 
   def as_update(self) -> 'GroupUpdate':
     """ Convert to GroupUpdate """
@@ -535,11 +542,11 @@ class Group(Base):
 
 class GroupUpdate(BaseUpdate):
   """ Reconfiguration of a Group """
-  source_id: Optional[int] = fields.SourceId
-  zones: Optional[List[int]] = fields.Zones
-  mute: Optional[bool] = fields.GroupMute
-  vol_delta: Optional[int] = fields.GroupVolume
-  vol_f: Optional[float] = fields.GroupVolumeF
+  source_id: Optional[int] = optional(fields.SourceId)
+  zones: Optional[List[int]] = optional(fields.Zones)
+  mute: Optional[bool] = optional(fields.GroupMute)
+  vol_delta: Optional[int] = optional(fields.GroupVolume)
+  vol_f: Optional[float] = optional(fields.GroupVolumeF)
 
   class Config:
     schema_extra = {
@@ -608,23 +615,23 @@ class Stream(Base):
   * rca
   """)
   # TODO: how to support different stream types
-  user: Optional[str] = Field(description='User login')
-  password: Optional[str] = Field(description='Password')
-  station: Optional[str] = Field(description='Radio station identifier')
-  url: Optional[str] = Field(description='Stream url, used for internetradio and file')
-  logo: Optional[str] = Field(description='Icon/Logo url, used for internetradio')
-  freq: Optional[str] = Field(description='FM Frequency (MHz), used for fmradio')
-  client_id: Optional[str] = Field(description='Plexamp client_id, becomes "identifier" in server.json')
-  token: Optional[str] = Field(description='Plexamp token for server.json')
-  server: Optional[str] = Field(description='Server url')
-  index: Optional[int] = Field(description='RCA index')
-  disabled: Optional[bool] = Field(
+  user: Optional[str] = Field(default=None, description='User login')
+  password: Optional[str] = Field(default=None, description='Password')
+  station: Optional[str] = Field(default=None, description='Radio station identifier')
+  url: Optional[str] = Field(default=None, description='Stream url, used for internetradio and file')
+  logo: Optional[str] = Field(default=None, description='Icon/Logo url, used for internetradio')
+  freq: Optional[str] = Field(default=None, description='FM Frequency (MHz), used for fmradio')
+  client_id: Optional[str] = Field(default=None, description='Plexamp client_id, becomes "identifier" in server.json')
+  token: Optional[str] = Field(default=None, description='Plexamp token for server.json')
+  server: Optional[str] = Field(default=None, description='Server url')
+  index: Optional[int] = Field(default=None, description='RCA index')
+  disabled: Optional[bool] = Field(default=None,
     description="Soft disable use of this stream. It won't be shown as a selectable option")
-  ap2: Optional[bool] = Field(description='Is Airplay stream AirPlay2?')
-  port: Optional[int] = Field(description='Port used by LMS server for metadata listening')
-  browsable: Optional[bool] = Field(description='Can this stream be browsed?')
-  temporary: Optional[bool] = Field(description='Will this stream be removed once it is fully disconnected from all sources?')
-  has_pause: Optional[bool] = Field(description='This stream can be paused, only used on FilePlayers')
+  ap2: Optional[bool] = Field(default=None, description='Is Airplay stream AirPlay2?')
+  port: Optional[int] = Field(default=None, description='Port used by LMS server for metadata listening')
+  browsable: Optional[bool] = Field(default=None, description='Can this stream be browsed?')
+  temporary: Optional[bool] = Field(default=None, description='Will this stream be removed once it is fully disconnected from all sources?')
+  has_pause: Optional[bool] = Field(default=None, description='This stream can be paused, only used on FilePlayers')
   # add examples for each type of stream
 
   class Config:
@@ -803,10 +810,10 @@ class StreamUpdate(BaseUpdate):
   logo: Optional[str] = None
   freq: Optional[str] = None
   server: Optional[str] = None
-  ap2: Optional[bool] = Field(description='Is Airplay stream AirPlay2?')
-  disabled: Optional[bool] = Field(
+  ap2: Optional[bool] = Field(default=None, description='Is Airplay stream AirPlay2?')
+  disabled: Optional[bool] = Field(default=None,
     description="Soft disable use of this stream. It won't be shown as a selectable option")
-  port: Optional[int] = Field(description='Port used by LMS server for metadata listening')
+  port: Optional[int] = Field(default=None, description='Port used by LMS server for metadata listening')
   temporary: Optional[bool] = None
   timeout: Optional[str] = None
   has_pause: Optional[bool] = None
@@ -967,8 +974,8 @@ class Announcement(BaseModel):
                              description='Output volume in dB, overrides vol_f')
   vol_f: float = Field(default=0.5, ge=MIN_VOL_F, le=MAX_VOL_F, description="Output Volume (float)")
   source_id: int = Field(default=3, ge=0, le=MAX_SOURCES - 1, description='Source to announce with')
-  zones: Optional[List[int]] = fields.Zones
-  groups: Optional[List[int]] = fields.Groups
+  zones: Optional[List[int]] = optional(fields.Zones)
+  groups: Optional[List[int]] = optional(fields.Groups)
 
   class Config:
     schema_extra = {
@@ -989,8 +996,8 @@ class PlayMedia(BaseModel):
   media: str = Field(description="URL to media to play")
   vol: Optional[int] = Field(default=None, ge=MIN_VOL_DB, le=MAX_VOL_DB,
                              description='Output volume in dB, overrides vol_f')
-  vol_f: float = Field(default=None, ge=MIN_VOL_F, le=MAX_VOL_F, description="Output Volume (float)")
-  source_id: int = Field(default=None, ge=0, le=MAX_SOURCES - 1, description='Source to play media with')
+  vol_f: Optional[float] = Field(default=None, ge=MIN_VOL_F, le=MAX_VOL_F, description="Output Volume (float)")
+  source_id: int = Field(ge=0, le=MAX_SOURCES - 1, description='Source to play media with')
 
   class Config:
     schema_extra = {
@@ -1061,7 +1068,7 @@ class Info(BaseModel):
   latest_release: str = Field(default='unknown', description='Latest software release available from GitHub')
   access_key: str = Field(default='', description='session token/API key used for authentication')
   lms_mode: bool = Field(default=False, description='Are we running in LMS mode?')
-  serial: str = Field(default=False, description='Serial Number of this AmpliPi')
+  serial: str = Field(default='', description='Serial Number of this AmpliPi')
   expanders: List[str] = Field(default=[], description='Serial Numbers of any expanders connected to this AmpliPi')
   fw: List[FirmwareInfo] = Field(
     default=[], description='firmware information for each connected controller or expansion unit')

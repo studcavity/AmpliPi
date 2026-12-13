@@ -267,7 +267,7 @@ async def not_authenticated_exception_handler(request: Request, _exc: Exception)
       appear to come from the original API endpoint; thus we set `next_url` to the current
       request path if the next_url query param is not present.
   """
-  return templates.TemplateResponse("login.html", {"request": request, "next_url": _next_url(request)}, status_code=401)
+  return templates.TemplateResponse(request, "login.html", {"next_url": _next_url(request)}, status_code=401)
 
 
 def cookie_auth(session: APIKey = Depends(APIKeyCookie(name="amplipi-session", auto_error=False))) -> Union[bool, str]:
@@ -296,14 +296,14 @@ async def CookieOrParamAPIKey(cookie_result=Depends(cookie_auth), query_param=De
 @router.get("/login", response_class=Response, tags=["auth"])
 def login_page(request: Request) -> TemplateResponse:
   """ Render the login page. """
-  return templates.TemplateResponse("login.html", {"request": request, "next_url": _next_url(request)})
+  return templates.TemplateResponse(request, "login.html", {"next_url": _next_url(request)})
 
 
 @router.post("/login", response_class=Response, tags=["auth"])
 def login(request: Request, next_url: str = "/", form_data: OAuth2PasswordRequestForm = Depends()):
   """ Handle a POST to the login page. """
   if not form_data:
-    return templates.TemplateResponse("login.html", {"request": request, "next_url": _next_url(request)})
+    return templates.TemplateResponse(request, "login.html", {"next_url": _next_url(request)})
   authed = _authenticate_user_with_password(form_data.username, form_data.password)
   if not authed:
     raise NotAuthenticatedException

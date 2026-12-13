@@ -4,8 +4,8 @@ bluezero==0.7.1
 celery[redis]==5.2.7
 dasbus==1.7
 dbus-python==1.3.2
-fastapi==0.120.4
-starlette==0.49.3 # fastapi 0.120 is the last line that still supports pydantic 1; the remaining starlette advisories need 1.x
+fastapi==0.168.0
+starlette==1.10.0
 h11>=0.16 # floor only: transitive via uvicorn, fixes request smuggling
 Jinja2==3.1.6
 loguru==0.6.0
@@ -13,7 +13,8 @@ netifaces==0.11.0
 numpy
 Pillow==13.0.0
 psutil==5.9.4
-pydantic==1.10.26
+pydantic==2.14.4
+pydantic-settings==2.16.4
 pydora==2.2.0
 PyGObject==3.42.2
 pyserial==3.5

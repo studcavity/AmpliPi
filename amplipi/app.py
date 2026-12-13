@@ -30,7 +30,7 @@ import sys
 import os
 
 # type handling, fastapi leverages type checking for performance and easy docs
-from typing import List, Dict, Set, Any, Optional, Callable, Union, TYPE_CHECKING, get_type_hints
+from typing import List, Dict, Set, Any, Optional, Callable, Union, TYPE_CHECKING, get_type_hints, get_args
 from enum import Enum
 from types import SimpleNamespace
 
@@ -664,26 +664,27 @@ app.include_router(auth_router)
 # API Documentation
 
 
+def _model_json_schema(field) -> Optional[Dict[str, Any]]:
+  """ Get the json schema of the pydantic model behind a route's body or response field (looking inside List/Optional) """
+  try:
+    if field:
+      tp = field.field_info.annotation
+      while not (isinstance(tp, type) and issubclass(tp, models.BaseModel)):
+        tp = get_args(tp)[0]
+      return tp.model_json_schema()
+    return None
+  except Exception:
+    return None
+
+
 def get_body_model(route: APIRoute) -> Optional[Dict[str, Any]]:
   """ Get json model for the body of an api request """
-  try:
-    if route.body_field:
-      json_model = route.body_field.type_.schema_json()
-      return json.loads(json_model)
-    return None
-  except:
-    return None
+  return _model_json_schema(route.body_field)
 
 
 def get_response_model(route: APIRoute) -> Optional[Dict[str, Any]]:
   """ Get json model for the response of an api request """
-  try:
-    if route.response_field:
-      json_model = route.response_field.type_.schema_json()
-      return json.loads(json_model)
-    return None
-  except:
-    return None
+  return _model_json_schema(route.response_field)
 
 
 def add_creation_examples(openapi_schema, route: APIRoute) -> None:
@@ -694,7 +695,7 @@ def add_creation_examples(openapi_schema, route: APIRoute) -> None:
       examples = req_model['creation_examples']
     else:
       examples = req_model['x_examples']
-    for method in route.methods:
+    for method in route.methods or []:
       # Only POST, PATCH, and PUT methods have a request body
       if method in {"POST", "PATCH", "PUT"}:
         openapi_schema['paths'][route.path][method.lower()]['requestBody'][
@@ -706,7 +707,7 @@ def add_response_examples(openapi_schema, route: APIRoute) -> None:
   resp_model = get_response_model(route)
   if resp_model and 'x_examples' in resp_model:
     examples = resp_model['x_examples']
-    for method in route.methods:
+    for method in route.methods or []:
       openapi_schema['paths'][route.path][method.lower()]['responses']['200'][
         'content']['application/json']['examples'] = examples
   if route.path in ['/api/zones', '/api/groups', '/api/sources', '/api/streams', '/api/presets']:
@@ -742,7 +743,7 @@ def get_xid_param(route):
 
 def add_example_params(openapi_schema, route: APIRoute) -> None:
   """ Manually add relevant example parameters based on the current configuration (for paths that require parameters) """
-  for method in route.methods:
+  for method in route.methods or []:
     xid_param = get_xid_param(route)
     if xid_param:
       # generate examples for that id parameter

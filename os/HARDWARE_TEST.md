@@ -43,3 +43,18 @@ a way to put the module in USB boot mode (`scripts/image_pi`, which needs `rpibo
 
 **If step 2 fails** on a CM3+, stop and report: the A/B design needs a different mechanism on that hardware (U-Boot with a boot counter is
 the next candidate), and steps 06 to 10 must not be built on `os_prefix`.
+
+## Step 07: the updater on a unit (not run; nothing here has been run on hardware)
+
+Record for each item whether it was run and the result.
+
+1. **Devices in the container.** `getent group i2c spi gpio` inside the container reads 999, 998 and 997 (the udev rule `90-amplipi-container.rules` assumes it;
+   fix the rule if not). `ls -ln /dev/i2c-1 /dev/spidev* /dev/gpiochip0 /dev/gpiomem /dev/ttyAMA0` in the container shows group 20, 29, 997..999 and mode 0660,
+   not 65534. Check that `/dev/gpiomem` is the node name on a CM3+. Each stream type plays, and the preamp firmware flashes.
+2. **Hotplug.** A USB DAC and the RTL-SDR dongle plugged in after the container started appear in `/dev/snd` and `/dev/bus/usb` inside it.
+3. **Quota and idmapped mounts.** Fill the container's project quota (`dd` into `/data` of the container) and record that the container sees ENOSPC and the host stays healthy;
+   `ping` (a file-capability binary) works from the unprivileged container; the idmapped rootfs mount works on the CM3+ kernel (`lxc.rootfs.options = idmap=container`).
+4. **Password hash cost.** Time `HashRounds` (120000 SHA-512 rounds) on the CM3+ took about 27 ms on a Ryzen 5 PRO 6650U; the CM3+ time is unmeasured, record it.
+5. **Reboot and shutdown.** The web app's Reboot, Shutdown and Restart AmpliPi buttons reboot the unit, power it off, and restart only the container.
+6. **Rollback.** Apply a deliberately broken container image: the updater rolls back within 15 minutes, blacklists the version and keeps the same DHCP address.
+7. **24 h flash writes.** Record `/sys/block/mmcblk0/stat` write counters over 24 h idle and 24 h playing; list (or fix) each writer found (`fatrace` or `inotifywait` on the data mount help).

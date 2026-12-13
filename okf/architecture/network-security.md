@@ -97,7 +97,7 @@ Over plain HTTP the browser's WebCrypto signing API (`crypto.subtle`) does not e
 * `@noble/curves` P-384 (independently audited), so `ecdsa-p384-sha384` (CNSA 1.0, allowed for interop).[^noble-curves]
 * Switch to `ml-dsa-87` from `@noble/post-quantum` once that library is independently audited. As of 2026-12-13 it is self-audited only.[^noble-pq]
 
-The private key lives in the page's IndexedDB and can be read by any script running in that origin.
+The private key lives in the page's `localStorage` (the updater page) and can be read by any script running in that origin.
 
 *Known gap:* over plain HTTP an active attacker can rewrite the page and its scripts, and so steal the key or sign what it likes. Browser signing protects against passive sniffing and replay, not against an active attacker who tampers with the page. Use enrolled non-browser clients where that matters.
 
@@ -108,7 +108,7 @@ The private key lives in the page's IndexedDB and can be read by any script runn
 | Host updater (step 07) | `POST /login` with the system password, which enrolls a browser key | Sends the password in clear | When pairing-code enrollment has worked in the field for one release |
 | Host updater (step 07) | `POST /api/password` (`current`, `new`) | Sends passwords in clear | Replace with SSH `passwd` (already synced) or an encrypted submission (HPKE, RFC 9180, CNSA suite) |
 | AmpliPi app, port 80[^auth][^app] | Session cookie `amplipi-session` and `api-key` query parameter; admin password login and changes | Bearer secrets and passwords in clear | Follow-up: move the app's serious endpoints to signatures |
-| AmpliPi app | `/api/reboot`, `/api/shutdown`, `/api/factory_reset`, `/api/reset`, `/api/load` (config upload) and config download | Serious actions authenticated only by the above; the config holds stream credentials | Same follow-up |
+| AmpliPi app | `/api/reboot`, `/api/shutdown` and `/api/restart` (the app's own authentication; the call on to the host updater is signed, see [host-updater](../operations/host-updater.md)), `/api/factory_reset`, `/api/reset`, `/api/load` (config upload) and config download | Serious actions authenticated only by the above; the config holds stream credentials | Same follow-up |
 | AmpliPi app | Stream create and update with service passwords or tokens (`/api/stream`, `/api/streams/{sid}`) | Third-party credentials in clear | Same follow-up |
 | AmpliPi app (step 03) | Support tunnel request and `support_api_endpoint` setting | Opens remote access; authenticated by the app's session only | **First** in the same follow-up |
 

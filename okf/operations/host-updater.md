@@ -75,6 +75,14 @@ generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-13T00:00:00Z" }
 
 Endpoints with serious impact are all signed, which is the ground rule's assessment: updates, power, keys, passwords and the update source. The only open endpoints are health, the page, the display owner and the enrollment entry points.
 
+# Page, app and image
+
+* **Page** (`os/updater/web`, served at `/`): status, settings, check, apply, rollback, password, SSH keys and enrolled keys. It signs in the browser with `static/sign.js`, a pure-JavaScript ECDSA P-384 RFC 9421 signer (`crypto.subtle` does not exist on plain HTTP) over the vendored `@noble/curves` bundle (versions and SHA-256 in `static/vendor/VENDOR.md`; the two npm RFC 9421 libraries sign through WebCrypto, so none was usable). The key is generated on `POST /login` and kept in `localStorage`.
+* **Fixtures**: `testdata/gen_python_fixtures.py` (http-message-signatures 3.1.0, ML-DSA-87 and P-384) and `testdata/gen_js_fixtures.mjs` (the page's signer) write the JSON that `auth/verify_test.go` verifies through the Go `Verifier` (`TestPythonFixtures`, `TestJSSignerFixtures`).
+* **App** (`amplipi/host_updater.py`, `amplipi/app.py`): with `AMPLIPI_HOST_KEY` (base64 ML-DSA-87 seed) and `updater_url` in `/etc/amplipi/host.json`, `POST /api/reboot` and `/api/shutdown` call `/api/host/reboot` and `/api/host/poweroff`, and the new `POST /api/restart` calls `/api/container/restart`, signed with key id `container`. A failure is a 502 and never a silent container-only action. Without them the app runs `systemctl` as before. Tested against a fake updater in `tests/test_rest.py`.
+* **Image**: `os/build` compiles the binary on the host (`go` required) and `os/assemble` installs `/usr/sbin/amplipi-updater`, the `amplipi-updater` service (supervise-daemon, respawn forever, stops containers on shutdown or reboot) and `90-amplipi-container.rules`, which sets device groups to 100000 plus the container gid. The i2c, spi and gpio gids (999, 998, 997) are inferred from `groupadd --system` order, not checked on a unit.
+* **Not done**: `os/tests/updater-qemu` (an end-to-end boot with a real container image) was not written; the real-hardware items are listed in `os/HARDWARE_TEST.md`.
+
 # System password
 
 * Hash format `$6$rounds=N$salt$hash` (SHA-512 crypt) written from Drepper's specification; every test vector of the document is a unit test and the result is also checked against `openssl passwd -6`. `HashRounds` is 120000: one hash takes about 27 ms on a Ryzen 5 PRO 6650U, and the CM3+ is estimated to be about ten times slower, which gives the 250 ms target. **Not timed on a CM3+** (inference).

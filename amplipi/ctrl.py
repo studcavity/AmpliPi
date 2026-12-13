@@ -26,7 +26,6 @@ from enum import Enum
 import json
 import shutil
 
-from copy import deepcopy
 import os  # files
 from pathlib import Path
 import time
@@ -459,7 +458,7 @@ class Api:
           os.remove(self.backup_config_file)
         os.rename(self.config_file, self.backup_config_file)
       with open(self.config_file, 'w', encoding='utf-8') as cfg:
-        cfg.write(self.status.json(exclude_none=True, indent=2))
+        cfg.write(self.status.model_dump_json(exclude_none=True, indent=2))
       self.config_file_valid = True
     except Exception as exc:
       logger.exception(f'Error saving config: {exc}')
@@ -1341,9 +1340,9 @@ class Api:
         name='Restore last config',
         last_used=None,  # this need to be in javascript time format
         state=models.PresetState(
-          sources=deepcopy(status.sources),
-          zones=deepcopy(status.zones),
-          groups=deepcopy(status.groups)
+          sources=[models.SourceUpdateWithId(**src.model_dump()) for src in status.sources],
+          zones=[models.ZoneUpdateWithId(**zone.model_dump()) for zone in status.zones],
+          groups=[models.GroupUpdateWithId(**group.model_dump()) for group in status.groups]
         )
       )
 

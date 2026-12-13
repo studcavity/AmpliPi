@@ -68,7 +68,7 @@ This is a **plan, not a description of the code**: nothing below exists yet unle
   | Writer | Location | Flash writes |
   |---|---|---|
   | Host logs, PID files, runtime state | tmpfs | Never |
-  | Host `/etc` | squashfs with a tmpfs overlayfs upper | Never (discarded at reboot) |
+  | Host root filesystem, including `/etc` | squashfs with a size-capped (64 MiB) tmpfs overlayfs upper | Never (discarded at reboot) |
   | Host files that must persist (SSH host keys, machine-id, updater settings and password, Incus database) | `/data/host/...` on partition 4, bind-mounted from an explicit list | Rarely |
   | Container root filesystem | Incus `dir` storage pool on partition 4, with a project-quota size cap | Only when a new image is installed; the previous container is kept stopped as the rollback target |
   | AmpliPi config | Separate Incus custom volume, survives image swaps | When settings change (the app already batches saves via `delay_saves`) |
@@ -121,15 +121,15 @@ Each step is one branch and PR, merged in this order. Each has a detailed spec i
 | # | Step | Testable without hardware |
 |---|---|---|
 | 01 | This plan | OKF validator |
-| 02 | AmpliPi `/healthcheck` endpoint, with pytest cases | Yes (mock mode) |
-| 03 | Container build script (production and `--debug`, arm64 and x86_64), removal of the old updater | x86_64 build if nested Incus is available; arm64 in CI |
-| 04 | Release workflow publishes the signed arm64 and x86_64 production images; PR CI smoke test of an x86_64 image's `/healthcheck` (touches `.github/`, needs maintainer confirmation) | CI only |
-| 05 | Alpine OS build script and flashable images for arm64 and x86_64 (partitions 1-2), read-only root, bridge networking, Incus; CM3+ tryboot go/no-go | x86_64: build and boot in QEMU/OVMF. arm64: build yes (qemu-user), boot needs hardware |
-| 06 | First-boot partitioning in the initramfs: create partitions 3 and 4 if missing, idempotent, refuse unknown layouts | x86_64 in QEMU; eMMC needs hardware |
-| 07 | `amplipi-updater`: container lifecycle, failback, signature check, API, `/healthcheck`, auto-update settings, default password | Mostly (x64 container) |
-| 08 | A/B: OS slot install, trial reboot (`tryboot` on Pi, `BootNext` on UEFI), commit, watchdog | x86_64 in QEMU/OVMF; Pi tryboot needs hardware |
-| 09 | Display in the updater: e-ink and TFT, handoff to the container | Hardware |
-| 10 | OS image release for both architectures on `os/*` tags, plus a CI job that boots the x86_64 image in QEMU and exercises A/B commit and rollback (touches `.github/`, needs maintainer confirmation) | CI only |
+| [02](../plans/step-02-healthcheck.md) | AmpliPi `/healthcheck` endpoint, with pytest cases | Yes (mock mode) |
+| [03](../plans/step-03-container-build.md) | Container build script (production and `--debug`, arm64 and x86_64), removal of the old updater | x86_64 build if nested Incus is available; arm64 in CI |
+| [04](../plans/step-04-container-release.md) | Release workflow publishes the signed arm64 and x86_64 production images; PR CI smoke test of an x86_64 image's `/healthcheck` (touches `.github/`, needs maintainer confirmation) | CI only |
+| [05](../plans/step-05-os-build.md) | Alpine OS build script and flashable images for arm64 and x86_64 (partitions 1-2), read-only root, bridge networking, Incus; CM3+ tryboot go/no-go | x86_64: build and boot in QEMU/OVMF. arm64: build yes (qemu-user), boot needs hardware |
+| [06](../plans/step-06-first-boot-partitioning.md) | First-boot partitioning in the initramfs: create partitions 3 and 4 if missing, idempotent, refuse unknown layouts | x86_64 in QEMU; eMMC needs hardware |
+| [07](../plans/step-07-updater.md) | `amplipi-updater`: container lifecycle, failback, signature check, API, `/healthcheck`, auto-update settings, default password | Mostly (x64 container) |
+| [08](../plans/step-08-ab-updates.md) | A/B: OS slot install, trial reboot (`tryboot` on Pi, `BootNext` on UEFI), commit, watchdog | x86_64 in QEMU/OVMF; Pi tryboot needs hardware |
+| [09](../plans/step-09-display.md) | Display in the updater: e-ink and TFT, handoff to the container | Hardware |
+| [10](../plans/step-10-os-release.md) | OS image release for both architectures on `os/*` tags, plus a CI job that boots the x86_64 image in QEMU and exercises A/B commit and rollback (touches `.github/`, needs maintainer confirmation) | CI only |
 
 [^ticket]: OS and container ticket
 [^planning]: Planning session decisions

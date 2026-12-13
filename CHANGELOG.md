@@ -6,11 +6,11 @@
   * `scripts/deploy` builds the binaries (and with `--fw` the preamp firmware) it deploys; the preamp firmware build is reproducible (toolchain pinned by sha256)
   * Releases attach the binaries and preamp firmware as attested (`gh attestation verify`) assets, created as a draft first so they are immutable once published (needs the repo's "Immutable releases" setting)
   * Split the test and lint tools (pytest, mypy, ruff, type stubs) out of `requirements.txt` into `requirements-dev.txt`; CI installs it and units no longer install them
-  * CI no longer builds the 32-bit arm binaries on PRs (QEMU is too slow); they are built only for releases
+  * CI and releases no longer build the 32-bit arm binaries; `bin/build.bash arm` likely still works but users of 32-bit Raspberry Pi OS must generate them themselves
   * Added a test that fails when a PR edits `CHANGELOG.md` below a version heading, and clarified in `AGENTS.md` where entries go
 * System
   * The installer detects 64-bit Raspberry Pi OS (`aarch64`) and installs the `bin/arm64` binaries built in CI
-  * 64-bit Raspberry Pi OS is now the target base OS (`scripts/bootstrap_pi`, `scripts/deploy`, docs); 32-bit is still built for releases but is opportunistic and not tested by the authors
+  * 64-bit Raspberry Pi OS is now the target base OS (`scripts/bootstrap_pi`, `scripts/deploy`, docs); 32-bit binaries are no longer built in CI (see above)
 * Streams
   * Fixed LMS metadata discovery always using the arm64 `find_lms_server` regardless of the machine architecture
   * Updated pianobar to 2024.12.21, shairport-sync to 4.3.7 and go-librespot to v0.10.8, and added their Debian 12 runtime libraries to the installer

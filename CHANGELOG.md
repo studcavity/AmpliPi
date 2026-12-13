@@ -1,6 +1,8 @@
 # AmpliPi Software Releases
 
 # Future Release
+
+# 2.3.0
 * Developing
   * Added a `pip-audit` CI job that fails on known-vulnerable installed Python packages, and a failing Python CI job now cancels the other parallel jobs (not for PRs from forks, whose token cannot cancel runs)
   * Bumped Python dependencies with known vulnerabilities found by `pip-audit` (h11, Jinja2, Pillow, python-multipart, requests, zeroconf, pytest, httpx)

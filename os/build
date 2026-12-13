@@ -117,7 +117,9 @@ tar -C "$repo" --owner=0 --group=0 --numeric-owner -cf - os config | tar -C "$wo
 rm -rf "$work/src/os/updater"
 command -v go >/dev/null || die "go is needed to compile the updater (go.mod says which version)"
 (cd "$repo/os/updater" && CGO_ENABLED=0 GOOS=linux GOARCH="$([ "$arch" = arm64 ] && echo arm64 || echo amd64)" \
-  go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$work/amplipi-updater" ./cmd/amplipi-updater) || die "compiling the updater failed"
+  go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$work/amplipi-updater" ./cmd/amplipi-updater &&
+  CGO_ENABLED=0 GOOS=linux GOARCH="$([ "$arch" = arm64 ] && echo arm64 || echo amd64)" \
+  go build -trimpath -ldflags "-s -w" -o "$work/amplipi-wdarm" ./cmd/amplipi-wdarm) || die "compiling the updater failed"
 [ -z "$extra_keys" ] || cp "$extra_keys"/*.pub "$work/extra-keys/"
 
 lxc_config() {
@@ -155,7 +157,11 @@ pkg_files=(/work/src/os/packages/build)
 in_container sh -c 'apk add --no-cache $(grep -hv -e "^#" -e "^$" "$@")' sh "${pkg_files[@]}" || die "installing the build tools failed"
 
 say "3/4 assemble the root filesystem, slot and image (as root in the builder)"
-in_container bash /work/src/os/assemble --arch "$arch" --alpine "$alpine" --version "$version" --git-commit "$git_commit" --build-time "$build_time"
+# test aids for os/tests/ab-qemu (a broken updater, a trial that hangs in the initramfs); never set for a release
+test_args=()
+[ "${OS_BUILD_TEST_BAD_UPDATER:-0}" != 1 ] || test_args+=(--test-bad-updater)
+[ "${OS_BUILD_TEST_TRIAL_HANG:-0}" != 1 ] || test_args+=(--test-trial-hang)
+in_container bash /work/src/os/assemble --arch "$arch" --alpine "$alpine" --version "$version" --git-commit "$git_commit" --build-time "$build_time" "${test_args[@]}"
 lxc-stop -P "$lxcpath" -n builder -k
 
 say "4/4 collect outputs"

@@ -95,6 +95,9 @@ integration where they apply:
   version: the release workflow fills them in after a push to `main`.
 * Write commit subjects (and squash-merge PR titles) as conventional commits (`feat:`, `fix:`,
   `docs:`, `test:`, `ci:`, `chore:`): they decide whether and how `main` is released.
+  Never use `wip:` (or any non-conventional type), even for unfinished work: pick the type the
+  change will have when finished. Use `feat:` for architectural changes such as switching package
+  managers or upgrading a runtime or dependency to a new major version, not `ci:` or `chore:`.
 * When referencing this repo in new content (docs, links, commands such as `gh attestation verify --repo`, commit
   or PR text), use the current fork, `studcavity/AmpliPi`, not upstream `micro-nova/AmpliPi`.
 * Python uses **2-space indentation** (see `.editorconfig`, `pycodestyle` flags in

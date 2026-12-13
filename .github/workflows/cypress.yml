@@ -4,7 +4,7 @@
 # A second job runs end to end specs against the real backend with a mock controller.
 # A third job runs the integration specs in Chrome, Firefox and WebKit (Safari's engine).
 # Baseline screenshots are committed in web/cypress/snapshots; re-record them with
-# `npm run cy:update` (see web/readme.md) when a UI change is intended.
+# `pnpm run cy:update` (see web/readme.md) when a UI change is intended.
 
 name: Cypress
 on: pull_request
@@ -22,19 +22,22 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
       - uses: actions/setup-node@v4
         with:
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
       - name: install modules
-        run: npm ci
+        run: pnpm install --frozen-lockfile
       - name: cache Cypress binary
         uses: actions/cache@v4
         with:
           path: ~/.cache/Cypress
-          key: cypress-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+          key: cypress-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
       - name: run Cypress
-        run: npm run cy:build && npx start-server-and-test cy:serve http://127.0.0.1:4173 'cypress run --spec cypress/e2e/${{ matrix.spec }}.cy.ts'
+        run: pnpm run cy:build && pnpm exec start-server-and-test cy:serve http://127.0.0.1:4173 'cypress run --spec cypress/e2e/${{ matrix.spec }}.cy.ts'
       - name: upload failure output
         if: failure()
         uses: actions/upload-artifact@v4
@@ -63,18 +66,21 @@ jobs:
           /tmp/venv/bin/pip install "pydantic<2" fastapi==0.91.0 uvicorn aiofiles jinja2 loguru psutil pyyaml requests \
             deepdiff validators httpx python-multipart sse-starlette==0.10.3 websockets zeroconf argon2-cffi netifaces \
             numpy Pillow pydora redis "setuptools<81" wrapt smbus2 pyserial dasbus celery
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
       - uses: actions/setup-node@v4
         with:
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
       - name: install modules
         working-directory: web
-        run: npm ci
+        run: pnpm install --frozen-lockfile
       - name: cache Cypress binary
         uses: actions/cache@v4
         with:
           path: ~/.cache/Cypress
-          key: cypress-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+          key: cypress-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
       - name: start backend
         run: |
           mkdir -p web/dist && touch web/dist/index.html # the backend serves web/dist
@@ -85,10 +91,10 @@ jobs:
           echo "VITE_BACKEND_VERSION=$(python3 -c 'import json;print(json.load(open("status.json"))["info"]["version"])')" >> "$GITHUB_ENV"
       - name: build web app
         working-directory: web
-        run: npm run build
+        run: pnpm run build
       - name: run Cypress
         working-directory: web
-        run: npm run cy:backend
+        run: pnpm run cy:backend
       - name: show backend log
         if: failure()
         run: tail -n 100 backend.log
@@ -107,22 +113,25 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
       - uses: actions/setup-node@v4
         with:
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
       - name: install modules
-        run: npm ci
+        run: pnpm install --frozen-lockfile
       - name: cache Cypress binary
         uses: actions/cache@v4
         with:
           path: ~/.cache/Cypress
-          key: cypress-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+          key: cypress-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
       - name: install WebKit
         if: matrix.browser == 'webkit'
-        run: npx playwright install --with-deps webkit
+        run: pnpm exec playwright install --with-deps webkit
       # the screenshot baselines are per browser engine, so only the (visual-free) integration specs run here
       - name: run Cypress
-        run: npm run cy:cross
+        run: pnpm run cy:cross
         env:
           BROWSER: ${{ matrix.browser }}

@@ -18,21 +18,22 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
       - uses: actions/setup-node@v4
         with:
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
       - name: install modules
-        # lint, typecheck and build need neither the Cypress binary nor the Playwright browser
         env:
-          CYPRESS_INSTALL_BINARY: 0
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
-        run: npm ci --no-audit --no-fund
+          CYPRESS_INSTALL_BINARY: 0 # lint, typecheck and build do not need the Cypress binary
+        run: pnpm install --frozen-lockfile
       - name: audit shipped dependencies
-        run: npm audit --omit=dev --audit-level=high
+        run: pnpm audit --prod --audit-level high
       - name: run eslint
-        run: npx eslint src cypress cypress.config.ts --ext .ts,.tsx
+        run: pnpm exec eslint src cypress cypress.config.ts --ext .ts,.tsx
       - name: type check
-        run: npm run typecheck
+        run: pnpm run typecheck
       - name: build
-        run: npm run build
+        run: pnpm run build

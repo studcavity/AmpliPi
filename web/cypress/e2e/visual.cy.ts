@@ -1,5 +1,5 @@
 // Visual regression: compare full viewport screenshots against cypress/snapshots.
-// Intentional UI change? Re-record with `npm run cy:update` and commit the new images.
+// Intentional UI change? Re-record with `pnpm run cy:update` and commit the new images.
 const viewports = { desktop: [1280, 800], mobile: [390, 844] } as const;
 
 describe("visual regression", () => {

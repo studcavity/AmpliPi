@@ -44,9 +44,9 @@ generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 
 The saved config (`house.json`) and any config posted to `/api/load` are raw JSON of any past release. [`migrations.migrate`](../../amplipi/migrations.py) upgrades it, as a plain dict, to `models.CONFIG_VERSION` (2) *before* pydantic parses it, so an old config is never rejected and replaced by the defaults. `MIGRATIONS[n]` upgrades version *n* to *n + 1*; to change the format, bump `CONFIG_VERSION`, add a step and add the previous release's example config to `tests/configs`. A config from a newer release (a downgrade) is loaded as is, never rewritten.
 
-* **Version 1 is every pre-versioning config** (0.1.x to 0.4.x all say `"version": 1` or omit it), so the 1 to 2 step detects what is missing instead of trusting the version. It holds what used to be fixups in `Api.__init__`: add the RCA streams (not on a streamer, keeping the old source name if it was renamed), add the aux stream, and keep exactly 4 sequentially numbered sources.
-* The controller backs the original file up as `house.json.v<old version>` before the first save of a migrated config (`save()` itself only keeps the last good copy as `.bak`).
-* Fixups that depend on hardware stay in `Api.__init__`: zone detection, the Mute All preset zones, building the streams and the bluetooth/FM stream availability.
+* **Version 1 is every pre-versioning config** (0.1.x to 0.4.x all say `"version": 1` or omit it), so the 1 to 2 step detects what is missing instead of trusting the version. It holds the source fixup that used to be in `Api.__init__`: keep exactly 4 sequentially numbered sources.
+* The controller backs the original file up as `house.json.v<old version>` before the first save of a migrated config (`save()` itself only keeps the last good copy as `.bak`). A config file that cannot be loaded (invalid JSON or a failing migration) is copied to `house.json.invalid` before it is replaced by the backup or the defaults.
+* Fixups that depend on the hardware stay in `Api.__init__`, so they also repair a config moved between unit types (a streamer's config has no RCA streams): zone detection, the Mute All preset zones, adding missing RCA streams (not on a streamer, keeping the old source name if it was renamed) and the aux stream, building the streams and the bluetooth/FM stream availability.
 * `Status.version` defaults to 1 on purpose: an uploaded config that omits it is treated as unstamped and migrated. `defaults.default_config` stamps the current version.
 
 # Authentication

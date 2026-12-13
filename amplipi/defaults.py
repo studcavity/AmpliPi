@@ -177,4 +177,4 @@ def default_config(is_streamer: bool, lms_mode: bool) -> dict:
     cfg = DEFAULT_LMS_CONFIG
   else:
     cfg = DEFAULT_CONFIG
-  return {**cfg, "version": models.CONFIG_VERSION}  # only DEFAULT_CONFIG is stamped, the others are older than versioning
+  return {**cfg, "version": models.CONFIG_VERSION}

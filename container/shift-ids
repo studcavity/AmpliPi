@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Shift every file's owner by OFFSET (shift) or back (unshift), for build machines that cannot idmap mounts.
+
+usage: shift-ids shift|unshift DIR OFFSET
+chown clears setuid/setgid bits, so each file's mode is re-applied after the chown.
+"""
+import os
+import stat
+import sys
+
+
+def shift_tree(root: str, offset: int) -> int:
+  """ Add `offset` (may be negative) to the uid and gid of root and everything under it, without crossing filesystems; returns the file count """
+  count = 0
+  dev = os.lstat(root).st_dev
+  for base, dirs, files in os.walk(root, topdown=True):
+    dirs[:] = [d for d in dirs if os.lstat(os.path.join(base, d)).st_dev == dev]
+    for name in ['.'] + dirs + files:
+      path = os.path.join(base, name) if name != '.' else base
+      st = os.lstat(path)
+      os.lchown(path, st.st_uid + offset, st.st_gid + offset)
+      if not stat.S_ISLNK(st.st_mode):
+        os.chmod(path, stat.S_IMODE(st.st_mode))
+      count += 1
+  return count
+
+
+def main(argv) -> int:
+  if len(argv) != 4 or argv[1] not in ('shift', 'unshift'):
+    print(__doc__, file=sys.stderr)
+    return 2
+  offset = int(argv[3])
+  print(f'{shift_tree(argv[2], offset if argv[1] == "shift" else -offset)} files')
+  return 0
+
+
+if __name__ == '__main__':
+  sys.exit(main(sys.argv))

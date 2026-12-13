@@ -43,6 +43,7 @@ Files outside `okf/` stay the **source of truth** for what they cover; this page
 
 * [`.github/pull_request_template.md`](../../.github/pull_request_template.md) - the PR checklist: tested, no duplicate PRs, manual updated, CHANGELOG updated, lint and tests pass, new tests, UI checked on desktop and mobile.[^pr-template]
 * [`docs/DEVELOPING.md`](../../docs/DEVELOPING.md) - contributor setup, including the commit-message preference (conventional commits).
+* [`container/README.md`](../../container/README.md) - how to build the AmpliPi container image (step 03 of [the OS plan](os-and-container-plan.md)); the details are in [development and testing](development-and-testing.md#container-image).
 
 # User manual (`docs/manual/`)
 

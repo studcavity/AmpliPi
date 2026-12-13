@@ -155,3 +155,6 @@ It could potentially cause package conflicts on your system.
 ## Support tunnel
 Requesting a support tunnel (Settings > Admin) needs the URL of a support tunnel service, which AmpliPi no longer assumes: enter an `https://` URL in the Admin page's "Support service URL" field (it is stored in `~/.config/amplipi/settings.json` and passed to the tunnel tool as `SUPPORT_TUNNEL_API`); with it empty, `POST /api/support` returns 409 and the page hides the request button.
 The upstream service is [micro-nova/support_tunnel](https://github.com/micro-nova/support_tunnel): `device/` is the part installed on the unit, `api/` and `admin/` are the server, and `opentofu/` deploys it, so you can host your own.
+
+## Building a container image
+`sudo container/build` builds an AmpliPi container image (see `container/README.md`).

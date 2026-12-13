@@ -6,3 +6,5 @@ covered by the older one). `tests/test_config_migration.py` loads every file her
 current software. When a release changes the config format, add the previous release's file.
 
 Regenerate one with `git show <tag>:docs/example_house.json > tests/configs/example_house_<tag>.json`.
+
+Old configs are upgraded by `amplipi/migrations.py` (see `okf/architecture/state-and-api.md`).

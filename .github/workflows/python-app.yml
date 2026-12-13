@@ -17,6 +17,10 @@ on:
     - CHANGELOG.md # test_release.py checks it
     - .github/workflows/python-app.yml
     - .github/actions/python-deps/**
+    - .github/actions/cancel-on-failure/**
+permissions:
+  contents: read
+  actions: write # lets a failed job cancel the run, see cancel-on-failure
 jobs:
   # Each check is its own job so they run in parallel and the quickest feedback (style) doesn't wait on installs.
   pycodestyle:
@@ -36,6 +40,8 @@ jobs:
         pycodestyle --ignore=E126,E501,E722,E121 --indent-size=2 amplipi/ scripts/ hw/ docs/ streams/
 
   # ruff replaces pylint; it analyzes the source without importing it, so it needs no dependencies
+    - uses: ./.github/actions/cancel-on-failure
+
   ruff:
     name: Lint with ruff
     runs-on: ubuntu-22.04
@@ -47,6 +53,7 @@ jobs:
     - run: |
         pip install "$(grep '^ruff==' requirements-dev.txt)" # same pin as scripts/test
         ruff check amplipi streams scripts/increment_auto_off.py
+    - uses: ./.github/actions/cancel-on-failure
 
   mypy:
     name: Lint with mypy, static type checker
@@ -60,8 +67,24 @@ jobs:
         mypy amplipi/ --ignore-missing-imports
         mypy scripts/increment_auto_off.py --ignore-missing-imports
 
+  # Known-vulnerable installed packages fail the build; fix by bumping the pin (or the parent package).
+  pip-audit:
+    name: Audit dependencies with pip-audit
+    runs-on: ubuntu-22.04
+    steps:
+    - uses: actions/checkout@v4
+    - uses: ./.github/actions/python-deps
+      with:
+        requirements: requirements-dev.txt
+    - run: |
+        pip install pip-audit
+        pip-audit
+    - uses: ./.github/actions/cancel-on-failure
+
   # rpi cannot be tested directly due to hardware, so these run against the mock controller.
   # The REST tests are by far the slowest, so they get their own job and run across the runner's CPUs.
+    - uses: ./.github/actions/cancel-on-failure
+
   test-rest:
     name: Test REST API with pytest
     runs-on: ubuntu-22.04
@@ -89,6 +112,7 @@ jobs:
         env_vars: OS,PYTHON
         name: codecov-umbrella
         fail_ci_if_error: false
+    - uses: ./.github/actions/cancel-on-failure
 
   test-other:
     name: Test controller, auth, zeroconf and utils with pytest
@@ -118,3 +142,4 @@ jobs:
       run: |
         mkdir -p ~/.config/amplipi
         python scripts/check_api_spec
+    - uses: ./.github/actions/cancel-on-failure

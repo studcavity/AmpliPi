@@ -1,0 +1,12 @@
+# Last step of every job in python-app.yml: when the job failed, cancel the rest of the run so the other
+# parallel jobs stop early. Needs `actions: write`, which PRs from forks do not get (they just run to the end).
+name: Cancel the run on failure
+description: Cancel the workflow run if an earlier step failed
+runs:
+  using: composite
+  steps:
+    - if: failure()
+      shell: bash
+      run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" || true
+      env:
+        GH_TOKEN: ${{ github.token }}

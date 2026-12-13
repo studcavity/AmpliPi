@@ -23,6 +23,9 @@ import (
 
 const maxBody = 1 << 20
 
+// healthBudget bounds how long /healthcheck waits for the container's state (a variable so a test can shorten it).
+var healthBudget = 3 * time.Second
+
 // Server serves the API for a daemon.
 type Server struct {
 	D      *daemon.Daemon
@@ -116,7 +119,9 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthcheck", func(w http.ResponseWriter, r *http.Request) {
-		cs := d.M.Status(r.Context())
+		ctx, cancel := context.WithTimeout(r.Context(), healthBudget) // a hung lxc-info must not hold the answer past the 5 s promise
+		defer cancel()
+		cs := d.M.Status(ctx)
 		cont := host.Check{OK: cs.State == "running", Detail: "container " + cs.State + ", installed " + cs.Installed}
 		h := d.Cfg.Host.Healthy(d.Cfg.Version, cont)
 		code := http.StatusOK

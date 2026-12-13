@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -44,6 +45,7 @@ type fakeLXC struct {
 	states map[string]string
 	ip     string
 	calls  []string
+	hang   atomic.Bool
 }
 
 func (f *fakeLXC) Start(_ context.Context, i string) error {
@@ -60,7 +62,11 @@ func (f *fakeLXC) Stop(_ context.Context, i string, _ time.Duration) error {
 	f.calls = append(f.calls, "stop "+i)
 	return nil
 }
-func (f *fakeLXC) State(_ context.Context, i string) (string, error) {
+func (f *fakeLXC) State(ctx context.Context, i string) (string, error) {
+	if f.hang.Load() { // like an lxc-info that never returns: only the context ends it
+		<-ctx.Done()
+		return "", ctx.Err()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if s, ok := f.states[i]; ok {

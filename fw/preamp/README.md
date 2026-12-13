@@ -91,3 +91,7 @@ The number of units to attempt programming of can be overriden with `-n`.
 venv/bin/python -m amplipi.hw -n 3 --flash preamp.bin
 ```
 `-n 3` will attempt to program the main AmpliPi unit, plus two expanders.
+
+## Release firmware
+
+`fw/bin/` is not committed: CI (`.github/workflows/cmake.yml`) builds the firmware and the release workflow adds it as `fw/bin/preamp_<MAJOR>.<MINOR>.bin`, named after the latest `fw/*` tag, and attaches it to the release.

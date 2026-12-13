@@ -207,7 +207,7 @@ _os_deps: Dict[str, Dict[str, Any]] = {
     # streams
     # TODO: can stream dependencies be aggregated from the streams themselves?
     'airplay': {
-        'apt': ['shairport-sync'],
+        'apt': ['shairport-sync', 'libsodium23', 'libplist3', 'libswresample4', 'libavcodec59'],  # the latter are for the AirPlay 2 build
         'copy': [{'from': 'bin/ARCH/shairport-sync-ap2', 'to': 'streams/shairport-sync-ap2'},
                  {'from': 'bin/ARCH/shairport-sync', 'to': 'streams/shairport-sync'}],
         'script': [
@@ -291,12 +291,13 @@ _os_deps: Dict[str, Dict[str, Any]] = {
         # 'script' : [ './streams/plexamp_nodeinstall.bash' ]
     },
     'spotify': {
-        # from https://github.com/devgianlu/go-librespot's release page
+        # built by bin/Dockerfile from https://github.com/devgianlu/go-librespot
+        'apt': ['libasound2', 'libflac12', 'libmpg123-0', 'libogg0', 'libvorbis0a', 'libvorbisenc2'],
         'copy': [{'from': 'bin/ARCH/go-librespot', 'to': 'streams/go-librespot'}],
     },
     'pandora': {
         'apt': [
-            'libao4', 'libavcodec58', 'libavfilter7', 'libavformat58', 'libavutil56', 'libc6', 'libcurl3-gnutls', 'libgcrypt20', 'libjson-c3'
+            'libao4', 'libavcodec59', 'libavfilter8', 'libavformat59', 'libavutil57', 'libc6', 'libcurl3-gnutls', 'libgcrypt20', 'libjson-c5'
         ],
         'copy': [{'from': 'bin/ARCH/pianobar', 'to': 'streams/pianobar'}],
     },

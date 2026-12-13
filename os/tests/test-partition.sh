@@ -247,6 +247,13 @@ for arch in "${archs[@]}"; do
   cur="$arch UNKNOWN: p2 is not a squashfs"
   newimg "$arch"; dd if=/dev/zero of="$W/disk.img" bs=1M seek=$((1 + p1_mib)) count=1 conv=notrunc status=none; refused
 
+  cur="$arch DONE stays DONE while the updater rewrites p2 and amplipi/committed"
+  cp --sparse=always "$W/done-$arch.img" "$W/disk.img"; : > "$W/calls.log"
+  dd if=/dev/zero of="$W/disk.img" bs=1M seek=$((1 + p1_mib)) count=1 conv=notrunc status=none; mdel -i "$W/disk.img@@1M" ::amplipi/committed
+  before=$(sha "$W/disk.img"); run
+  eq "$rc" 0 "$cur exit status ($out)"; expect grep -q 'state DONE' <<< "$out"; eq "$(sha "$W/disk.img")" "$before" "image changed"
+  echo "  ok: an interrupted update of p2 or committed does not turn a working disk UNKNOWN"
+
   cur="$arch UNKNOWN: disk smaller than 4 GiB"
   newimg "$arch" 3000; refused
 

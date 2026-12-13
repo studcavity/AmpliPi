@@ -1,0 +1,104 @@
+---
+type: Reference
+title: Plan - minimal A/B host OS with AmpliPi in an Incus container
+description: The agreed plan and decisions for replacing the Raspberry Pi OS install with a read-only Alpine host, A/B OS slots via the Pi bootloader's tryboot, a Go out-of-band updater, and AmpliPi shipped as a Debian Bookworm Incus container image.
+tags: [os, container, incus, updates, a-b, plan]
+status: draft
+sources:
+  - id: ticket
+    resource: "maintainer ticket: Alpine host OS, Incus, A/B boot, AmpliPi container image, /healthcheck, flashable CM image (pasted into a planning session, 2026-12-13)"
+    title: OS and container ticket
+  - id: planning
+    resource: "planning session between the maintainer and claude-code, 2026-12-13: answers to the plan's open questions"
+    title: Planning session decisions
+  - id: ubuntu-piboot
+    resource: https://ubuntu.com/hardware/docs/boards/explanations/piboot-ab/
+    title: A/B boot on Ubuntu for Raspberry Pi
+  - id: snapd-piboot
+    resource: https://sources.debian.org/src/snapd/2.73-3/bootloader/piboot.md
+    title: snapd bootloader/piboot.md
+  - id: pi-config
+    resource: https://raspberrypi.com/documentation/computers/config_txt.html
+    title: Raspberry Pi config.txt documentation (autoboot.txt)
+  - id: rt
+    resource: https://github.com/studcavity/AmpliPi/blob/main/amplipi/rt.py
+    title: amplipi/rt.py (Compute Module 3+ check)
+  - id: display-common
+    resource: https://github.com/studcavity/AmpliPi/blob/main/amplipi/display/common.py
+    title: amplipi/display/common.py (DefaultPass)
+generated: { by: "claude-code/claude-opus-5-5", at: "2026-12-13T00:00:00Z" }
+---
+
+This is a **plan, not a description of the code**: nothing below exists yet unless a step's PR has merged. It records what the maintainer and the agent agreed on 2026-12-13 for the ticket that moves AmpliPi to a minimal host OS with the app in a container,[^ticket] so each step can be implemented in its own PR without re-litigating decisions. When a step lands, move what is now true into the relevant page ([updates and releases](updates-and-releases.md), [logging and storage](logging-and-storage.md), [runtime architecture](../architecture/runtime-architecture.md)) and tick it off here. Decisions come from the planning session unless a footnote says otherwise.[^planning]
+
+# Decisions
+
+* **Hardware.** Primary target is the shipping **Compute Module 3+** (arm64, 1 GB RAM; see `is_amplipi` in [`rt.py`](../../amplipi/rt.py)); the same image should also boot a CM4.[^rt] The Pi bootloader's `autoboot.txt`/`tryboot` A/B scheme is clearly documented for Pi 4/5; Ubuntu says it is enabled on all the Pis it supports and that pre-Pi 4 models read the boot chain from files on the boot partition, while snapd's notes call `autoboot.txt` not officially supported.[^ubuntu-piboot][^snapd-piboot][^pi-config] **Support on a CM3+ is unconfirmed**, so step 05 has a go/no-go test on a real CM3+ (tryboot, fallback, and RAM headroom with Incus and the container running) before later steps build on it.
+* **Host distro.** Alpine Linux, latest stable pinned at build time, OpenRC, `incus` from Alpine's community repo, the Raspberry Pi kernel. No Python on the host.
+* **Partitions** (layout "A", built on the documented `autoboot.txt` mechanism):
+
+  | # | Size | Filesystem | Contents | Written when |
+  |---|---|---|---|---|
+  | 1 | 32 MB | FAT | `autoboot.txt` (selects slot; `[tryboot]` section names the other one) | OS commit only |
+  | 2 | 512 MB | FAT | Slot A: kernel, DTBs, `config.txt`, `cmdline.txt`, initramfs, `rootfs.squashfs` | Installing an OS into slot A |
+  | 3 | 512 MB | FAT | Slot B: same as slot A | Installing an OS into slot B |
+  | 4 | rest of the eMMC | ext4, `-O quota,project`, mounted `noatime,prjquota`, default 5 s commit | Data: Incus storage pool, AmpliPi config volume, persisted host files | See the write table below |
+
+  Kernel and root filesystem live in the same slot, so they update together. The flashable image holds only partitions 1 and 2; first boot creates 3 and 4.
+* **Where writes go.** Goal: steady-state operation writes nothing to flash.
+
+  | Writer | Location | Flash writes |
+  |---|---|---|
+  | Host logs, PID files, runtime state | tmpfs | Never |
+  | Host `/etc` | squashfs with a tmpfs overlayfs upper | Never (discarded at reboot) |
+  | Host files that must persist (SSH host keys, machine-id, updater settings and password, Incus database) | `/data/host/...` on partition 4, bind-mounted from an explicit list | Rarely |
+  | Container root filesystem | Incus `dir` storage pool on partition 4, with a project-quota size cap | Only when a new image is installed; the previous container is kept stopped as the rollback target |
+  | AmpliPi config | Separate Incus custom volume, survives image swaps | When settings change (the app already batches saves via `delay_saves`) |
+  | Container logs | tmpfs inside the container, as today | Never |
+
+  *Why not a persistent overlay over the whole host root:* a persistent upper layer drifts and shadows files that later OS images change (the classic A/B "new OS, old `/etc`" breakage), and makes writes unbounded. *Why ext4:* mature power-loss recovery (amps get unplugged) and the `dir` driver works on it; btrfs snapshots duplicate what keeping the previous container gives and copy-on-write amplifies writes; f2fs has a weaker power-loss record and the eMMC already does its own wear levelling. *Why not LVM thin pools:* with a single container nothing is shared, so 64 KiB copy-on-write chunks only add writes; the thin-pool metadata is a single point of failure on power loss; a full pool stops every volume; and it adds lvm2, thin tools and device-mapper activation to the host and initramfs. LVM's one real benefit, per-volume size caps, comes from ext4 project quotas instead. Revisit if several containers share one base image (for example separate AirPlay containers).
+* **Container.** Debian Bookworm (`images:debian/12`) system container, **unprivileged**, with only the devices it needs passed through (I2C, SPI, GPIO, the serial port used for preamp firmware, sound, USB). It gets its own LAN address via DHCP on a host bridge, so mDNS, AirPlay and Spotify Connect work from the container; the host does not advertise `amplipi.local`. Fall back to a privileged container only if passthrough proves impossible, and record why.
+* **Container images.** One standalone build script driving Incus produces a trimmed **production** image and, only on request, a **debug** image that keeps everything including `requirements-dev.txt` and CI requirements. arm64 production images are published on every release; PR CI builds an x64 image and checks that `/healthcheck` returns 200 in mock mode. CI uses native `ubuntu-24.04-arm` runners (assumes the repo is public).
+* **The old tarball updater is removed** (the `amplipi/updater` service on port 5001, its install and configure steps). Updates are out of band, handled by the host.
+* **`amplipi-updater` (working name): host-side, static Go.** One binary with no C library dependency and minimal dependencies, built into each OS slot and kept alive by OpenRC, so it survives many kinds of broken OS update. It:
+  * manages container images: check, download, verify, import, start, health-poll, restart, roll back;
+  * manages OS images: write the inactive slot, reboot into `tryboot`, commit;
+  * has separate auto-update settings for the container and the OS: `off`, `download` or `apply` (defaults: container `apply`, OS `download`); only stable releases, checked daily with jitter;
+  * serves a small HTTP API and page on the **host** IP, port 5001, plus `/healthcheck` (open, no login) reporting host health: data partition mounted, Incus responding, network up;
+  * drives the front-panel display before the container takes over (below).
+* **Login.** On first boot the updater generates a random default password, stores it on partition 4 and shows it on its display screen until changed, mirroring today's `default_password.txt`/`DefaultPass` behaviour.[^display-common] It passes the same password to the container (the container's `pi` password and its `default_password.txt`), so the unit has one password and the container's display keeps showing it as today. Every updater API call except `/healthcheck` needs the password or an API key.
+* **Image trust.** CI signs release artifacts (container and OS images, `SHA256SUMS`) with an **ed25519** key held in a repo secret; the device verifies with Go's standard library before importing or flashing anything. GitHub build-provenance attestations stay for humans to check. The maintainer creates the key and secret.
+* **Failback** (the ticket's open "todo"):
+  * health-poll the container's `/healthcheck` every 30 s; restart it after 3 failures in a row;
+  * after 3 restarts within 15 minutes, roll back to the last known-good image and blacklist the failing version;
+  * with no known-good image, show an error code on the display and keep retrying with backoff.
+* **OS liveness (tryboot commit).** A trial boot commits (rewrites `autoboot.txt`) only if, within a timeout, the updater's own `/healthcheck` passes **and** the last known-good container image comes up healthy, so a failure is attributable to the OS. Otherwise, or if the updater itself is broken, the next reboot (forced by the hardware watchdog if the system hangs) returns to the old slot.
+* **Display.** Implemented in the updater for both panels: e-ink at most **2 refreshes per boot** (a starting screen with OS version, IP and default password; one error screen if something fails), TFT without a refresh cap. It drives SPI/GPIO through the Linux device files and renders text with `golang.org/x/image`. Handoff: the container's display service waits until the updater releases the display (it polls an updater endpoint; the updater closes the SPI device), and the updater takes the display back only to show an error.
+* **`/healthcheck` in AmpliPi** (root path, no login): 200 or 503 with JSON details. Core checks decide the status: API responsive, controller lock obtainable, preamp I2C reachable (hardware mode), config writable. Stream health is reported but never fails the check, so a broken stream login cannot cause restart loops.
+* **OS releases** are versioned separately on `os/*` tags (like firmware's `fw/*`) and the flashable image is attached to that release.
+* **Out of scope:** migrating existing Raspberry Pi OS units and their configs, multiple AirPlay containers, web UI for OS or container updates in the AmpliPi app.
+
+# Steps
+
+Each step is one branch and PR, merged in this order. "Hardware" means it cannot be fully verified without a real unit; each PR must say what ran.
+
+| # | Step | Testable without hardware |
+|---|---|---|
+| 01 | This plan | OKF validator |
+| 02 | AmpliPi `/healthcheck` endpoint, with pytest cases | Yes (mock mode) |
+| 03 | Container build script (production and `--debug`), removal of the old updater | x64 build if nested Incus is available; arm64 in CI |
+| 04 | Release workflow publishes the signed arm64 production image; PR CI smoke test of an x64 image's `/healthcheck` (touches `.github/`, needs maintainer confirmation) | CI only |
+| 05 | Alpine OS build script and flashable image (partitions 1-2), read-only root, bridge networking, Incus; CM3+ tryboot go/no-go | Build yes (qemu-user); boot needs hardware |
+| 06 | First-boot partitioning in the initramfs: create partitions 3 and 4 if missing, idempotent, refuse unknown layouts | Logic on a loop image; eMMC needs hardware |
+| 07 | `amplipi-updater`: container lifecycle, failback, signature check, API, `/healthcheck`, auto-update settings, default password | Mostly (x64 container) |
+| 08 | A/B: OS slot install, tryboot reboot, commit, hardware watchdog | Hardware |
+| 09 | Display in the updater: e-ink and TFT, handoff to the container | Hardware |
+| 10 | OS image release on `os/*` tags (touches `.github/`, needs maintainer confirmation) | CI only |
+
+[^ticket]: OS and container ticket
+[^planning]: Planning session decisions
+[^ubuntu-piboot]: A/B boot on Ubuntu for Raspberry Pi
+[^snapd-piboot]: snapd bootloader/piboot.md
+[^pi-config]: Raspberry Pi config.txt documentation (autoboot.txt)
+[^rt]: amplipi/rt.py (Compute Module 3+ check)
+[^display-common]: amplipi/display/common.py (DefaultPass)

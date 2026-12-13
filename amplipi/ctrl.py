@@ -23,6 +23,8 @@ zones, groups and streams.
 from typing import List, Dict, Set, Union, Optional, Callable
 
 from enum import Enum
+import json
+import shutil
 
 from copy import deepcopy
 import os  # files
@@ -43,8 +45,6 @@ from amplipi.eeprom import EEPROM, BoardType, find_boards
 from amplipi import auth
 from amplipi import defaults
 from amplipi import migrations
-import json
-import shutil
 import traceback
 
 from amplipi.streams.base_streams import PersistentStream, InvalidStreamField
@@ -198,7 +198,7 @@ class Api:
     if config:
       # an uploaded config may be from an old release: its version defaults to 1 when it was left out
       raw = json.loads(config.json(exclude_none=True))
-      self.status = models.Status.parse_obj(migrations.migrate(raw, self.is_streamer))
+      self.status = models.Status.parse_obj(migrations.migrate(raw))
       loaded_config = True
     else:
       # try to load the config file or its backup
@@ -209,7 +209,7 @@ class Api:
           if os.path.exists(cfg_path):
             with open(cfg_path, encoding='utf-8') as cfg_file:
               raw = json.load(cfg_file)
-            self.status = models.Status.parse_obj(migrations.migrate(raw, self.is_streamer))
+            self.status = models.Status.parse_obj(migrations.migrate(raw))
             loaded_config = True
             if raw.get('version', 1) < self.status.version:
               migrated_from = raw.get('version', 1)
@@ -223,6 +223,13 @@ class Api:
         except Exception as exc:
           self.config_file_valid = False  # mark the config file as invalid so we don't try to back it up
           errors.append(f'error loading config file: {exc}')
+
+    if not self.config_file_valid and os.path.getsize(self.config_file) > 0:
+      # the file is about to be overwritten (by the backup or the defaults), keep what the user had
+      try:
+        shutil.copyfile(self.config_file, f'{self.config_file}.invalid')
+      except OSError:
+        logger.exception('Error setting aside the invalid config file')
 
     # make a config flag to recognize this unit's subtype
     # this helps the updater make good decisions
@@ -315,6 +322,35 @@ class Api:
 
     # configure Aux and SPDIF
     utils.configure_inputs()
+
+    if not self.is_streamer:
+      # add any missing RCA stream, mostly used to migrate old configs where rca inputs were not streams
+      for rca_id in defaults.RCAs:
+        sid, stream = utils.find(self.status.streams, rca_id)
+        if sid is None:
+          idx = rca_id - defaults.RCAs[0]
+          # try to use the old name in the source if it was renamed from the default name of 1-4
+          input_name = f'Input {idx + 1}'
+          try:
+            src_name = self.status.sources[idx].name
+            if not src_name.isdigit():
+              input_name = src_name
+          except Exception as e:
+            logger.exception(f'Error discovering old source name for conversion to RCA stream: {e}')
+            logger.info(f'- Defaulting name to: {input_name}')
+          rca_stream = models.Stream(id=rca_id, name=input_name, type='rca', index=idx)
+          self.status.streams.insert(idx, rca_stream)
+
+    # make sure the config file contains the aux stream
+    has_aux_stream = False
+    for stream in self.status.streams:
+      if stream.type == "aux":
+        has_aux_stream = True
+        break
+
+    if not has_aux_stream:
+      # insert aux stream in appropriate place
+      self.status.streams.insert(0, models.Stream(id=defaults.AUX_STREAM_ID, type="aux", name="Aux"))
 
     # configure all streams into a known state
     self.streams: Dict[int, amplipi.streams.AnyStream] = {}

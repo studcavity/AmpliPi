@@ -109,27 +109,6 @@ def test_migrate_rejects_invalid_version(version):
     amplipi.migrations.migrate(cfg)
 
 
-def test_migrate_adds_rca_and_aux_streams_keeping_source_names():
-  cfg = old_config(sources=[{'id': 0, 'name': 'TV'}, {'id': 1, 'name': '1'}, {'id': 2, 'name': 'Vinyl'}, {'id': 3, 'name': '3'}])
-  streams = amplipi.migrations.migrate(cfg)['streams']
-  assert [s['id'] for s in streams] == [995, 996, 997, 998, 999, 1000]
-  assert [s['name'] for s in streams[1:5]] == ['TV', 'Input 2', 'Vinyl', 'Input 4']
-  assert [s['index'] for s in streams[1:5]] == [0, 1, 2, 3]
-  assert {s['type'] for s in streams[1:5]} == {'rca'}
-
-
-def test_migrate_streamer_gets_no_rca_streams():
-  streams = amplipi.migrations.migrate(old_config(), is_streamer=True)['streams']
-  assert [s['id'] for s in streams] == [995, 1000]
-
-
-def test_migrate_keeps_existing_builtin_streams():
-  cfg = old_config(streams=[{'id': 12, 'name': 'My Aux', 'type': 'aux'}, {'id': 996, 'name': 'Mine', 'type': 'rca', 'index': 0}])
-  streams = amplipi.migrations.migrate(cfg)['streams']
-  assert sorted(s['id'] for s in streams) == [12, 996, 997, 998, 999]
-  assert {s['id']: s['name'] for s in streams}[996] == 'Mine'
-
-
 def test_migrate_fixes_sources():
   cfg = old_config(sources=[{'id': 7, 'name': 'A'}, {'id': 7, 'name': 'B'}] + [{'id': i, 'name': 'x'} for i in range(5)])
   assert [s['id'] for s in amplipi.migrations.migrate(cfg)['sources']] == [0, 1, 2, 3]
@@ -148,8 +127,21 @@ def test_api_load_upload_without_version_is_migrated():
   tmp = tempfile.mkdtemp()
   settings = amplipi.models.AppSettings(config_file=os.path.join(tmp, 'house.json'), mock_ctrl=True, mock_streams=True)
   api = amplipi.ctrl.Api(settings)
-  old = amplipi.models.Status.parse_obj(old_config(streams=[]))
+  old = amplipi.models.Status.parse_obj(old_config(streams=[], sources=[{'id': 0, 'name': 'TV'}]))
   api.reinit(settings, config=old)
   state = api.get_state()
   assert state.version == amplipi.models.CONFIG_VERSION
+  assert [s.id for s in state.sources] == [0, 1, 2, 3]
+  # the hardware dependent RCA and aux streams are added by the controller, aux first
   assert [s.id for s in state.streams][:5] == [995, 996, 997, 998, 999]
+  assert state.streams[1].name == 'TV'
+
+
+def test_failed_migration_keeps_the_users_file(monkeypatch):
+  """ A migration bug must not silently replace the user's config with the defaults """
+  def boom(_cfg):
+    raise RuntimeError('bug in a migration step')
+  monkeypatch.setitem(amplipi.migrations.MIGRATIONS, 1, boom)
+  config = CONFIGS[0]
+  api = load(config)
+  assert Path(f'{api.config_file}.invalid').read_text(encoding='utf-8') == config.read_text(encoding='utf-8')

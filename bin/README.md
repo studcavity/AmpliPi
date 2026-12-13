@@ -7,7 +7,7 @@ third-party sources pinned to a commit, and CI builds them on every PR (`.github
 
 * Built for `x64`, `arm64` (64-bit Raspberry Pi OS, what AmpliPi targets and tests against) in CI and releases. CI does not build 32-bit `arm` binaries at all. `bin/build.bash arm` (armv7, under QEMU) likely works, but anyone running 32-bit Raspberry Pi OS is responsible for generating and testing those binaries themselves. The installer (`scripts/configure.py`) picks the directory from the machine's architecture.
 * Releases contain the built files in `bin/<arch>/` and also attach them as attested, immutable release assets
-  (`gh attestation verify <file> --repo micro-nova/AmpliPi`).
+  (`gh attestation verify <file> --repo studcavity/AmpliPi`).
 * On a development checkout run `bin/build.bash x64` (or `arm`, `arm64`) to build into `bin/<arch>/`.
   This needs docker with buildx, and QEMU emulation (e.g. `docker run --privileged --rm tonistiigi/binfmt --install all`) for other architectures.
 * To update a program, change its pinned commit in the `Dockerfile`.

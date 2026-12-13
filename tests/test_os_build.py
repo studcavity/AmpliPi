@@ -100,8 +100,41 @@ def test_init_is_valid_shell_and_logs_every_step():
   assert 'size=64m' in text and 'mkfs' not in text, 'the overlay upper is capped at 64 MiB and init never formats'
 
 
+def test_partition_script_never_formats_a_signature():
+  script = OS / 'initramfs/partition.sh'
+  assert subprocess.run(['sh', '-n', str(script)], check=False).returncode == 0
+  text = script.read_text(encoding='utf-8')
+  code = '\n'.join(ln for ln in text.splitlines() if not ln.lstrip().startswith('#'))
+  # one place formats, and it probes again right before; nothing wipes, deletes or resizes
+  assert code.count('pt_run mke2fs') == 2 and code.count('pt_format_data') == 2 and 'mkfs' not in code
+  assert code.index('sig=$(pt_probe') < code.index('pt_run mke2fs') and '!= none' in code
+  for word in ('wipefs', 'sfdisk --delete', '--delete', 'resizepart', 'sfdisk -N', 'dd '):
+    assert word not in code, word
+  assert 'AMPLIPI_PARTITION_STOP_AFTER' in code and code.count('pt_standalone" = 1') >= 2
+  init = (OS / 'initramfs/init').read_text(encoding='utf-8')
+  assert 'amplipi_partition' in init and 'PARTITION_REFUSED' in init
+  build = (OS / 'initramfs/build-initramfs').read_text(encoding='utf-8')
+  assert 'partition.sh' in build and 'wipefs' not in build
+
+
+def test_partition_script_usage():
+  script = OS / 'initramfs/partition.sh'
+  assert run('sh', script).returncode == 2
+  assert run('sh', script, '--disk', '/nonexistent', '--arch', 'x86_64').returncode == 1
+  assert run('sh', script, '--disk', '/dev/null', '--arch', 'riscv').returncode == 1
+
+
+@pytest.mark.parametrize('arch', ['x86_64', 'arm64'])
+def test_partition_script_on_image_files(arch):
+  # os/tests/test-partition.sh: FRESH, DONE, HALF, power cuts, UNKNOWN layouts and failing tools, on 4 GiB sparse image files
+  p = run(OS / 'tests/test-partition.sh', '--arch', arch)
+  if p.returncode == 77:
+    pytest.skip(p.stdout.strip())
+  assert p.returncode == 0 and p.stdout.rstrip().splitlines()[-1].startswith('PASS'), p.stdout[-3000:] + p.stderr[-2000:]
+
+
 @pytest.mark.skipif(shutil.which('shellcheck') is None, reason='shellcheck not installed')
-@pytest.mark.parametrize('script', ['build', 'assemble', 'initramfs/build-initramfs', 'tests/qemu-boot', 'tests/check-image'])
+@pytest.mark.parametrize('script', ['build', 'assemble', 'initramfs/build-initramfs', 'initramfs/partition.sh', 'tests/qemu-boot', 'tests/check-image', 'tests/test-partition.sh'])
 def test_shellcheck(script):
   assert subprocess.run(['shellcheck', '-S', 'warning', str(OS / script)], check=False).returncode == 0
 

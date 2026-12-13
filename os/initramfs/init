@@ -97,8 +97,14 @@ log "committed $committed, trial $trial"
 if [ "$trial" = 1 ] && [ -f /lib/amplipi/trial.sh ]; then . /lib/amplipi/trial.sh; fi
 umount /run/boot
 
-# step 4: first-boot partitioning (step 06)
-if [ -f /lib/amplipi/partition.sh ]; then . /lib/amplipi/partition.sh; fi
+# step 4: first-boot partitioning (partition.sh): creates partitions 3 and 4 on a fresh image, refuses (exit 3) a layout it does not know
+partstatus=""
+if [ -f /lib/amplipi/partition.sh ]; then
+  . /lib/amplipi/partition.sh
+  if [ -d /sys/firmware/efi ]; then arch=x86_64; else arch=arm64; fi
+  rc=0; amplipi_partition "/dev/$disk" "$arch" || rc=$?
+  if [ $rc = 3 ]; then partstatus=PARTITION_REFUSED; elif [ $rc != 0 ]; then log "partitioning failed ($rc); the next boot resumes"; fi
+fi
 
 # step 5: the slot's root filesystem
 rootdev=$(part "$rootpart") || fail "slot $slot has no partition $rootpart"
@@ -107,7 +113,9 @@ status=OK
 
 # step 6: data partition (never formatted here)
 datadev=$(part 4 || true)
-if [ -z "$datadev" ]; then
+if [ -n "$partstatus" ]; then
+  status=$partstatus; log "unknown disk layout, booting without the data partition"
+elif [ -z "$datadev" ]; then
   status=DATA_MISSING
 else
   dtype=$(blkid -p -s TYPE -o value "$datadev" 2>/dev/null || true)

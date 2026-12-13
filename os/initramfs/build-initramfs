@@ -54,6 +54,8 @@ for name in $names; do
   done <<< "$line"
 done
 
+mkdir -p "$tmp/lib/amplipi"
+install -m 644 "$here/partition.sh" "$tmp/lib/amplipi/partition.sh"
 install -m 755 "$here/init" "$tmp/init"
 (cd "$tmp" && find . | LC_ALL=C sort | cpio -o -H newc -R 0:0 2>/dev/null) | gzip -9n > "$out"
 echo "build-initramfs: $out ($(du -h "$out" | cut -f1), $(wc -l < "$tmp/lib/modules.load") modules)"

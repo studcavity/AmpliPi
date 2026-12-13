@@ -78,7 +78,8 @@ if [ "$privileged" != 1 ]; then
 fi
 
 # --out is only ever created here or reused when it carries our marker, so the cleanup below cannot delete someone's files
-mkdir -p "$out"
+# created as the invoking user under sudo, so a root-owned ./build/ does not block later non-root builds
+if [ -n "${SUDO_UID:-}" ]; then setpriv --reuid "$SUDO_UID" --regid "${SUDO_GID:-$SUDO_UID}" --clear-groups mkdir -p "$out" 2>/dev/null || mkdir -p "$out"; else mkdir -p "$out"; fi
 out="$(cd "$out" && pwd)"
 [ "$out" != / ] || die "refusing --out /"
 if [ ! -e "$out/$marker" ] && [ -n "$(ls -A "$out")" ]; then die "--out $out is not empty and not a previous build directory"; fi
@@ -158,5 +159,5 @@ say "4/4 collect outputs"
 name="amplipi-os-$version-$arch"
 rm -rf "${out:?}/slot" "${out:?}/$name"* "${out:?}/SHA256SUMS"
 mv "$work/out/slot" "$work/out/$name-slot.tar" "$work/out/$name.img" "$work/out/$name.img.zst" "$work/out/SHA256SUMS" "$out/"
-if [ -n "${SUDO_UID:-}" ]; then chown -R "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$out/slot" "$out/$name"* "$out/SHA256SUMS"; fi
+if [ -n "${SUDO_UID:-}" ]; then chown -R "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$out/slot" "$out/$name"* "$out/SHA256SUMS" "$out/$marker"; fi
 say "done: $out/$name.img ($(du -h "$out/$name.img.zst" | cut -f1) compressed), $out/$name-slot.tar"

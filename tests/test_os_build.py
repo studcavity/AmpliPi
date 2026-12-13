@@ -42,6 +42,18 @@ def test_build_needs_root():
   assert p.returncode == 1 and 'must run as root' in p.stderr
 
 
+def test_build_refuses_foreign_out_directory(tmp_path):
+  # the root-run cleanup must never touch a directory os/build did not create
+  sudo = [] if os.geteuid() == 0 else ['sudo', '-n']
+  if (sudo and subprocess.run([*sudo, 'true'], check=False).returncode != 0) or shutil.which('lxc-start') is None:
+    pytest.skip('needs root or passwordless sudo, and lxc')
+  (tmp_path / 'precious').write_text('x', encoding='utf-8')
+  for out in (tmp_path, pathlib.Path('/')):
+    p = run(*sudo, 'env', 'OS_BUILD_PRIVILEGED=1', OS / 'build', '--out', out)
+    assert p.returncode == 1 and ('not empty' in p.stderr or 'refusing --out /' in p.stderr), p.stderr
+  assert (tmp_path / 'precious').exists() and not (tmp_path / '.amplipi-os-build').exists()
+
+
 # pinned inputs
 
 

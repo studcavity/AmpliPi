@@ -169,6 +169,37 @@ func CompareVersions(a, b string) int {
 // AssetName is the image asset of a tag for an architecture ("amd64" or "arm64").
 func AssetName(tag, arch string) string { return "amplipi-" + tag + "-" + arch + ".tar.xz" }
 
+// AssetNameOS is the OS slot archive of a version (no "os/" prefix) for osarch, "x86_64" or "arm64" (the OS build's names).
+func AssetNameOS(version, osarch string) string {
+	return "amplipi-os-" + version + "-" + osarch + "-slot.tar"
+}
+
+var osTagRe = regexp.MustCompile(`^os/(\d+\.\d+\.\d+)$`)
+
+// OSVersion is the version of an OS release tag ("os/1.2.3" is "1.2.3"; anything else comes back unchanged).
+func OSVersion(tag string) string { return strings.TrimPrefix(tag, "os/") }
+
+// CandidatesOS is Candidates for OS releases: tags os/<semver> that carry the slot archive for osarch, SHA256SUMS and its
+// signature, newest first.
+func CandidatesOS(rels []Release, osarch string) (out []Release, skipped map[string]string) {
+	skipped = map[string]string{}
+	for _, r := range rels {
+		g := osTagRe.FindStringSubmatch(r.Tag)
+		switch {
+		case g == nil:
+			continue
+		case r.Assets[AssetNameOS(g[1], osarch)] == "":
+			skipped[r.Tag] = "no " + AssetNameOS(g[1], osarch)
+		case r.Assets["SHA256SUMS"] == "" || r.Assets["SHA256SUMS.sig"] == "":
+			skipped[r.Tag] = "no SHA256SUMS or SHA256SUMS.sig"
+		default:
+			out = append(out, r)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return CompareVersions(OSVersion(out[i].Tag), OSVersion(out[j].Tag)) > 0 })
+	return out, skipped
+}
+
 // ManifestName is the small signed manifest with min_os_version.
 func ManifestName(tag string) string { return "amplipi-" + tag + "-container.json" }
 

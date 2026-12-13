@@ -33,6 +33,8 @@ generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-13T00:00:00Z" }
 | `host` | `/healthcheck` facts (boot-status, writable data mount through `access(2)`, `br0` address), power actions, and the seams `OSManager` (step 08) and `Display` (step 09), both no-ops now. |
 | `daemon` | Check/apply/auto-update (`off`, `download`, `apply`), first install with backoff, settings, SSH keys, password change, the single background operation, the status. |
 | `api` | The HTTP API on port 5001 and its signature middleware. |
+| `osupdate` | A/B OS updates (step 08): slot archive scan, layout check and install into the inactive slot, the `Firmware` implementations (`EFI`: `efibootmgr`; `Pi`: `config.txt` and tryboot), the trial decision and commit, `Reconcile`. See [OS updates](#os-updates-a-b-slots). |
+| `wdt` | `/dev/watchdog`: set the timeout, keep it fed, close with or without the magic `V` (also used by `cmd/amplipi-wdarm`). |
 | `auth` | SHA-512 crypt, the default password and its word list, the stored hash and the host/container password sync. |
 
 # Release verification

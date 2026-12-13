@@ -35,8 +35,32 @@ type State struct {
 	MAC          string                 `json:"mac"` // the container NIC's MAC, made once
 	LastCheck    time.Time              `json:"last_check"`
 	DisplayOwner string                 `json:"display_owner"`
-	OSTrial      json.RawMessage        `json:"os_trial"` // step 08
 	Events       []Event                `json:"events"`
+
+	// OS slots (step 08). Versions here are OS versions, kept apart from the container's: the two numberings are unrelated.
+	OSTrial       *OSTrial               `json:"os_trial"`        // set when a slot is installed, cleared when the trial ends
+	OSKnownGood   []string               `json:"os_known_good"`   // OS versions that committed
+	OSBlacklist   map[string]Blacklisted `json:"os_blacklist"`    // OS versions whose trial failed
+	OSFailure     *OSFailure             `json:"os_last_failure"` // the last failed trial (shown in the status)
+	Slots         map[string]string      `json:"slots"`           // slot letter to OS version, as of the last commit
+	SlotManifests map[string]string      `json:"slot_manifests"`  // slot letter to MANIFEST.sha256 text of what was installed (step 12 checks it)
+	EFIEntries    map[string]string      `json:"efi_entries"`     // x86_64: slot letter to the Boot#### number of its entry
+}
+
+// OSTrial is the OS update that is installed and being tried (or about to be).
+type OSTrial struct {
+	Version     string     `json:"version"`
+	Slot        string     `json:"slot"`
+	FromVersion string     `json:"from_version"`
+	StartedAt   *time.Time `json:"started_at"` // set when the trial boot's updater starts
+	Attempts    int        `json:"attempts"`
+}
+
+// OSFailure records why a trial ended on the committed slot.
+type OSFailure struct {
+	Version string    `json:"version"`
+	Reason  string    `json:"reason"`
+	At      time.Time `json:"at"`
 }
 
 // Store reads and atomically writes state.json under a lock.
@@ -71,6 +95,9 @@ func OpenStore(dir string) (*Store, error) {
 		}
 		s.st.MAC = mac
 	}
+	if s.st.OSBlacklist == nil {
+		s.st.OSBlacklist = map[string]Blacklisted{}
+	}
 	if s.st.DisplayOwner == "" {
 		s.st.DisplayOwner = "container"
 	}
@@ -102,6 +129,31 @@ func (s *Store) copy() State {
 	for k, v := range s.st.Blacklist {
 		c.Blacklist[k] = v
 	}
+	c.OSKnownGood = append([]string(nil), s.st.OSKnownGood...)
+	c.OSBlacklist = map[string]Blacklisted{}
+	for k, v := range s.st.OSBlacklist {
+		c.OSBlacklist[k] = v
+	}
+	if s.st.OSTrial != nil {
+		t := *s.st.OSTrial
+		c.OSTrial = &t
+	}
+	if s.st.OSFailure != nil {
+		f := *s.st.OSFailure
+		c.OSFailure = &f
+	}
+	c.Slots, c.SlotManifests, c.EFIEntries = copyMap(s.st.Slots), copyMap(s.st.SlotManifests), copyMap(s.st.EFIEntries)
+	return c
+}
+
+func copyMap(m map[string]string) map[string]string {
+	if m == nil {
+		return nil
+	}
+	c := make(map[string]string, len(m))
+	for k, v := range m {
+		c[k] = v
+	}
 	return c
 }
 
@@ -127,6 +179,9 @@ func (s *Store) Update(f func(*State)) error {
 
 // IsBlacklisted reports whether v is blacklisted.
 func (st State) IsBlacklisted(v string) bool { _, ok := st.Blacklist[v]; return ok }
+
+// IsOSBlacklisted reports whether the OS version v failed a trial.
+func (st State) IsOSBlacklisted(v string) bool { _, ok := st.OSBlacklist[v]; return ok }
 
 // IsKnownGood reports whether v was healthy once.
 func (st State) IsKnownGood(v string) bool {

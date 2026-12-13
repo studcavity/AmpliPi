@@ -58,3 +58,30 @@ Record for each item whether it was run and the result.
 5. **Reboot and shutdown.** The web app's Reboot, Shutdown and Restart AmpliPi buttons reboot the unit, power it off, and restart only the container.
 6. **Rollback.** Apply a deliberately broken container image: the updater rolls back within 15 minutes, blacklists the version and keeps the same DHCP address.
 7. **24 h flash writes.** Record `/sys/block/mmcblk0/stat` write counters over 24 h idle and 24 h playing; list (or fix) each writer found (`fatrace` or `inotifywait` on the data mount help).
+
+## Step 08: A/B OS updates on a unit (not run; the x86_64 flow is in QEMU, the Pi path has never run on hardware)
+
+`os/tests/ab-qemu` runs the whole flow on x86_64 in QEMU/OVMF; nothing below has been run on a Compute Module 3+. The Pi path shares
+everything but the arm and commit primitives (`osupdate.Pi`: `config.txt` and `reboot(2)` with `"0 tryboot"`). Record for each item
+whether it was run and the result. Step 2 of the section above (the tryboot go/no-go) must have passed first.
+
+1. **Good update.** Apply a newer OS (`POST /api/os/apply`, or the `auto_update.os` `apply` setting). The unit reboots once into slot B
+   (`/run/amplipi/slot` `b`, `trial` `1`; the log line `trial: watchdog armed for 300 s` on the serial console), the updater commits within
+   a few minutes (`/api/status` `os.manager.committed` is `b`, `trial` false), `config.txt` has `[all] os_prefix=slot_b/` and
+   `[tryboot] os_prefix=slot_a/`, `amplipi/committed` says `b`, and after a plain `reboot` it still runs slot B. Check that the new slot's
+   `cmdline.txt` carries this disk's `amplipi.diskid` (not the build machine's).
+2. **Bad update.** Apply an OS whose updater cannot start (build it with `OS_BUILD_TEST_BAD_UPDATER=1`) and one whose initramfs hangs after
+   arming (`OS_BUILD_TEST_TRIAL_HANG=1`): the unit must come back on the committed slot, within 12 minutes, and `/api/status` shows
+   the failure and the blacklisted version. Record whether the CM3+'s `bcm2835_wdt` kept the watchdog running after `amplipi-wdarm`
+   closed it without `V` (the kernel logs `watchdog did not stop!`) with the 300 s timeout, although the hardware maximum is about 15 s.
+3. **Power cut during the trial** (pull power while slot B boots): the unit boots the committed slot; the failure is recorded.
+4. **Power cut during the `config.txt` rewrite.** The commit writes `config.txt.tmp`, copies the old file to `config.bak`, renames over
+   `config.txt`, reads it back and deletes `config.bak`. Pull power at each of these points (a `sync`-and-sleep patch of `Pi.Commit`, or a
+   very slow SD/eMMC, helps hit them) and record what the firmware does with a missing, empty or truncated `config.txt` (step 3 above):
+   if the unit does not boot at all, the recovery is to mount partition 1 on any PC and rename `config.bak` to `config.txt` (or, with no
+   `config.bak`, recreate it from `slot_<x>/config-hw.txt` followed by `[all]`, `os_prefix=slot_<committed>/`, `[tryboot]`,
+   `os_prefix=slot_<other>/`). When the unit does boot, the updater's `Pi.Recover` finishes the job.
+5. **Power cut between `config.txt` and `amplipi/committed`.** The firmware then boots the new slot by default; the initramfs sees a trial,
+   and the trial commits again (a failing one puts `config.txt` back first).
+6. **Memory and writes.** Partition 1 is written only during an install and a commit; `/sys/block/mmcblk0/stat` shows no writes to
+   `mmcblk0p1` to `p3` in between.

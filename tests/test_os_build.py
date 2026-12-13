@@ -122,6 +122,25 @@ def test_partition_script_never_formats_a_signature():
   assert 'partition.sh' in build and 'wipefs' not in build
 
 
+def test_trial_hook_arms_the_watchdog_and_never_stops_init():
+  hook = OS / 'initramfs/trial.sh'
+  assert subprocess.run(['sh', '-n', str(hook)], check=False).returncode == 0
+  code = '\n'.join(ln for ln in hook.read_text(encoding='utf-8').splitlines() if not ln.lstrip().startswith('#'))
+  # init runs with set -e: every command that may fail is guarded, the watchdog is armed with 300 s and never stopped (no V)
+  assert '/bin/amplipi-wdarm 300' in code and "'V'" not in code and 'exit' not in code and 'fail ' not in code
+  assert code.count('insmod') == 1 and '|| true' in code
+  init = (OS / 'initramfs/init').read_text(encoding='utf-8')
+  assert init.index('. /lib/amplipi/trial.sh') < init.index('amplipi_partition "/dev/$disk"'), 'the watchdog is armed before partitioning can hang'
+  assert 'if [ "$trial" = 1 ] && [ -f /lib/amplipi/trial.sh ]' in init and 'echo "$disk" > /run/amplipi/disk' in init
+  build = (OS / 'initramfs/build-initramfs').read_text(encoding='utf-8')
+  assert 'amplipi-wdarm' in build and 'modules.wdt' in build and 'modules.load' in build
+  assert 'iTCO_wdt' in (OS / 'initramfs/modules.wdt.x86_64').read_text(encoding='utf-8')
+  # the watchdog drivers are not in the list every boot loads
+  assert 'wdt' not in (OS / 'initramfs/modules.x86_64').read_text(encoding='utf-8') and 'softdog' not in (OS / 'initramfs/modules.x86_64').read_text(encoding='utf-8')
+  # the test aids exist only as opt-in environment variables, never defaults
+  assert 'OS_BUILD_TEST_BAD_UPDATER:-0' in (OS / 'build').read_text(encoding='utf-8')
+
+
 def test_partition_script_usage():
   script = OS / 'initramfs/partition.sh'
   assert run('sh', script).returncode == 2
@@ -139,7 +158,8 @@ def test_partition_script_on_image_files(arch):
 
 
 @pytest.mark.skipif(shutil.which('shellcheck') is None, reason='shellcheck not installed')
-@pytest.mark.parametrize('script', ['build', 'assemble', 'initramfs/build-initramfs', 'initramfs/partition.sh', 'tests/qemu-boot', 'tests/check-image', 'tests/test-partition.sh'])
+@pytest.mark.parametrize('script', ['build', 'assemble', 'initramfs/build-initramfs', 'initramfs/partition.sh', 'initramfs/trial.sh', 'tests/qemu-boot', 'tests/check-image',
+                                    'tests/test-partition.sh'])
 def test_shellcheck(script):
   assert subprocess.run(['shellcheck', '-S', 'warning', str(OS / script)], check=False).returncode == 0
 
@@ -201,3 +221,37 @@ def test_updater_against_real_lxc():
   if p.returncode == 77:
     pytest.skip(p.stdout.strip())
   assert p.returncode == 0 and p.stdout.rstrip().endswith('PASS'), p.stdout[-3000:]
+
+
+# A/B updates in QEMU: opt in with AMPLIPI_OS_AB_TEST=1 (root or passwordless sudo, LXC, network, QEMU+OVMF, go, the repo venv; about 40
+# minutes under TCG: five OS builds and about 30 minutes of VM time). Not part of AMPLIPI_OS_BUILD_TEST.
+
+
+def test_ab_updates_in_qemu(tmp_path):
+  if os.environ.get('AMPLIPI_OS_AB_TEST') != '1':
+    pytest.skip('set AMPLIPI_OS_AB_TEST=1 to build five OS versions and run the A/B scenarios in QEMU (os/tests/ab-qemu)')
+  if ARCH != 'x86_64' or shutil.which('lxc-start') is None or shutil.which('qemu-system-x86_64') is None:
+    pytest.skip('needs an x86_64 machine with lxc and qemu-system-x86_64')
+  sudo = [] if os.geteuid() == 0 else ['sudo', '-n']
+  if sudo and subprocess.run([*sudo, 'true'], check=False).returncode != 0:
+    pytest.skip('needs root or passwordless sudo')
+  go = shutil.which('go')
+  if go is None:
+    pytest.skip('go is needed')
+  keys = tmp_path / 'keys'
+  p = run('go', 'run', './cmd/amplipi-sign', 'keygen', '--out-dir', keys, cwd=OS / 'updater')
+  assert p.returncode == 0, p.stderr
+  env = ['env', f'PATH={os.environ["PATH"]}', *(f'{k}={os.environ[k]}' for k in ('OS_BUILD_PRIVILEGED', 'GOPATH', 'GOCACHE') if k in os.environ)]
+  built = {}
+  # versions only have to increase; --bad has an updater that exits, --hang a trial hook that sleeps forever after arming the watchdog
+  for name, version, flag in (('image', '1.0.0', None), ('good', '2.0.0', None), ('bad', '3.0.0', 'OS_BUILD_TEST_BAD_UPDATER=1'), ('cut', '4.0.0', None),
+                              ('hang', '5.0.0', 'OS_BUILD_TEST_TRIAL_HANG=1')):
+    out = tmp_path / f'build-{name}'
+    p = run(*sudo, *env, *([flag] if flag else []), OS / 'build', '--version', version, '--out', out, '--extra-keys', keys)
+    assert p.returncode == 0, p.stdout[-2000:] + p.stderr[-2000:]
+    built[name] = out / (f'amplipi-os-{version}-x86_64.img' if name == 'image' else f'amplipi-os-{version}-x86_64-slot.tar')
+  p = run(sys.executable, OS / 'tests/ab-qemu', '--key-dir', keys, '--image', built['image'], *(arg for n in ('good', 'bad', 'cut', 'hang') for arg in (f'--{n}', built[n])),
+          '--work', tmp_path / 'ab', timeout=7200)
+  if p.returncode == 77:
+    pytest.skip(p.stdout.strip())
+  assert p.returncode == 0 and p.stdout.rstrip().endswith('PASS'), p.stdout[-4000:] + p.stderr[-2000:]

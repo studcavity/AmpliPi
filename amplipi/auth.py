@@ -262,7 +262,7 @@ class NotAuthenticatedException(Exception):
   """ An exception used for handling unauthenticated requests """
 
 
-async def not_authenticated_exception_handler(request: Request, _exc: NotAuthenticatedException) -> TemplateResponse:
+async def not_authenticated_exception_handler(request: Request, _exc: Exception) -> TemplateResponse:
   """ Render the login page; used as an exception handler. Code that lands here will
       appear to come from the original API endpoint; thus we set `next_url` to the current
       request path if the next_url query param is not present.

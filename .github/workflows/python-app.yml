@@ -78,7 +78,9 @@ jobs:
         requirements: requirements-dev.txt
     - run: |
         pip install pip-audit
-        pip-audit
+        # Remaining starlette advisories are only fixed in starlette 1.x, which needs fastapi >= 0.13x and pydantic 2.
+        # Drop these ignores when that migration happens.
+        pip-audit --ignore-vuln PYSEC-2026-161 --ignore-vuln PYSEC-2026-248 --ignore-vuln PYSEC-2026-249 --ignore-vuln PYSEC-2026-2280 --ignore-vuln PYSEC-2026-2281
     - uses: ./.github/actions/cancel-on-failure
 
   # rpi cannot be tested directly due to hardware, so these run against the mock controller.

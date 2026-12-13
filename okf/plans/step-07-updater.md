@@ -68,7 +68,7 @@ generated: { by: "claude-code/claude-opus-5-5", at: "2026-12-13T00:00:00Z" }
 
 Plain LXC, no daemon (maintainer decision, replacing Incus: about 4 MiB installed (9 MiB with lxcfs) and no resident manager, against about 100 MiB installed and a 76 MB resident `incusd`, measured 2026-12-13; no image or instance database, so nothing to migrate or restore across OS versions).[^decision] The updater owns all container state as plain directories and files, and generates the LXC configuration every time. Naming: instance `amplipi-<version with dots replaced by dashes>`; LXC path `-P /run/amplipi-updater/lxc` on every command.
 
-**Install a verified image** (`version`; the image is step 03's unified tarball, of which only `rootfs/` is used):
+**Install a verified image** (`version`; step 03's image tarball: `metadata.json` is checked against the release, and `rootfs/` is unpacked):
 
 1. Create `containers/<instance>/` and give it an ext4 project id with the inherit flag (`FS_IOC_FSSETXATTR` with `FS_XFLAG_PROJINHERIT`) and an 8 GiB hard limit (`quotactl` `Q_SETQUOTA` on `PRJQUOTA`), both through `golang.org/x/sys/unix`. **Verify** on the data partition (`prjquota`) that writing past the limit fails with `ENOSPC` inside the container, and report what the app does then.
 2. Stream the tarball through `xz` and `archive/tar` into `rootfs.tmp/`, taking only entries under `rootfs/`. Keep owners, modes, symlinks, hard links and xattrs; skip device nodes (LXC populates `/dev`). Refuse entries whose path is absolute or contains `..`, and never follow a symlink while extracting (open with `openat2` `RESOLVE_BENEATH`): the tarball is signed, but this is a trust boundary. `fsync`, rename to `rootfs/`, delete the tarball.

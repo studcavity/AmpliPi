@@ -1,8 +1,8 @@
 ---
 type: Playbook
 title: "Step 03: container image build and the old updater's settings in the app"
-description: Specification for container/build, which uses Incus on the build machine to produce production and debug AmpliPi images (run on units with plain LXC) for arm64 and x86_64 from a pinned base, and for moving the tarball updater's non-update settings into the app (the updater itself is deleted in step 10).
-tags: [plan, container, incus, lxc, updater]
+description: Specification for container/build, which builds production and debug AmpliPi images for arm64 and x86_64 with mmdebstrap from a pinned Debian snapshot and LXC (the same container runtime units use), and for moving the tarball updater's non-update settings into the app (the updater itself is deleted in step 10).
+tags: [plan, container, lxc, mmdebstrap, updater]
 status: draft
 sources:
   - id: configure
@@ -11,15 +11,24 @@ sources:
   - id: old-updater
     resource: https://github.com/studcavity/AmpliPi/blob/main/amplipi/updater/asgi.py
     title: amplipi/updater/asgi.py
+  - id: decision
+    resource: "maintainer decision in a planning session with claude-code, 2026-12-13: move the container builds to LXC too; one platform, no Incus anywhere without a substantial reason"
+    title: Maintainer decision on LXC for builds
+  - id: mmdebstrap
+    resource: https://manpages.debian.org/bookworm/mmdebstrap/mmdebstrap.1.en.html
+    title: mmdebstrap(1)
+  - id: snapshot
+    resource: https://snapshot.debian.org/
+    title: snapshot.debian.org
 generated: { by: "claude-code/claude-opus-5-5", at: "2026-12-13T00:00:00Z" }
 ---
 
-Two parts in one PR, because the image must not depend on the old updater: (A) `container/build`, a standalone script that drives Incus on the build machine to turn an AmpliPi source tree into an image tarball whose `rootfs/` the updater runs with plain LXC (step 07; units have no Incus); (B) moving the tarball updater's three non-update features into the main app. The image never installs or runs the old updater; deleting it, and the Raspberry Pi OS install path, is [step 10](step-10-os-release.md). Part of [the OS and container plan](../operations/os-and-container-plan.md).
+Two parts in one PR, because the image must not depend on the old updater: (A) `container/build`, a standalone script that turns an AmpliPi source tree into an image tarball (`rootfs/` plus `metadata.json`) using `mmdebstrap` and plain LXC, the same runtime the units use (step 07; no Incus anywhere, maintainer decision[^decision]); (B) moving the tarball updater's three non-update features into the main app. The image never installs or runs the old updater; deleting it, and the Raspberry Pi OS install path, is [step 10](step-10-os-release.md). Part of [the OS and container plan](../operations/os-and-container-plan.md).
 
 # Context
 
 * Depends on: step 02 (the image's health is checked through `/healthcheck`). Branch slug: `03-container-build`. Commit type: `feat:` (architectural). The PR is large; split it into two commits, B then A.
-* Testable here: part B fully with `scripts/test`; part A on x86_64 only if Incus runs in your environment (`incus info` succeeds), otherwise in CI on step 04. Say which.
+* Testable here: part B fully with `scripts/test`; part A on x86_64 only where LXC can start containers (not inside a nested user namespace such as a Claude sandbox, where mounting `/proc` and idmapped mounts are refused), otherwise in CI on step 04. Say which.
 
 # Read first
 
@@ -45,24 +54,32 @@ Two parts in one PR, because the image must not depend on the old updater: (A) `
 
 # Part A: `container/build`
 
-**Interface.** `container/build [--arch amd64|arm64] [--debug] [--with-lms] [--base FINGERPRINT] [--source DIR] [--out DIR] [--keep]`, bash, `set -euo pipefail`, 2-space indent, `--help` text. Defaults: `--arch` = host architecture, `--source` = the repo root, `--out` = `./build/container`. It must be run on a machine whose architecture matches `--arch` (no emulation); it exits with a clear error otherwise. It needs `incus` installed and initialised (`incus info` succeeds) and checks that first.
+**Interface.** `container/build [--arch amd64|arm64] [--debug] [--with-lms] [--snapshot TIMESTAMP] [--mirror URL] [--source DIR] [--out DIR] [--keep]`, bash, `set -euo pipefail`, 2-space indent, `--help` text. Defaults: `--arch` = host architecture, `--source` = the repo root, `--out` = `./build/container`. It must be run on a machine whose architecture matches `--arch` (no emulation); it exits with a clear error otherwise. It runs as root (`sudo container/build ...`; it refuses otherwise) and needs `lxc` (5.0 or newer), `mmdebstrap`, `debian-archive-keyring` and `xz`; it checks them first. No bridge, NAT or container daemon is needed (below).
 
-**Base image pin.** `container/BASE_IMAGE` holds one line per architecture, `<arch> <fingerprint>`, naming the `images:debian/12` build to start from; `--base` overrides it. The build fails if the pinned fingerprint is no longer on the image server, telling the user to update the file (a one-line PR); **verify** how long `images.linuxcontainers.org` keeps old builds and record it in `container/README.md` (if it is only days, the pin mainly records provenance and will need frequent bumps: say so in the PR). The fingerprint used goes into the image properties as `base_fingerprint`. A follow-up (not this step) moves to Debian 13 once the Python pins build on 3.13.
+**Base pin.** The base is built, not downloaded: `mmdebstrap --variant=minbase` for `bookworm` (plus `bookworm-security` and `bookworm-updates`) from `snapshot.debian.org` at the timestamp in `container/BASE_SNAPSHOT` (one line, for example `20261201T000000Z`; `--snapshot` overrides it), with `check-valid-until=no` and Debian's archive keyring, so every package is signature-checked and the same timestamp always gives the same package versions.[^mmdebstrap][^snapshot] snapshot.debian.org keeps every timestamp, so unlike an image server's build fingerprint the pin never disappears (review G10). Bumping it is a one-line PR; do so at least monthly for security updates. `--mirror` (for example `http://deb.debian.org/debian`) is for fast local builds only, and records `base_snapshot: "unpinned"`. `--include`: `systemd-sysv`, `systemd-resolved`, `dbus`, `ca-certificates` and `python3`; `container/setup` installs the rest. A follow-up (not this step) moves to Debian 13 once the Python pins build on 3.13.
 
-**Minimum OS version.** `container/MIN_OS_VERSION` (one line, semver; `0.0.0` until the first OS release) goes into the image properties as `min_os_version`; step 04 also publishes it next to the image, and step 07's updater refuses images that need a newer OS. Raise it in the same PR as any app change that needs something new from the host (a device, an environment variable, a `host.json` key).
+**Minimum OS version.** `container/MIN_OS_VERSION` (one line, semver; `0.0.0` until the first OS release) goes into `metadata.json` as `min_os_version`; step 04 also publishes it next to the image, and step 07's updater refuses images that need a newer OS. Raise it in the same PR as any app change that needs something new from the host (a device, an environment variable, a `host.json` key).
 
 **Source.** For releases, `--source` points at the extracted release tree (which contains `web/dist`, `bin/<arch>`, `fw/bin`). For dev builds from a checkout the script fails if `web/dist/index.html` is missing, telling the user to build the web app first.
 
-**Steps** (each echoed; on any failure the builder instance is deleted unless `--keep`):
+**Steps** (each echoed; on any failure the work directory under `--out` is removed unless `--keep`):
 
-1. `incus launch images:<pinned fingerprint> amplipi-build-<random>`; wait until `incus exec ... -- systemctl is-system-running --wait` returns `running` or `degraded`, and until DNS resolves `deb.debian.org`.
-2. Copy the source to `/opt/amplipi-src` in the instance (`incus file push -r`; exclude `.git`, `node_modules`, `venv`, `build`), then copy `container/setup` in and run it as root: `python3 /opt/amplipi-src/container/setup --variant production|debug --arch <arch>`. Everything that configures the image happens inside `container/setup` (next section), so the build script stays a thin Incus driver.
+1. `mmdebstrap` the base into `<work>/rootfs` (above). Root owns everything with real owners, which is what the image needs (review N1).
+2. **Setup in an LXC build container** (isolation from the build machine, and the same runtime as units). Write `<work>/lxc/build/config` with:
+   * step 07's unprivileged settings: `common.conf` and `userns.conf`, `lxc.idmap` of 0-65535 to 100000-165535, `lxc.rootfs.options = idmap=container`;
+   * `lxc.net.0.type = none`, which shares the build machine's network namespace, so package downloads work with no bridge, NAT or firewall changes (unprivileged root in the container gets no rights over that namespace);
+   * `lxc.init.cmd = /bin/sleep infinity`, so systemd does not boot and no service binds the build machine's ports;
+   * a read-only bind mount of the source tree at `/opt/amplipi-src`, which excludes `.git`, `node_modules`, `venv` and `build` by copying the rest to `<work>/src` first.
+
+   Start it with `lxc-start -P <work>/lxc -n build`. Run `lxc-attach --clear-env -- python3 /opt/amplipi-src/container/setup --variant production|debug --arch <arch>`, then stop it. Everything that configures the image happens inside `container/setup` (next section), so the build script stays a thin driver; `container/setup` must therefore work without a running systemd (`systemctl enable` works offline, and nothing may start a service). The build machine needs `root:100000:65536` in `/etc/subuid` and `/etc/subgid`: LXC 6.0.6 used `newuidmap` and refused the mapping until root had that range (seen 2026-12-13). `container/build` checks this and prints the line to add.
 3. (Done by `container/setup`; listed for the reviewer.) Container-specific trims, both variants: mask units that cannot work in an unprivileged container or belong to the host (`udisks2`, `systemd-timesyncd`, `ModemManager` if present); set the hostname to `amplipi`; keep journald `Storage=volatile`.
 4. (Done by `container/setup`.) **Production only**: purge build-only packages (every `*-dev` package `_os_deps` installs, `gcc`, `make`, `git`, `autotools-dev`, `automake`, `libtool`, `m4`), then `apt-get autoremove --purge`, `apt-get clean`, remove `/var/lib/apt/lists/*`, `/usr/share/doc`, `/usr/share/man`, pip caches, and in the install directory: `tests`, `docs`, `hw`, `fw` except `fw/bin`, `web` except `web/dist`, `.github`. **Verify** after purging that `python -c 'import amplipi.app'` works in the venv and the web unit starts (a purged runtime library is the likely failure).
 5. (Done by `container/setup`.) **Debug only**: install `requirements-dev.txt` into the venv and keep everything.
-6. Stop the instance, `incus publish <instance> --alias amplipi-build/<version>-<arch>[-debug] --compression xz` with properties `os=amplipi`, `version=<version from pyproject.toml>`, `architecture=<arch>`, `variant=production|debug`, `base_fingerprint`, `min_os_version`, `lms=true|false`, `description="AmpliPi <version> (<variant>, <arch>)"`.
-7. `incus image export` to `--out`, rename the unified tarball to `amplipi-<version>-<arch>[-debug].tar.xz`, write its SHA-256 to `<name>.sha256`, delete the published image and the instance (unless `--keep`).
-8. Smoke test before exporting (both variants): start a throwaway instance from the published image with `/etc/amplipi/amplipi.env` containing `MOCK_CTRL=true` and `MOCK_STREAMS=true`, wait up to 180 s for `curl -fsS http://<instance IP>/healthcheck` to return 200, then delete it. Fail the build otherwise.
+6. **Smoke test** (both variants) as units run it:
+   * the same rootfs, booted with systemd as init (`lxc.init.cmd` unset), `lxc.net.0.type = empty` (loopback only, so nothing on the build machine is exposed), and `/etc/amplipi/amplipi.env` holding `MOCK_CTRL=true` and `MOCK_STREAMS=true`;
+   * wait up to 180 s for `lxc-attach -- curl -fsS http://127.0.0.1/healthcheck` to return 200, also checking that `lxc.environment` variables reach the app's units through `PassEnvironment=` (pass a dummy `AMPLIPI_RESTORE_BACKUP=none` and look for it in `/proc/<web pid>/environ`);
+   * then stop and remove the test files (`amplipi.env`, and any SSH host keys or `machine-id` the boot created). Fail the build otherwise.
+7. **Pack**: `metadata.json` (`os=amplipi`, `version` from `pyproject.toml`, `architecture`, `variant`, `base_snapshot`, `min_os_version`, `lms`, `description="AmpliPi <version> (<variant>, <arch>)"`) and `rootfs/` into `amplipi-<version>-<arch>[-debug].tar.xz` (`tar --numeric-owner --xattrs --xattrs-include='*' -cJ`). Owners in the tarball are container-side IDs (0-based). With idmapped mounts the files on disk already are; if the build machine cannot idmap (**verify** on the GitHub runners), shift owners at step 2 instead and unshift while packing, re-applying each mode, because `chown` clears setuid bits. Write the SHA-256 to `<name>.sha256` and delete the work directory unless `--keep`.
 
 Print the image size at the end. Target (not a gate): production under 400 MB compressed; report the number in the PR.
 
@@ -79,8 +96,8 @@ The maintainer decided that container-level setup is **written fresh**, not done
 2. Packages: `apt-get update`, `apt-get dist-upgrade` (build time only, never at runtime), then the runtime packages from the inventory below, plus `openssh-server`.
 3. App: install the source to `/home/pi/amplipi` (owned by `pi`), create the venv, install `requirements.txt` (and `requirements-dev.txt` for debug), install the stream binaries from `bin/<arch>/` and the configuration files the inventory assigns to the container.
 4. Services (system units, `User=pi` where the old user units ran as `pi`; one `amplipi.target` grouping them): web (authbind on port 80, as today), display, audiodetector, the first-boot unit below; each with `EnvironmentFile=-/etc/amplipi/amplipi.env`. Mounts: the two tmpfs directories configure.py adds to `fstab` today (`srcs` and `web/generated`, `size=100M`) as systemd mount units. SSH: OpenSSH on port 22, password and key logins for `pi`, no root login; **delete the host keys the package generated during the build** (every unit would otherwise share them).
-   `/tmp` is a tmpfs mount unit (`size=64M`, `mode=1777`), and every AmpliPi unit and login shell gets `PYTHONPYCACHEPREFIX=/tmp/pycache` (in the units' `Environment=` and `/etc/environment`), so Python bytecode caches are written to RAM, never to flash (maintainer decision; recompiled at each container start. If start-up time on a CM3+ suffers, precompiling at build with `compileall` is the fallback: report the start-up time in the PR). The environment variables the updater passes through LXC's `lxc.environment` (`AMPLIPI_EXPECT_HW`, `AMPLIPI_HOST_KEY`, `AMPLIPI_RESTORE_BACKUP`, step 07) reach the app's units through `PassEnvironment=`; **verify** that systemd as PID 1 in an LXC container sees variables set with `lxc.environment`. The image must not rely on Incus templates or `metadata.yaml` at run time: units use only `rootfs/` (hostname comes from LXC's `lxc.uts.name`).
-   Networking: the container's DHCP client must send host name `amplipi` (**verify** which client `images:debian/12` uses and that it sends the host name by default; configure it if not), so DHCP-name resolution such as `amplipi.lan` finds the unit.
+   `/tmp` is a tmpfs mount unit (`size=64M`, `mode=1777`), and every AmpliPi unit and login shell gets `PYTHONPYCACHEPREFIX=/tmp/pycache` (in the units' `Environment=` and `/etc/environment`), so Python bytecode caches are written to RAM, never to flash (maintainer decision; recompiled at each container start. If start-up time on a CM3+ suffers, precompiling at build with `compileall` is the fallback: report the start-up time in the PR). The environment variables the updater passes through LXC's `lxc.environment` (`AMPLIPI_EXPECT_HW`, `AMPLIPI_HOST_KEY`, `AMPLIPI_RESTORE_BACKUP`, step 07) reach the app's units through `PassEnvironment=`; the smoke test checks that systemd as PID 1 passes variables set with `lxc.environment` on to the units. Units use only `rootfs/`; the host name comes from LXC's `lxc.uts.name`.
+   Networking: the container's DHCP client must send host name `amplipi` (`container/setup` enables `systemd-networkd` with a `.network` file for `eth0` using DHCP, which sends the host name by default; **verify** in the smoke test's journal, or by `networkctl` output in step 07's QEMU test), so DHCP-name resolution such as `amplipi.lan` finds the unit.
 5. Trims for both variants, then production purge or debug extras (Part A steps 3-5).
 
 **`amplipi-firstboot.service`** (oneshot, before the web unit, `RemainAfterExit=yes`): runs `container/firstboot` (installed as `/usr/local/lib/amplipi/firstboot`), Python, standard library only, every start (it is cheap when nothing is needed):
@@ -128,7 +145,7 @@ The maintainer decided that container-level setup is **written fresh**, not done
 # Tests
 
 * `scripts/test` passes (with the new tests). `cd web && pnpm lint && pnpm build` passes.
-* If Incus is available: `container/build --arch amd64` and `container/build --arch amd64 --debug` both succeed, including the built-in smoke test. Otherwise say so; step 04's CI runs them.
+* Where LXC can start containers: `sudo container/build --arch amd64` and `--debug` both succeed, including the built-in smoke test. Otherwise say so; step 04's CI runs them.
 
 # Acceptance criteria
 
@@ -138,7 +155,7 @@ The maintainer decided that container-level setup is **written fresh**, not done
 - [ ] Each unit gets its own SSH host keys, kept across container updates.
 - [ ] `container/build` produces `amplipi-<version>-<arch>.tar.xz` and the `-debug` variant on request, each passing the smoke test.
 - [ ] Production image contains no compilers or `-dev` packages and no Lyrion Music Server; debug image contains `requirements-dev.txt` packages; `--with-lms` adds LMS.
-- [ ] The image is built from the pinned base and records `base_fingerprint` and `min_os_version`.
+- [ ] The image is built from the pinned Debian snapshot with LXC only (no Incus), and `metadata.json` records `base_snapshot` and `min_os_version`.
 - [ ] Container `/tmp` is tmpfs and no `__pycache__` directory appears under `/home/pi/amplipi` after the smoke test.
 - [ ] A config backup named by `AMPLIPI_RESTORE_BACKUP` is restored once, before the web unit starts (unit test).
 
@@ -147,4 +164,7 @@ The maintainer decided that container-level setup is **written fresh**, not done
 Publishing (step 04); device passthrough, profiles and networking (the updater owns those, step 07); moving host config files (step 05).
 
 [^configure]: scripts/configure.py
+[^decision]: Maintainer decision on LXC for builds
+[^mmdebstrap]: mmdebstrap(1)
+[^snapshot]: snapshot.debian.org
 [^old-updater]: amplipi/updater/asgi.py

@@ -4,6 +4,7 @@
 
 # 2.2.1
 * Developing
+  * Added a `pip-audit` CI job that fails on known-vulnerable installed Python packages, and a failing Python CI job now cancels the other parallel jobs (not for PRs from forks, whose token cannot cancel runs)
   * Removed unused `aiofiles`, `deepdiff`, `fastapi-utils` and `importlib-metadata` from `requirements.txt`, moved `httpx` (only needed by the test client) to `requirements-dev.txt`, and read the app version with `importlib.metadata` instead of `pkg_resources` so `setuptools` is no longer needed
   * `redis` is now installed through `celery[redis]` and only has a `>=6.1` floor (newer kombu rejects older clients) instead of an exact pin
   * Added `tests/test_tasks.py`, an integration test that runs a Celery worker against a real `redis-server` (uses `TEST_REDIS_URL` or a local `redis-server` >= 6.2, else it is skipped; CI runs a `redis:7` service container because Ubuntu 22.04's apt redis is 6.0)

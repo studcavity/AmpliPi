@@ -13,6 +13,9 @@ sources:
   - id: auth
     resource: https://github.com/micro-nova/AmpliPi/blob/b2609cd7c5125b4714960400a702f226e3f41857/amplipi/auth.py
     title: amplipi/auth.py
+  - id: migrations
+    resource: https://github.com/studcavity/AmpliPi/blob/main/amplipi/migrations.py
+    title: amplipi/migrations.py
   - id: gh-518
     resource: https://github.com/micro-nova/AmpliPi/pull/518
     title: "PR #518: Password CRUD; authenticated main UI"
@@ -36,6 +39,15 @@ generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-12T00:00:00Z" }
 * **Change notification.** The bundled web app *polls* `GET /api` (see [web app](../operations/web-app.md)). Server-side, `ctrl.Api` calls a `change_notifier` after each change, which `app.py` fans out to per-subscriber queues for an SSE `/api/subscribe` endpoint; that route is commented out with a TODO to document it before enabling.
 * **Presets and announcements are the same machinery.** [`Api.announce`](../../amplipi/ctrl.py) builds a temporary file-player stream and a temporary preset, loads it, waits for the stream to finish, then reloads a hidden "last state" preset (`LAST_PRESET_ID = 9999`). Zones sharing the announcement source but not targeted are muted for the duration.[^ctrl] An early-0.2.x regression made zone-targeted announcements play on extra zones; it was introduced by PR #445 and fixed in 0.3.0.[^forum-304]
 * **Special ids.** Aux stream id 995, last-preset 9999, mute-all 10000 ([`defaults.py`](../../amplipi/defaults.py)); RCA inputs are modelled as streams (0.2.0). Default sources are "Output 1–4".
+
+# Config schema versions and migrations
+
+The saved config (`house.json`) and any config posted to `/api/load` are raw JSON of any past release. [`migrations.migrate`](../../amplipi/migrations.py) upgrades it, as a plain dict, to `models.CONFIG_VERSION` (2) *before* pydantic parses it, so an old config is never rejected and replaced by the defaults. `MIGRATIONS[n]` upgrades version *n* to *n + 1*; to change the format, bump `CONFIG_VERSION`, add a step and add the previous release's example config to `tests/configs`. A config from a newer release (a downgrade) is loaded as is, never rewritten.
+
+* **Version 1 is every pre-versioning config** (0.1.x to 0.4.x all say `"version": 1` or omit it), so the 1 to 2 step detects what is missing instead of trusting the version. It holds what used to be fixups in `Api.__init__`: add the RCA streams (not on a streamer, keeping the old source name if it was renamed), add the aux stream, and keep exactly 4 sequentially numbered sources.
+* The controller backs the original file up as `house.json.v<old version>` before the first save of a migrated config (`save()` itself only keeps the last good copy as `.bak`).
+* Fixups that depend on hardware stay in `Api.__init__`: zone detection, the Mute All preset zones, building the streams and the bluetooth/FM stream availability.
+* `Status.version` defaults to 1 on purpose: an uploaded config that omits it is treated as unstamped and migrated. `defaults.default_config` stamps the current version.
 
 # Authentication
 

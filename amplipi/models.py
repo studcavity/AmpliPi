@@ -52,6 +52,7 @@ MIN_DB_RANGE = 20
 """ Smallest allowed difference between a zone's vol_max and vol_min """
 
 MAX_SOURCES = 4
+CONFIG_VERSION = 2  # current config schema version, see amplipi/migrations.py
 """ Max audio sources """
 
 SOURCE_DISCONNECTED = -1
@@ -1103,7 +1104,7 @@ class Info(BaseModel):
 
 class Status(BaseModel):
   """ Full Controller Configuration and Status """
-  version: int = 1
+  version: int = 1  # config schema version; 1 means unstamped (any 0.x release), migrations.migrate() upgrades it
   sources: List[Source] = [Source(id=i, name=str(i)) for i in range(MAX_SOURCES)]
   zones: List[Zone] = [Zone(id=i, name=f'Zone {i + 1}') for i in range(6)]
   groups: List[Group] = []

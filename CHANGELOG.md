@@ -3,6 +3,8 @@
 # Future Release
 * Developing
   * PR workflows only run when files they depend on change (for example Cypress no longer runs for `requirements.txt` or firmware edits, and the firmware and binary builds only run for `fw/` and `bin/`); the backend Cypress specs are now their own workflow, `cypress-backend.yml`; see `docs/DEVELOPING.md`
+* System
+  * Configs saved by any older release are now upgraded by versioned migrations (`amplipi/migrations.py`, config version 2) before they are loaded; the RCA/aux stream and source fixups moved there from `ctrl.py`, and the original file is kept as `house.json.v1` when a config is upgraded
 
 # 2.1.0
 * Developing

@@ -11,7 +11,7 @@ LMS_DEFAULTS = [1000, 1001, 1002, 1003]
 USER_CONFIG_DIR = os.path.join(os.path.expanduser('~'), '.config', 'amplipi')
 
 DEFAULT_CONFIG = {  # This is the system state response that will come back from the amplipi box
-  "version": 1,
+  "version": models.CONFIG_VERSION,
   "sources": [  # this is an array of source objects, each has an id, name, type specifying whether source comes from a local (like RCA) or streaming input like pandora
     {"id": 0, "name": "Output 1", "input": ""},
     {"id": 1, "name": "Output 2", "input": ""},
@@ -170,9 +170,11 @@ def default_config(is_streamer: bool, lms_mode: bool) -> dict:
       configuration for a given appliance.
   """
   if not lms_mode and is_streamer:
-    return STREAMER_CONFIG
-  if lms_mode and is_streamer:
-    return STREAMER_LMS_CONFIG
-  if lms_mode and not is_streamer:
-    return DEFAULT_LMS_CONFIG
-  return DEFAULT_CONFIG
+    cfg = STREAMER_CONFIG
+  elif lms_mode and is_streamer:
+    cfg = STREAMER_LMS_CONFIG
+  elif lms_mode:
+    cfg = DEFAULT_LMS_CONFIG
+  else:
+    cfg = DEFAULT_CONFIG
+  return {**cfg, "version": models.CONFIG_VERSION}  # only DEFAULT_CONFIG is stamped, the others are older than versioning

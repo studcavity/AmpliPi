@@ -293,7 +293,7 @@ def test_load_old_config(client):
   rv = client.post('/api/load', json=old_config)
   assert rv.status_code == HTTPStatus.OK
   status = rv.json()
-  assert status['version'] == 1, 'version number was not added to old config'
+  assert status['version'] == amplipi.models.CONFIG_VERSION, 'version number was not added to old config'
   for s in status['streams']:
     if s['type'] == 'rca':
       assert s['name'] == source_names[s['index']], print('old source name was not converted to rca stream name')

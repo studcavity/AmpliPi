@@ -93,6 +93,15 @@ jobs:
   test-other:
     name: Test controller, auth, zeroconf and utils with pytest
     runs-on: ubuntu-22.04
+    services:
+      redis: # kombu needs redis >= 6.2, which is newer than the runner's apt package
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      TEST_REDIS_URL: redis://localhost:6379
     steps:
     - uses: actions/checkout@v4
       with:
@@ -104,11 +113,6 @@ jobs:
       run: |
         mkdir web/dist
         touch web/dist/index.html
-    - name: Install redis-server for the celery integration test
-      # Ubuntu 22.04 ships redis 6.0, but kombu needs >= 6.2 (ZRANGE BYSCORE), so use the official Redis PPA
-      run: |
-        sudo add-apt-repository -y ppa:redislabs/redis
-        sudo apt-get install -y redis-server
     - run: pytest tests/test_ctrl.py tests/test_auth.py tests/test_zeroconf.py tests/test_utils.py tests/test_config_migration.py tests/test_release.py tests/test_configure.py tests/test_tasks.py -vvv -k 'not _live'
     - name: Check the API spec is up to date
       run: |

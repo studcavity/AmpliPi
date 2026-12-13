@@ -1,5 +1,6 @@
-"""Integration test of the Celery tasks against a real redis-server (skipped when redis-server is not installed)."""
+"""Integration test of the Celery tasks against a real redis (skipped when there is neither redis-server nor TEST_REDIS_URL)."""
 import json
+import os
 import re
 import shutil
 import signal
@@ -16,7 +17,10 @@ from celery.contrib.testing.worker import start_worker
 import context  # noqa: F401  # makes amplipi importable
 from amplipi import tasks
 
-pytestmark = pytest.mark.skipif(shutil.which('redis-server') is None, reason='redis-server is not installed')
+# CI points TEST_REDIS_URL at a redis service container; otherwise a throwaway local redis-server is started.
+REDIS_URL = os.environ.get('TEST_REDIS_URL')
+pytestmark = pytest.mark.skipif(REDIS_URL is None and shutil.which('redis-server') is None,
+                                reason='redis-server is not installed and TEST_REDIS_URL is not set')
 
 
 def _free_port() -> int:
@@ -31,8 +35,11 @@ def _redis_version() -> tuple:
 
 
 @pytest.fixture(scope='module')
-def worker():
-  """A real redis-server plus an in-process celery worker consuming from it."""
+def broker_url():
+  """The url of TEST_REDIS_URL, or of a throwaway redis-server started here."""
+  if REDIS_URL:
+    yield REDIS_URL
+    return
   # kombu's redis transport uses ZRANGE BYSCORE; on older servers the worker thread dies and start_worker blocks forever
   if _redis_version() < (6, 2):
     pytest.skip('redis-server >= 6.2 is required by kombu')
@@ -40,11 +47,6 @@ def worker():
   log = tempfile.TemporaryFile()
   redis = subprocess.Popen(['redis-server', '--port', str(port), '--bind', '127.0.0.1', '--save', '', '--appendonly', 'no'],
                            stdout=log, stderr=subprocess.STDOUT)
-  old_broker = tasks.app.conf.broker_url
-
-  def on_alarm(*_):
-    raise TimeoutError('celery worker did not start in 30s')
-
   try:
     deadline = time.time() + 10
     while True:
@@ -54,28 +56,40 @@ def worker():
       except OSError:
         assert time.time() < deadline, 'redis-server did not start'
         time.sleep(0.1)
-    tasks.app.conf.broker_url = f'redis://127.0.0.1:{port}'
-    old_handler = signal.signal(signal.SIGALRM, on_alarm)
-    signal.alarm(30)  # start_worker waits forever if the worker thread dies, so bound it
-    try:
-      cm = start_worker(tasks.app, perform_ping_check=False, pool='solo', shutdown_timeout=10)
-      cm.__enter__()
-    finally:
-      signal.alarm(0)
-      signal.signal(signal.SIGALRM, old_handler)
-    try:
-      yield
-    finally:
-      cm.__exit__(None, None, None)
-  except BaseException:
-    log.seek(0)
-    print('redis-server output:\n' + log.read().decode(errors='replace'))
-    raise
+    yield f'redis://127.0.0.1:{port}'
   finally:
-    tasks.app.conf.broker_url = old_broker
     redis.terminate()
     redis.wait(timeout=10)
+    log.seek(0)
+    print('redis-server output:\n' + log.read().decode(errors='replace'))
     log.close()
+
+
+@pytest.fixture(scope='module')
+def worker(broker_url):
+  """An in-process celery worker consuming from the broker."""
+  old_broker = tasks.app.conf.broker_url
+  tasks.app.conf.broker_url = broker_url
+
+  def on_alarm(*_):
+    raise TimeoutError('celery worker did not start in 30s')
+
+  old_handler = signal.signal(signal.SIGALRM, on_alarm)
+  signal.alarm(30)  # start_worker waits forever if the worker thread dies, so bound it
+  try:
+    cm = start_worker(tasks.app, perform_ping_check=False, pool='solo', shutdown_timeout=10)
+    cm.__enter__()
+  except BaseException:
+    tasks.app.conf.broker_url = old_broker
+    raise
+  finally:
+    signal.alarm(0)
+    signal.signal(signal.SIGALRM, old_handler)
+  try:
+    yield
+  finally:
+    cm.__exit__(None, None, None)
+    tasks.app.conf.broker_url = old_broker
 
 
 @pytest.fixture

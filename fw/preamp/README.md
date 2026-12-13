@@ -94,4 +94,6 @@ venv/bin/python -m amplipi.hw -n 3 --flash preamp.bin
 
 ## Release firmware
 
-`fw/bin/` is not committed: CI (`.github/workflows/cmake.yml`) builds the firmware and the release workflow adds it as `fw/bin/preamp_<MAJOR>.<MINOR>.bin`, named after the latest `fw/*` tag, and attaches it to the release.
+`fw/bin/` is not committed: `build.bash` builds the firmware into `fw/bin/preamp_<MAJOR>.<MINOR>.bin`, named after the latest `fw/*` tag. CI (`.github/workflows/cmake.yml`) runs it and the release workflow adds the result to the release commit and attaches it to the release. `scripts/deploy --fw` runs it too.
+
+The build is reproducible: the same commit built with the same compiler gives the same bytes, wherever the repo is checked out. CI pins the Arm 13.2.rel1 toolchain by sha256. Building the `fw/1.9` tag with it gives the old committed `preamp_1.9.bin` except for one byte, the "dirty" bit of the embedded version (that file was built from a modified tree). Build from a clean tree with all tags, or the embedded version differs.

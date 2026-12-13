@@ -10,14 +10,15 @@ nothing), so the 1 -> 2 step has to detect what is missing instead of trusting t
 
 To change the config format: bump `models.CONFIG_VERSION`, add a `_vN_to_vN+1` function, register it in
 `MIGRATIONS`, and add the previous release's example config to tests/configs (see its README).
-Steps must only depend on the config and `is_streamer`, never on hardware, so they can be tested anywhere.
+Steps must only depend on the config, never on the hardware, so they can be tested anywhere. Fixups that depend
+on the hardware (RCA/aux streams, zones, bluetooth, ...) stay in `ctrl.Api.__init__`.
 """
 
 import copy
 import logging
 from typing import Any, Callable, Dict
 
-from amplipi import defaults, models
+from amplipi import models
 
 logger = logging.getLogger(__name__)
 
@@ -40,51 +41,21 @@ def _fix_sources(cfg: Config) -> None:
       src['id'] = sid
 
 
-def _add_rca_streams(cfg: Config) -> None:
-  """ Add the RCA input streams, configs before 0.2 had them only as source inputs """
-  streams = cfg.get('streams')
-  if not isinstance(streams, list):
-    return
-  for rca_id in defaults.RCAs:
-    if any(s.get('id') == rca_id for s in streams):
-      continue
-    idx = rca_id - defaults.RCAs[0]
-    # keep the old name if the source was renamed from its default name (1-4)
-    name = f'Input {idx + 1}'
-    try:
-      src_name = cfg['sources'][idx]['name']
-      if not src_name.isdigit():
-        name = src_name
-    except (KeyError, IndexError, TypeError, AttributeError) as exc:
-      logger.warning(f'could not find the old name of source {idx} for its RCA stream, using "{name}": {exc}')
-    streams.insert(idx, {'id': rca_id, 'name': name, 'type': 'rca', 'index': idx})
-
-
-def _add_aux_stream(cfg: Config) -> None:
-  """ Add the aux stream if missing """
-  streams = cfg.get('streams')
-  if isinstance(streams, list) and not any(s.get('type') == 'aux' for s in streams):
-    streams.insert(0, {'id': defaults.AUX_STREAM_ID, 'name': 'Aux', 'type': 'aux'})
-
-
-def _v1_to_v2(cfg: Config, is_streamer: bool) -> None:
-  """ Every pre-versioned config: bring the sources and the built in streams to the current layout """
-  if not is_streamer:  # a streamer has no RCA inputs
-    _add_rca_streams(cfg)
-  _add_aux_stream(cfg)
+def _v1_to_v2(cfg: Config) -> None:
+  """ Every pre-versioned config: keep exactly models.MAX_SOURCES sequentially numbered sources """
   _fix_sources(cfg)
 
 
 # MIGRATIONS[n] upgrades a version n config, in place, to version n + 1
-MIGRATIONS: Dict[int, Callable[[Config, bool], None]] = {
+MIGRATIONS: Dict[int, Callable[[Config], None]] = {
   1: _v1_to_v2,
 }
 
 
-def migrate(raw: Config, is_streamer: bool = False) -> Config:
+def migrate(raw: Config) -> Config:
   """ Upgrade a raw config of any older version to models.CONFIG_VERSION, returning a new dict.
   A missing version means 1. A config from a newer release is returned as is (a downgrade never
-  rewrites it), anything else that fails raises so the caller keeps the original file. """
+  rewrites it), anything else that fails raises, and the caller sets the file aside before using the defaults. """
   cfg = copy.deepcopy(raw)
   version = cfg.get('version', 1)
   if not isinstance(version, int) or version < 1:
@@ -94,7 +65,7 @@ def migrate(raw: Config, is_streamer: bool = False) -> Config:
     return cfg
   while version < models.CONFIG_VERSION:
     logger.info(f'migrating config from version {version} to {version + 1}')
-    MIGRATIONS[version](cfg, is_streamer)
+    MIGRATIONS[version](cfg)
     version += 1
     cfg['version'] = version
   return cfg

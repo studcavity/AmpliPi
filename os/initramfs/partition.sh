@@ -95,13 +95,15 @@ pt_classify() {
   [ "$(pt_field 2 type | tr 'A-F' 'a-f')" = "$t2" ] || { pt_why="partition 2 has the wrong type"; return; }
   p1=$(pt_probe 2048 524288)
   [ "$(pt_tag TYPE "$p1")" = vfat ] && [ "$(pt_tag LABEL "$p1")" = AMPLIPIBOOT ] || { pt_why="partition 1 is not FAT labelled AMPLIPIBOOT ($p1)"; return; }
-  pt_has_committed 2048 || { pt_why="partition 1 has no amplipi/committed"; return; }
-  p2=$(pt_probe 526336 1048576)
-  [ "$(pt_tag TYPE "$p2")" = squashfs ] || { pt_why="partition 2 is not a squashfs ($p2)"; return; }
   pt_free=$((disksize - 1574912))
 
   case $n in
     2)
+      # only a fresh image has to look like the build: later the updater rewrites p2 (slot A) and amplipi/committed, so a power
+      # cut during an update must not make a working disk UNKNOWN and drop its data partition
+      pt_has_committed 2048 || { pt_why="partition 1 has no amplipi/committed"; return; }
+      p2=$(pt_probe 526336 1048576)
+      [ "$(pt_tag TYPE "$p2")" = squashfs ] || { pt_why="partition 2 is not a squashfs ($p2)"; return; }
       [ "$pt_free" -ge $((3 * 1024 * 1024)) ] || { pt_why="less than 1.5 GiB after partition 2"; return; }
       pt_state=FRESH
       ;;

@@ -90,7 +90,7 @@ jobs:
       run: |
         mkdir web/dist
         touch web/dist/index.html
-    - run: pytest tests/test_ctrl.py tests/test_auth.py tests/test_zeroconf.py tests/test_utils.py tests/test_config_migration.py tests/test_release.py -vvv -k 'not _live'
+    - run: pytest tests/test_ctrl.py tests/test_auth.py tests/test_zeroconf.py tests/test_utils.py tests/test_config_migration.py tests/test_release.py tests/test_configure.py -vvv -k 'not _live'
     - name: Check the API spec is up to date
       run: |
         mkdir -p ~/.config/amplipi

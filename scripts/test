@@ -14,7 +14,7 @@ mkdir -p web/dist
 touch web/dist/index.html
 
 # The controller tests share global state with the REST tests, so they must run in separate processes.
-pytest tests/test_ctrl.py tests/test_auth.py tests/test_utils.py tests/test_zeroconf.py -vvv -k 'not _live'
+pytest tests/test_ctrl.py tests/test_auth.py tests/test_utils.py tests/test_zeroconf.py tests/test_configure.py -vvv -k 'not _live'
 pytest tests/test_rest.py -vvv -k 'not _live'
 
 

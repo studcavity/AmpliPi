@@ -20,6 +20,9 @@ sources:
   - id: pi-config
     resource: https://raspberrypi.com/documentation/computers/config_txt.html
     title: Raspberry Pi config.txt documentation (autoboot.txt)
+  - id: go-mldsa
+    resource: https://pkg.go.dev/crypto/mldsa@go1.27.0
+    title: Go crypto/mldsa package documentation
   - id: rt
     resource: https://github.com/studcavity/AmpliPi/blob/main/amplipi/rt.py
     title: amplipi/rt.py (Compute Module 3+ check)
@@ -67,7 +70,7 @@ This is a **plan, not a description of the code**: nothing below exists yet unle
   * serves a small HTTP API and page on the **host** IP, port 5001, plus `/healthcheck` (open, no login) reporting host health: data partition mounted, Incus responding, network up;
   * drives the front-panel display before the container takes over (below).
 * **Login.** On first boot the updater generates a random default password, stores it on partition 4 and shows it on its display screen until changed, mirroring today's `default_password.txt`/`DefaultPass` behaviour.[^display-common] It passes the same password to the container (the container's `pi` password and its `default_password.txt`), so the unit has one password and the container's display keeps showing it as today. Every updater API call except `/healthcheck` needs the password or an API key.
-* **Image trust.** CI signs release artifacts (container and OS images, `SHA256SUMS`) with an **ed25519** key held in a repo secret; the device verifies with Go's standard library before importing or flashing anything. GitHub build-provenance attestations stay for humans to check. The maintainer creates the key and secret.
+* **Image trust.** CI signs release artifacts (container and OS images, `SHA256SUMS`) with **ML-DSA-87** (FIPS 204, the CNSA 2.0 general-purpose signature; pure mode, empty context) using a private key held in a repo secret; the device verifies with Go's standard library `crypto/mldsa` (Go 1.27) before importing or flashing anything, so the updater stays dependency-free.[^go-mldsa] OpenSSL 3.5+ signs and verifies the same keys and signatures, so operators can check a release by hand with `openssl pkeyutl -verify`. *Why not LMS/XMSS (CNSA 2.0's scheme for software and firmware signing):* they are stateful; reusing a one-time key leaf breaks security, and a repo secret on ephemeral CI runners cannot track that state safely without an HSM or offline signing host. Revisit if such a host appears. *Why not ed25519 (the first choice):* not quantum-resistant and not in CNSA 2.0; the maintainer asked for a CNSA 2.0 scheme. GitHub build-provenance attestations stay for humans to check. The maintainer creates the key and secret.
 * **Failback** (the ticket's open "todo"):
   * health-poll the container's `/healthcheck` every 30 s; restart it after 3 failures in a row;
   * after 3 restarts within 15 minutes, roll back to the last known-good image and blacklist the failing version;
@@ -100,5 +103,6 @@ Each step is one branch and PR, merged in this order. "Hardware" means it cannot
 [^ubuntu-piboot]: A/B boot on Ubuntu for Raspberry Pi
 [^snapd-piboot]: snapd bootloader/piboot.md
 [^pi-config]: Raspberry Pi config.txt documentation (autoboot.txt)
+[^go-mldsa]: Go crypto/mldsa package documentation
 [^rt]: amplipi/rt.py (Compute Module 3+ check)
 [^display-common]: amplipi/display/common.py (DefaultPass)

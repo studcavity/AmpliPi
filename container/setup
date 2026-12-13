@@ -1,0 +1,350 @@
+#!/usr/bin/env python3
+"""Set up an AmpliPi container image root, run as root inside the (not booted) LXC build container.
+
+container/build starts the build container with `/bin/sleep infinity` as init, so nothing here may start a
+service. Written fresh instead of reusing scripts/configure.py, which is only a reference for what must happen.
+Standard library only; idempotent; exits non-zero with the failed command's output on the first failure.
+"""
+import argparse
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import textwrap
+
+USER = 'pi'
+HOME = pathlib.Path('/home/pi')
+INSTALL_DIR = HOME / 'amplipi'
+SRC = pathlib.Path('/opt/amplipi-src')
+CONFIG_DIR = HOME / '.config' / 'amplipi'
+ARCH_DIR = {'amd64': 'x64', 'arm64': 'arm64'}  # bin/<dir> names, see bin/README.md
+LMS_DEB = 'https://downloads.lms-community.org/LyrionMusicServer_v9.0.3/lyrionmusicserver_9.0.3_all.deb'
+# third-party code with no Debian bookworm package, built at pinned tags (these used to be unpinned git HEADs in configure.py)
+NQPTP_TAG = '1.2.9'
+REDSEA_TAG = 'v1.3.1'
+SUPPORT_TUNNEL_COMMIT = '56a1b85fd647b0b2eae5a18fbc5486ed93f408f9'
+
+# Inventory: configure.py's _os_deps groups (and the other install tasks) mapped to bookworm packages.
+# 'run' stays in the image; 'build' (compilers, -dev headers) is purged from production images.
+INVENTORY = {
+  'base': {
+    'run': ['python3-pip', 'python3-venv', 'curl', 'authbind', 'python3-pil', 'libopenjp2-7', 'libatlas3-base', 'stm32flash',
+            'xkcdpass', 'systemd-journal-remote', 'jq', 'redis-server', 'cron', 'sudo', 'openssh-server', 'netcat-openbsd',
+            'iproute2', 'avahi-daemon', 'libgirepository-1.0-1', 'gir1.2-glib-2.0', 'libcairo2', 'libcairo-gobject2', 'libdbus-1-3',
+            'libglib2.0-0', 'alsa-utils', 'libasound2'],
+    'build': ['gcc', 'g++', 'make', 'build-essential', 'git', 'pkg-config', 'autoconf', 'autotools-dev', 'automake', 'libtool', 'm4',
+              'python3-dev', 'libatlas-base-dev', 'libgirepository1.0-dev', 'libcairo2-dev', 'libdbus-1-dev', 'libglib2.0-dev'],
+  },
+  'support_tunnel': {'run': ['wireguard-tools', 'libsystemd0'], 'build': ['libsystemd-dev']},
+  'airplay': {'run': ['shairport-sync', 'libsodium23', 'libplist3', 'libswresample4', 'libavcodec59', 'libpopt0', 'libssl3'],
+              'build': ['libpopt-dev', 'libssl-dev', 'xxd']},
+  'internet_radio': {'run': ['vlc-bin', 'vlc-plugin-base']},
+  'fmradio': {'run': ['rtl-sdr', 'libsndfile1', 'libliquid1'], 'build': ['meson', 'libsndfile1-dev', 'libliquid-dev']},
+  'dlna': {'run': ['uuid-runtime', 'gmediarender', 'gstreamer1.0-plugins-base', 'gstreamer1.0-plugins-good',
+                   'gstreamer1.0-plugins-bad', 'gstreamer1.0-plugins-ugly', 'gstreamer1.0-libav', 'gstreamer1.0-alsa']},
+  'spotify': {'run': ['libasound2', 'libflac12', 'libmpg123-0', 'libogg0', 'libvorbis0a', 'libvorbisenc2']},
+  'pandora': {'run': ['libao4', 'libavcodec59', 'libavfilter8', 'libavformat59', 'libavutil57', 'libc6', 'libcurl3-gnutls',
+                      'libgcrypt20', 'libjson-c5']},
+  'bluetooth': {'run': ['bluez', 'bluez-alsa-utils', 'python3-dbus', 'libsndfile1', 'libsbc1'], 'build': ['libbluetooth-dev']},
+  'lms': {'run': ['libcrypt-openssl-rsa-perl', 'libio-socket-ssl-perl', 'libopusfile0', 'squeezelite']},
+}
+LMS_GROUPS = {'lms'}
+# stream binaries from bin/<arch>/ to <install dir>/streams/ (bin/Dockerfile builds them)
+STREAM_BINARIES = {'shairport-sync-ap2': 'airplay', 'shairport-sync': 'airplay', 'go-librespot': 'spotify', 'pianobar': 'pandora',
+                   'find_lms_server': 'lms'}
+MASKED_UNITS = ['udisks2.service', 'systemd-timesyncd.service', 'ModemManager.service']
+# removed from the production install directory (relative to INSTALL_DIR); fw keeps only fw/bin, web only {dist,static,templates} (app.py serves them)
+PRUNE = ['tests', 'docs', 'hw', '.github', 'okf', 'bin']
+TMPFS_OPTS = 'size=100M,uid=pi,gid=pi'
+
+
+def packages(variant: str, with_lms: bool) -> dict:
+  """ Package lists to install and (production only) purge afterwards, from INVENTORY """
+  groups = [g for g in INVENTORY if with_lms or g not in LMS_GROUPS]
+  run = sorted({p for g in groups for p in INVENTORY[g].get('run', [])})
+  build = sorted({p for g in groups for p in INVENTORY[g].get('build', [])})
+  return {'install': sorted(set(run + build)), 'purge': build if variant == 'production' else []}
+
+
+def stream_binaries(with_lms: bool) -> list:
+  return sorted(b for b, g in STREAM_BINARIES.items() if with_lms or g not in LMS_GROUPS)
+
+
+def tmpfs_unit(where: str, opts: str, what: str) -> str:
+  return textwrap.dedent(f"""\
+    [Unit]
+    Description=AmpliPi tmpfs on {where}
+
+    [Mount]
+    What={what}
+    Where={where}
+    Type=tmpfs
+    Options={opts}
+
+    [Install]
+    WantedBy=local-fs.target
+    """)
+
+
+def service_unit(desc: str, exec_start: str, after: str = 'network.target', condition: str = '', wd: pathlib.Path = INSTALL_DIR, restart: str = 'always') -> str:
+  """ A system unit for one AmpliPi process: tmpfs bytecode cache, env file, hand-through of the updater's lxc.environment values """
+  lines = ['[Unit]', f'Description={desc}', f'After={after} amplipi-firstboot.service', 'Requires=amplipi-firstboot.service',
+           'PartOf=amplipi.target'] + ([condition] if condition else []) + [
+           '', '[Service]', 'Type=simple', f'User={USER}', f'WorkingDirectory={wd}', 'Environment=PYTHONPYCACHEPREFIX=/tmp/pycache',
+           'EnvironmentFile=-/etc/amplipi/amplipi.env', 'PassEnvironment=AMPLIPI_EXPECT_HW AMPLIPI_HOST_KEY AMPLIPI_RESTORE_BACKUP',
+           f'ExecStart={exec_start}', f'Restart={restart}', '', '[Install]', 'WantedBy=amplipi.target']
+  return '\n'.join(lines) + '\n'
+
+
+def units() -> dict:
+  """ unit file name -> text """
+  py = f'{INSTALL_DIR}/venv/bin/python'
+  u = {
+    'amplipi.service': service_unit('AmpliPi Home Audio System', f'/usr/bin/authbind --deep {py} -m uvicorn --host 0.0.0.0 --port 80 amplipi.asgi:application'),
+    'amplipi-tasks.service': service_unit('AmpliPi Background Tasks', f'{py} -m celery -A amplipi.tasks worker', after='redis-server.service'),
+    'amplipi-display.service': service_unit('AmpliPi Front Panel Display', f'{py} -m amplipi.display.display', restart='on-abort'),
+    'amplipi-audiodetector.service': service_unit(
+      'AmpliPi RCA Input Audio Detector', f'{INSTALL_DIR}/amplipi/audiodetector/audiodetector', restart='on-failure',
+      wd=CONFIG_DIR / 'srcs', condition=f'ConditionPathExists=!{CONFIG_DIR}/is_streamer'),
+    'amplipi-firstboot.service': textwrap.dedent("""\
+      [Unit]
+      Description=AmpliPi first boot: SSH host keys, config backups, preamp firmware
+      Before=ssh.service
+      After=local-fs.target
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      Environment=PYTHONPYCACHEPREFIX=/tmp/pycache
+      EnvironmentFile=-/etc/amplipi/amplipi.env
+      PassEnvironment=AMPLIPI_EXPECT_HW AMPLIPI_HOST_KEY AMPLIPI_RESTORE_BACKUP
+      ExecStart=/usr/bin/python3 /usr/local/lib/amplipi/firstboot
+
+      [Install]
+      WantedBy=amplipi.target
+      """),
+    'amplipi.target': textwrap.dedent("""\
+      [Unit]
+      Description=AmpliPi
+      Wants=amplipi.service amplipi-tasks.service amplipi-display.service amplipi-audiodetector.service amplipi-firstboot.service
+      After=network.target
+
+      [Install]
+      WantedBy=multi-user.target
+      """),
+    'tmp.mount': tmpfs_unit('/tmp', 'size=64M,mode=1777', 'tmpfs'),
+  }
+  return u
+
+
+def cron_file(with_lms: bool) -> str:
+  """ /etc/cron.d/amplipi; the old release-check job is the host updater's job now """
+  scripts = f'{INSTALL_DIR}/scripts'
+  lines = ['# Installed by AmpliPi (container/setup)', 'SHELL=/bin/bash', 'PATH=/usr/local/bin:/usr/bin:/bin',
+           f'*/5 * * * * {USER} {scripts}/check-online', f'0 2 * * * {USER} {scripts}/backup_config.sh',
+           '0 0 * * * root /usr/local/bin/increment_auto_off.py']
+  if with_lms:
+    lines.append(f'3 3 * * * {USER} {scripts}/restart_lms_streams.sh')
+  return '\n'.join(lines) + '\n'
+
+
+def run(cmd, **kw):
+  """ Run a command, exiting with its output on failure """
+  env = {**os.environ, 'DEBIAN_FRONTEND': 'noninteractive', **kw.pop('env', {})}
+  print('+', ' '.join(str(c) for c in cmd), flush=True)
+  p = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False, **kw)
+  if p.returncode != 0:
+    sys.exit(f'FAILED ({p.returncode}): {" ".join(str(c) for c in cmd)}\n{p.stdout}')
+  return p.stdout
+
+
+def as_pi(cmd, **kw):
+  return run(['runuser', '-u', USER, '--'] + cmd, **kw)
+
+
+def write(path, text, mode=0o644):
+  path = pathlib.Path(path)
+  path.parent.mkdir(parents=True, exist_ok=True)
+  path.write_text(text, encoding='utf-8')
+  path.chmod(mode)
+
+
+def setup_users():
+  for group in ('sudo', 'audio', 'i2c', 'spi', 'gpio', 'dialout', 'support', 'bluetooth'):
+    run(['groupadd', '--system', '--force', group])
+  if subprocess.run(['id', USER], capture_output=True, check=False).returncode != 0:
+    run(['useradd', '--uid', '1000', '--create-home', '--shell', '/bin/bash', USER])
+  run(['usermod', '-aG', 'sudo,audio,i2c,spi,gpio,dialout,support,bluetooth', USER])
+  run(['usermod', '-L', USER])  # locked ('!') until the host updater sets the password
+  write('/etc/sudoers.d/010_pi-nopasswd', f'{USER} ALL=(ALL) NOPASSWD: ALL\n', 0o440)
+  write('/etc/sudoers.d/099_support-nopasswd', (SRC / 'config/support_group_sudoers').read_text(encoding='utf-8'), 0o440)
+  # passwd should write $6$ hashes, which the host updater understands
+  pam = pathlib.Path('/etc/pam.d/common-password')
+  pam.write_text(pam.read_text(encoding='utf-8').replace('yescrypt', 'sha512'), encoding='utf-8')
+
+
+def install_packages(variant, with_lms):
+  write('/usr/sbin/policy-rc.d', '#!/bin/sh\nexit 101\n', 0o755)  # never start daemons while building
+  run(['apt-get', 'update'])
+  run(['apt-get', 'dist-upgrade', '--assume-yes'])  # build time only, never at runtime
+  run(['apt-get', 'install', '--assume-yes', '--no-install-recommends'] + packages(variant, with_lms)['install'])
+  if with_lms:
+    run(['curl', '-fsSL', '-o', '/tmp/lms.deb', LMS_DEB])
+    run(['apt-get', 'install', '--assume-yes', '/tmp/lms.deb'])
+    os.remove('/tmp/lms.deb')
+    run(['systemctl', 'disable', 'lyrionmusicserver.service'])  # enabled by LMS mode only
+
+
+def build_from_source():
+  """ nqptp (AirPlay 2 clock), redsea (RDS decoder) and the support tunnel client have no bookworm package """
+  work = pathlib.Path('/tmp/srcbuild')
+  shutil.rmtree(work, ignore_errors=True)
+  work.mkdir()
+  run(['git', 'clone', '--depth', '1', '--branch', NQPTP_TAG, 'https://github.com/mikebrady/nqptp.git', str(work / 'nqptp')])
+  run(['sh', '-c', 'autoreconf -fi && ./configure --with-systemd-startup && make -j"$(nproc)" && make install'], cwd=work / 'nqptp')
+  run(['systemctl', 'enable', 'nqptp.service'])
+  run(['git', 'clone', '--depth', '1', '--branch', REDSEA_TAG, 'https://github.com/windytan/redsea.git', str(work / 'redsea')])
+  run(['sh', '-c', 'meson setup build && meson compile -C build && install -m 755 build/redsea /usr/local/bin/redsea'], cwd=work / 'redsea')
+  shutil.rmtree(work)
+
+
+def install_support_tunnel():
+  """ Only used once support_api_endpoint is set (the app passes it as SUPPORT_TUNNEL_API) """
+  st = pathlib.Path('/opt/support_tunnel')
+  if not st.exists():
+    run(['git', 'clone', 'https://github.com/micro-nova/support_tunnel.git', str(st)])
+  run(['git', 'checkout', '--quiet', SUPPORT_TUNNEL_COMMIT], cwd=st)
+  shutil.rmtree(st / '.git')  # no network update path at runtime: images are the update unit
+  run(['python3', '-m', 'venv', str(st / 'venv')])
+  run([str(st / 'venv/bin/pip'), 'install', '--no-cache-dir', '-r', str(st / 'requirements.txt')])
+  for src, dst in (('config/support_tunnel_crontab', '/etc/cron.d/support_tunnel'),
+                   ('scripts/support_tunnel_post_up.sh', '/usr/local/bin/support_tunnel_post_up.sh'),
+                   ('scripts/support_tunnel_post_down.sh', '/usr/local/bin/support_tunnel_post_down.sh'),
+                   ('config/support_tunnel_config.ini', '/etc/support_tunnel/config.ini')):
+    write(dst, (SRC / src).read_text(encoding='utf-8'), 0o755 if dst.endswith('.sh') else 0o644)
+  pathlib.Path('/var/lib/support_tunnel').mkdir(parents=True, exist_ok=True)  # tunnel state is short-lived: it need not survive updates
+  os.chmod('/var/lib/support_tunnel', 0o770)
+  shutil.chown('/var/lib/support_tunnel', group='support')
+
+
+def install_app(variant, arch, with_lms):
+  if not INSTALL_DIR.exists():
+    shutil.copytree(SRC, INSTALL_DIR, symlinks=True)
+  # utils.get_folder() looks for streams/ and friends under ~/amplipi-dev, so the install dir answers to both names
+  dev = HOME / 'amplipi-dev'
+  if not dev.is_symlink():
+    dev.symlink_to(INSTALL_DIR)
+  run(['chown', '-R', f'{USER}:{USER}', str(HOME)])
+  as_pi(['python3', '-m', 'venv', str(INSTALL_DIR / 'venv')])
+  pip = str(INSTALL_DIR / 'venv/bin/pip')
+  as_pi([pip, 'install', '--no-cache-dir', '--upgrade', 'pip', 'wheel'])
+  as_pi([pip, 'install', '--no-cache-dir', '-r', str(INSTALL_DIR / 'requirements.txt')])
+  if variant == 'debug':
+    as_pi([pip, 'install', '--no-cache-dir', '-r', str(INSTALL_DIR / 'requirements-dev.txt')])
+  as_pi(['make', '-C', str(INSTALL_DIR / 'amplipi/audiodetector')])
+  bindir = INSTALL_DIR / 'bin' / ARCH_DIR[arch]
+  (INSTALL_DIR / 'streams').mkdir(exist_ok=True)
+  for name in stream_binaries(with_lms):
+    if (bindir / name).exists():
+      shutil.copy2(bindir / name, INSTALL_DIR / 'streams' / name)
+    else:
+      print(f'WARNING: {bindir / name} is missing (build it with bin/build.bash); that stream will not work', flush=True)
+  # scripts must be executable (configure.py's fix_file_props)
+  for script in (INSTALL_DIR / 'scripts').glob('*'):
+    script.chmod(script.stat().st_mode | 0o111)
+  write('/etc/asound.conf', (SRC / 'config/asound.conf').read_text(encoding='utf-8'))  # ALSA config is userspace
+  shutil.copy2(SRC / 'scripts/increment_auto_off.py', '/usr/local/bin/increment_auto_off.py')
+  os.chmod('/usr/local/bin/increment_auto_off.py', 0o755)
+  pathlib.Path('/usr/local/lib/amplipi').mkdir(parents=True, exist_ok=True)
+  shutil.copy2(SRC / 'container/firstboot', '/usr/local/lib/amplipi/firstboot')
+  os.chmod('/usr/local/lib/amplipi/firstboot', 0o755)
+  for d in ('srcs', 'web/generated'):
+    (CONFIG_DIR / d).mkdir(parents=True, exist_ok=True)
+  run(['chown', '-R', f'{USER}:{USER}', str(HOME)])
+  write('/etc/authbind/byport/80', '', 0o777)
+  write('/etc/environment', 'PYTHONPYCACHEPREFIX=/tmp/pycache\n')
+
+
+def install_services(with_lms):
+  for name, text in units().items():
+    write(f'/etc/systemd/system/{name}', text)
+  for where in (f'{CONFIG_DIR}/srcs', f'{CONFIG_DIR}/web/generated'):
+    name = run(['systemd-escape', '-p', '--suffix=mount', where]).strip()
+    write(f'/etc/systemd/system/{name}', tmpfs_unit(where, TMPFS_OPTS, 'amplipi'))
+    run(['systemctl', 'enable', name])
+  run(['systemctl', 'enable', 'tmp.mount', 'amplipi.target', 'amplipi-firstboot.service', 'redis-server.service', 'cron.service',
+       'ssh.service', 'systemd-networkd.service', 'systemd-resolved.service', 'systemd-journal-gatewayd.socket'])
+  run(['systemctl', 'set-default', 'amplipi.target'])
+  for unit in MASKED_UNITS:
+    run(['systemctl', 'mask', unit])
+  write('/etc/cron.d/amplipi', cron_file(with_lms))
+  for src in ('config/deactivate_persist_logs_crontab',):
+    write('/etc/cron.d/deactivate_persist_logs', (SRC / src).read_text(encoding='utf-8'))
+  # logging: journald in RAM unless the Admin page persists it
+  write('/etc/systemd/journald.conf', '[Journal]\nStorage=volatile\nRuntimeMaxUse=64M\nForwardToConsole=no\nForwardToWall=no\n')
+  pathlib.Path('/var/log/journal').mkdir(parents=True, exist_ok=True)
+  # SSH: keys are generated on first boot and kept in /var/lib/amplipi (container/firstboot)
+  write('/etc/ssh/sshd_config.d/10-amplipi.conf', 'PermitRootLogin no\nPasswordAuthentication yes\nPubkeyAuthentication yes\n')
+  write('/etc/systemd/system/ssh.service.d/amplipi.conf', '[Unit]\nAfter=amplipi-firstboot.service\nRequires=amplipi-firstboot.service\n')
+  # DHCP sends the host name (amplipi) by default, so DHCP-name lookups such as amplipi.lan find the unit
+  write('/etc/systemd/network/10-eth0.network', '[Match]\nName=eth0\n\n[Network]\nDHCP=ipv4\n\n[DHCPv4]\nSendHostname=true\n')
+  write('/etc/hostname', 'amplipi\n')
+
+
+def purge_production():
+  pk = packages('production', False)['purge']
+  run(['apt-get', 'purge', '--assume-yes'] + [p for p in pk if subprocess.run(['dpkg', '-s', p], capture_output=True, check=False).returncode == 0])
+  run(['apt-get', 'autoremove', '--purge', '--assume-yes'])
+  for rel in PRUNE:
+    p = INSTALL_DIR / rel
+    shutil.rmtree(p) if p.is_dir() else p.unlink(missing_ok=True)
+  for sub, keep in (('web', ('dist', 'static', 'templates')), ('fw', ('bin',))):
+    for child in (INSTALL_DIR / sub).iterdir() if (INSTALL_DIR / sub).is_dir() else []:
+      if child.name not in keep:
+        shutil.rmtree(child) if child.is_dir() else child.unlink()
+  shutil.rmtree(INSTALL_DIR / 'container', ignore_errors=True)
+  for d in ('/usr/share/doc', '/usr/share/man', '/root/.cache', f'{HOME}/.cache'):
+    shutil.rmtree(d, ignore_errors=True)
+  # a purged runtime library is the likely failure: prove the app still imports
+  as_pi([str(INSTALL_DIR / 'venv/bin/python'), '-c', 'import amplipi.app'], cwd=INSTALL_DIR, env={'PYTHONPYCACHEPREFIX': '/tmp/pycache'})
+
+
+def cleanup():
+  run(['apt-get', 'clean'])
+  shutil.rmtree('/var/lib/apt/lists', ignore_errors=True)
+  pathlib.Path('/var/lib/apt/lists').mkdir()
+  pathlib.Path('/usr/sbin/policy-rc.d').unlink(missing_ok=True)
+  for key in pathlib.Path('/etc/ssh').glob('ssh_host_*'):
+    key.unlink()  # every unit must get its own keys
+  for d in pathlib.Path(INSTALL_DIR).rglob('__pycache__'):
+    shutil.rmtree(d)
+  resolv = pathlib.Path('/etc/resolv.conf')
+  resolv.unlink(missing_ok=True)
+  resolv.symlink_to('/run/systemd/resolve/stub-resolv.conf')
+
+
+def main(argv=None) -> int:
+  ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+  ap.add_argument('--variant', choices=['production', 'debug'], required=True)
+  ap.add_argument('--arch', choices=sorted(ARCH_DIR), required=True)
+  ap.add_argument('--with-lms', action='store_true', help='also install Lyrion Music Server')
+  args = ap.parse_args(argv)
+  if os.geteuid() != 0 or os.environ.get('AMPLIPI_BUILD_CONTAINER') != '1':
+    sys.exit('refusing: container/setup creates users, installs and purges packages; it only runs as root inside the build container '
+             'that container/build starts (which sets AMPLIPI_BUILD_CONTAINER=1)')
+  setup_users()
+  install_packages(args.variant, args.with_lms)
+  install_app(args.variant, args.arch, args.with_lms)
+  build_from_source()
+  install_support_tunnel()
+  install_services(args.with_lms)
+  if args.variant == 'production':
+    purge_production()
+  cleanup()
+  print('container/setup done')
+  return 0
+
+
+if __name__ == '__main__':
+  sys.exit(main())

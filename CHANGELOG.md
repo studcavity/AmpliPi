@@ -7,6 +7,8 @@
   * `/api/info` has a new optional `updater_url`, read from `/etc/amplipi/host.json`, that the Settings "Update" item links to; turning on LMS mode returns 409 when Lyrion Music Server is not installed
 * Web App
   * New Settings > Admin page to set or clear the web password, enter the support service URL, request a support tunnel and toggle persistent logs; the "Admin Panel" item is now called "Update"
+* Developing
+  * Added `container/build`, which builds production and `--debug` AmpliPi container images (a Debian bookworm rootfs from a pinned `snapshot.debian.org` timestamp, set up by `container/setup` in an LXC build container, smoke-tested through `/healthcheck`); nothing installs them yet
 
 # 2.4.0
 * API

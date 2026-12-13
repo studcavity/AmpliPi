@@ -163,15 +163,15 @@ class PandoraRating(Enum):
 class SourceInfo(BaseModel):
   name: str
   state: str  # paused, playing, stopped, unknown, loading ???
-  type: Optional[str]
-  artist: Optional[str]
-  track: Optional[str]
-  album: Optional[str]
-  station: Optional[str]  # name of radio station
-  img_url: Optional[str]
+  type: Optional[str] = None
+  artist: Optional[str] = None
+  track: Optional[str] = None
+  album: Optional[str] = None
+  station: Optional[str] = None  # name of radio station
+  img_url: Optional[str] = None
   supported_cmds: List[str] = []
-  rating: Optional[PandoraRating]  # Only used for pandora
-  temporary: Optional[str]  # Only used for file players
+  rating: Optional[PandoraRating] = None  # Only used for pandora
+  temporary: Optional[str] = None  # Only used for file players
 
 
 class Source(Base):
@@ -796,20 +796,20 @@ def optional_stream_fields() -> Set:
 class StreamUpdate(BaseUpdate):
   """ Reconfiguration of a Stream """
   # TODO: how to support different stream types
-  user: Optional[str]
-  password: Optional[str]
-  station: Optional[str]
-  url: Optional[str]
-  logo: Optional[str]
-  freq: Optional[str]
-  server: Optional[str]
+  user: Optional[str] = None
+  password: Optional[str] = None
+  station: Optional[str] = None
+  url: Optional[str] = None
+  logo: Optional[str] = None
+  freq: Optional[str] = None
+  server: Optional[str] = None
   ap2: Optional[bool] = Field(description='Is Airplay stream AirPlay2?')
   disabled: Optional[bool] = Field(
     description="Soft disable use of this stream. It won't be shown as a selectable option")
   port: Optional[int] = Field(description='Port used by LMS server for metadata listening')
-  temporary: Optional[bool]
-  timeout: Optional[str]
-  has_pause: Optional[bool]
+  temporary: Optional[bool] = None
+  timeout: Optional[str] = None
+  has_pause: Optional[bool] = None
 
   class Config:
     schema_extra = {
@@ -855,9 +855,9 @@ class StreamCommand(str, Enum):
 
 class PresetState(BaseModel):
   """ A set of partial configuration changes to make to sources, zones, and groups """
-  sources: Optional[List[SourceUpdateWithId]]
-  zones: Optional[List[ZoneUpdateWithId]]
-  groups: Optional[List[GroupUpdateWithId]]
+  sources: Optional[List[SourceUpdateWithId]] = None
+  zones: Optional[List[ZoneUpdateWithId]] = None
+  groups: Optional[List[GroupUpdateWithId]] = None
 
 
 class Command(BaseModel):
@@ -870,8 +870,8 @@ class Preset(Base):
   """ A partial controller configuration the can be loaded on demand.
   In addition to most of the configuration found in Status, this can contain commands as well that configure the state of different streaming services.
   """
-  state: Optional[PresetState]
-  commands: Optional[List[Command]]
+  state: Optional[PresetState] = None
+  commands: Optional[List[Command]] = None
   last_used: Union[int, None] = None
 
   class Config:
@@ -920,8 +920,8 @@ class PresetUpdate(BaseUpdate):
   The contents of state and commands will be completely replaced if populated.
   Merging old and new updates seems too complicated and error prone.
   """
-  state: Optional[PresetState]
-  commands: Optional[List[Command]]
+  state: Optional[PresetState] = None
+  commands: Optional[List[Command]] = None
 
   class Config:
     schema_extra = {
@@ -1111,7 +1111,7 @@ class Status(BaseModel):
   streams: List[Stream] = [Stream(id=995 + i, name=f'Input {i}' if i != 0 else 'Aux',
                                   type='rca' if i != 0 else 'aux', index=i - 1) for i in range(MAX_SOURCES + 1)]
   presets: List[Preset] = []
-  info: Optional[Info]
+  info: Optional[Info] = None
 
   class Config:
     schema_extra = {
@@ -1452,10 +1452,10 @@ class AppSettings(BaseSettings):
 
 class DebugResponse(BaseModel):
   """ Response from /debug, which directly reads a file from JSON or returns an empty response """
-  debug: Optional[bool]
-  apmHost: Optional[str]
-  version: Optional[str]
-  environment: Optional[str]
+  debug: Optional[bool] = None
+  apmHost: Optional[str] = None
+  version: Optional[str] = None
+  environment: Optional[str] = None
 
   class Config:
     schema_extra = {
@@ -1477,7 +1477,7 @@ class DebugResponse(BaseModel):
 
 
 class PlayItemResponse(BaseModel):
-  directory: Optional[str]  # Directory that the browser is in
+  directory: Optional[str] = None  # Directory that the browser is in
   status: Status
 
   class Config:

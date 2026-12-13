@@ -96,9 +96,27 @@ This is a **plan, not a description of the code**: nothing below exists yet unle
 * **OS releases** are versioned separately on `os/*` tags (like firmware's `fw/*`); the flashable images for both architectures (raw `.img`, partitions 1-2: MBR on arm64, GPT on x86_64; the x86_64 one can be written to a USB stick or SSD, or booted directly in QEMU) are attached to that release.
 * **Out of scope:** migrating existing Raspberry Pi OS units and their configs, multiple AirPlay containers, web UI for OS or container updates in the AmpliPi app.
 
+# Repository layout
+
+New code goes in two new top-level directories, so the existing Python app and its tooling stay where they are:
+
+* `container/`: the container image build (`container/build`) and files copied into the image.
+* `os/`: the host OS. `os/build` (image build), `os/rootfs/` (files copied over the Alpine root), `os/initramfs/` (the `init` script and its helpers), `os/updater/` (the Go module for `amplipi-updater`), `os/keys/` (trusted release public keys, Alpine's repo keys), `os/tests/` (QEMU and loop-image tests).
+
+# Rules for executing the steps
+
+The detailed specification for each step is in [the step specs](../plans/index.md). Whoever executes a step (person or model) follows these rules in addition to `AGENTS.md`:
+
+1. Read the step's spec, this page, and every file the spec lists under "Read first" before writing code. If the code disagrees with the spec, the code wins: stop and report the disagreement rather than guessing.
+2. Do only that step. Do not start the next one, and do not add features the spec does not list. Anything the spec marks **verify** must be checked (by reading a man page, `apk info`, `go doc`, running a command) and the result written in the PR description; never assume.
+3. A step is done only when every box in its "Acceptance criteria" holds and the commands under "Tests" pass. Say exactly what ran, what did not, and why (hardware steps cannot be fully run in CI).
+4. Never weaken a safety rule from a spec: signature checks before using a download, refusal to repartition an unrecognised disk, refusal to format a partition that already has a filesystem, atomic writes of state files.
+5. Update `CHANGELOG.md` under `# Future Release` and the OKF in the same commit (see `AGENTS.md`). When a step lands, mark it done in the table below and move what is now true into the matching OKF page.
+6. Branch per step, named `<prefix>/NN-<slug>` with the step number; conventional-commit subjects.
+
 # Steps
 
-Each step is one branch and PR, merged in this order. "Hardware" means it cannot be fully verified without a real unit; each PR must say what ran.
+Each step is one branch and PR, merged in this order. Each has a detailed spec in [the step specs](../plans/index.md). "Hardware" means it cannot be fully verified without a real unit; each PR must say what ran.
 
 | # | Step | Testable without hardware |
 |---|---|---|

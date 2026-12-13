@@ -6,12 +6,12 @@ results in the PR or a follow-up. **Status: not run** (no unit was available whe
 You need the arm64 image from `os/build` (or the release), a serial console (USB-serial on the CM3+ UART, 115200 8N1; `console=serial0`) and
 a way to put the module in USB boot mode (`scripts/image_pi`, which needs `rpiboot`).
 
-1. **Flash and boot.** `scripts/image_pi amplipi-os-<version>-arm64.img`. Pass if the serial console shows `amplipi-init: data: DATA_MISSING`
-   (there is no data partition before step 06) and OpenRC reaching the default runlevel (`amplipi: default runlevel reached`), and
+1. **Flash and boot.** `scripts/image_pi amplipi-os-<version>-arm64.img`. Pass if the serial console shows `amplipi-partition: state FRESH`
+   (the initramfs creates partitions 3 and 4 on the first boot; `lsblk` should then show p3 of 512 MiB without a filesystem and p4 ext4
+   `amplipi-data`, and `sfdisk -d` the same disk identifier as before), `amplipi-init: data: OK` and OpenRC reaching the default runlevel (`amplipi: default runlevel reached`), and
    `ssh -p 2222 pi@<unit>` is refused for want of a password (the account is locked until the updater sets one). Record `uname -r`,
    `cat /proc/device-tree/model` and `free -m`.
-2. **Tryboot into slot B by hand.** The image has only partitions 1 and 2. Create partition 3 (`sfdisk` on `/dev/mmcblk0`: p3 starts after p2,
-   512 MiB, type `83`), `dd if=/dev/mmcblk0p2 of=/dev/mmcblk0p3 bs=1M`. Mount partition 1 read-write (it is not mounted at runtime:
+2. **Tryboot into slot B by hand.** After step 1 the unit has partition 3 (empty slot B, created by the initramfs): `dd if=/dev/mmcblk0p2 of=/dev/mmcblk0p3 bs=1M`. Mount partition 1 read-write (it is not mounted at runtime:
    `mount -t vfat /dev/mmcblk0p1 /mnt`), copy `slot_a/` to `slot_b/` and in `slot_b/cmdline.txt` change `amplipi.slot=a` to `amplipi.slot=b`
    (leave `amplipi.diskid`). Then request a one-shot tryboot reboot. Busybox `reboot` cannot pass the argument, so use this helper, built
    statically on another machine (for example `aarch64-linux-musl-gcc -static -o tryboot tryboot.c`) and copied over, because the host has no compiler:

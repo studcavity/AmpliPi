@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Boot an x86_64 host image in QEMU with OVMF (UEFI) and check that it reaches the default runlevel.
 #   os/tests/qemu-boot IMAGE [--timeout SEC] [--with-data] [--log FILE]
-# Plain mode passes when the serial console shows the initramfs finding no data partition (DATA_MISSING, expected until step 06),
-# OpenRC starting lxcfs and the default runlevel finishing. --with-data also adds a data partition (number 4, made with file-based
-# tools) holding a throwaway ssh key and password hash, then logs in over ssh (host port forwarded to dropbear) and checks mounts,
-# the read-only root, partition write counters and lxc-checkconfig.
+# Plain mode boots the image twice on the same 8 GiB disk. The first boot must partition it (state FRESH: partitions 3 and 4 created,
+# partition 4 formatted) and mount the data partition (data: OK); the second must change nothing (state DONE, data: OK again). Then the
+# disk is inspected from outside: partition 3 has no signature, partition 4 is ext4 amplipi-data, partitions 1 and 2 are byte-for-byte as
+# built. Each boot must reach OpenRC's default runlevel and start lxcfs. --with-data instead gives the disk partitions 3 and 4 up front
+# (partition 4 holding a throwaway ssh key and password hash), boots once (state DONE), logs in over ssh (host port forwarded to dropbear)
+# and checks mounts, the read-only root, partition write counters and lxc-checkconfig.
 # Exit codes: 0 pass, 1 fail, 77 skipped (QEMU, OVMF or a tool is missing).
 set -euo pipefail
 
@@ -14,7 +16,7 @@ while [ $# -gt 0 ]; do
     --timeout) timeout="${2:?}"; shift ;;
     --with-data) with_data=true ;;
     --log) log="${2:?}"; shift ;;
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
     -*) echo "unknown option: $1" >&2; exit 2 ;;
     *) image="$1" ;;
   esac
@@ -41,7 +43,7 @@ cleanup() { [ -z "$qpid" ] || kill "$qpid" 2>/dev/null || true; rm -rf "$tmp"; }
 trap cleanup EXIT
 
 cp "$image" "$tmp/disk.img"
-truncate -s 8G "$tmp/disk.img"  # room for the partitions step 06 will add
+truncate -s 8G "$tmp/disk.img"  # room for the partitions 3 and 4
 cp "$vars" "$tmp/vars.fd"
 port="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
 
@@ -52,39 +54,67 @@ if [ "$with_data" = true ]; then
   openssl passwd -6 amplipi-test > "$tmp/data/updater/pi.hash"
   # the same features step 06 gives the real data partition (the initramfs mounts it with prjquota)
   mkfs.ext4 -q -L amplipi-data -O quota,project -E quotatype=prjquota -d "$tmp/data" "$tmp/data.ext4" 256M
-  # partitions 1 and 2 stay as built; the data partition is number 4 (3, slot B, is created by step 06). sfdisk -N cannot skip a number,
-  # so the table is rewritten with an explicit fourth entry (and its backup moves to the end of the 8 GiB disk).
+  # partitions 1 and 2 stay as built; 3 (slot B, empty) and 4 (the data, the rest of the disk) are what partition.sh would create, so
+  # the table is rewritten with them (and its backup moves to the end of the 8 GiB disk)
   { sfdisk -d "$tmp/disk.img" | grep -v -e '^device:' -e '^last-lba:'
-    echo "$tmp/disk.img4 : start=1593344, size=524288, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=\"amplipi-data\""
+    echo "$tmp/disk.img3 : start=1574912, size=1048576, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=\"amplipi-slot-b\""
+    echo "$tmp/disk.img4 : start=2623488, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=\"amplipi-data\""
   } | sfdisk --quiet "$tmp/disk.img"
-  dd if="$tmp/data.ext4" of="$tmp/disk.img" bs=512 seek=1593344 conv=notrunc status=none
+  dd if="$tmp/data.ext4" of="$tmp/disk.img" bs=512 seek=2623488 conv=notrunc status=none
 fi
 
 accel=tcg; [ -w /dev/kvm ] && accel=kvm
-qemu-system-x86_64 -machine q35 -m 1024 -smp 2 -accel "$accel" -display none -serial "file:$log" \
-  -drive if=pflash,format=raw,readonly=on,file="$code" -drive if=pflash,format=raw,file="$tmp/vars.fd" \
-  -drive file="$tmp/disk.img",format=raw,if=virtio \
-  -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:$port-:2222" -device virtio-net-pci,netdev=n0 &
-qpid=$!
-echo "qemu $accel, ssh forwarded to 127.0.0.1:$port, serial log $log"
-
 plain() { tr -d '\033' < "$log" | tr -d '\r'; }
-deadline=$((SECONDS + timeout))
-until plain | grep -q 'amplipi: default runlevel reached'; do
-  kill -0 "$qpid" 2>/dev/null || fail "QEMU exited early"
-  [ $SECONDS -lt $deadline ] || fail "the default runlevel was not reached within ${timeout} s"
-  sleep 2
-done
-echo "default runlevel reached after $((SECONDS - deadline + timeout)) s"
-plain | grep -q 'Starting lxcfs .*\[ ok \]' || fail "lxcfs did not start"
-plain | grep -q 'amplipi-init: slot a' || fail "no initramfs log lines"
+boot() { # boot the disk, wait for the default runlevel (the serial log is truncated first)
+  : > "$log"
+  qemu-system-x86_64 -machine q35 -m 1024 -smp 2 -accel "$accel" -display none -serial "file:$log" \
+    -drive if=pflash,format=raw,readonly=on,file="$code" -drive if=pflash,format=raw,file="$tmp/vars.fd" \
+    -drive file="$tmp/disk.img",format=raw,if=virtio \
+    -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:$port-:2222" -device virtio-net-pci,netdev=n0 &
+  qpid=$!
+  echo "qemu $accel, ssh forwarded to 127.0.0.1:$port, serial log $log"
+  deadline=$((SECONDS + timeout))
+  until plain | grep -q 'amplipi: default runlevel reached'; do
+    kill -0 "$qpid" 2>/dev/null || fail "QEMU exited early"
+    [ $SECONDS -lt $deadline ] || fail "the default runlevel was not reached within ${timeout} s"
+    sleep 2
+  done
+  echo "default runlevel reached after $((SECONDS - deadline + timeout)) s"
+  plain | grep -q 'Starting lxcfs .*\[ ok \]' || fail "lxcfs did not start"
+  plain | grep -q 'amplipi-init: slot a' || fail "no initramfs log lines"
+  plain | grep -E 'amplipi-init|amplipi-partition|Starting (lxcfs|dropbear|networking)|udhcpc: lease' | sed 's/^/  /'
+}
+stop_qemu() { kill "$qpid" 2>/dev/null || true; wait "$qpid" 2>/dev/null || true; qpid=""; }
+
 if [ "$with_data" = true ]; then
+  boot
+  plain | grep -q 'amplipi-partition: state DONE' || fail "partitions 3 and 4 exist, so the initramfs must find the disk DONE"
   plain | grep -q 'amplipi-init: data: OK' || fail "the data partition was not mounted"
 else
-  plain | grep -q 'amplipi-init: data: DATA_MISSING' || fail "expected DATA_MISSING without a data partition"
+  # the partitions of the image as built (1 and 2) must survive both boots unchanged, as must the empty slot B (3) after the first
+  want12=$(dd if="$tmp/disk.img" bs=1M skip=1 count=768 status=none | sha256sum)
+  boot
+  plain | grep -q 'amplipi-partition: state FRESH' || fail "first boot: expected the initramfs to find a fresh disk"
+  plain | grep -q 'amplipi-init: data: OK' || fail "first boot: the data partition was not created and mounted"
+  stop_qemu
+  p3=$(dd if="$tmp/disk.img" bs=1M skip=769 count=512 status=none | sha256sum)
+  boot
+  plain | grep -q 'amplipi-partition: state DONE' || fail "second boot: expected state DONE (no re-partitioning)"
+  ! plain | grep -q 'amplipi-partition: step' || fail "second boot: partitioning ran again"
+  plain | grep -q 'amplipi-init: data: OK' || fail "second boot: the data partition was not mounted"
+  stop_qemu
+  # inspect the disk from outside
+  table="$(sfdisk -d "$tmp/disk.img")"
+  [ "$(grep -c ' : start=' <<< "$table")" = 4 ] || fail "the disk does not have four partitions"
+  grep -q 'img3 : start= *1574912, size= *1048576, type=0FC63DAF' <<< "$table" || fail "partition 3 is not 512 MiB after partition 2"
+  [ -z "$(blkid -p -O $((1574912 * 512)) -S $((1048576 * 512)) "$tmp/disk.img" 2>/dev/null || true)" ] || fail "partition 3 has a signature (it must stay unformatted)"
+  blkid -p -O $((2623488 * 512)) "$tmp/disk.img" | grep -q 'LABEL="amplipi-data" .*TYPE="ext4"' || fail "partition 4 is not ext4 amplipi-data"
+  [ "$(dd if="$tmp/disk.img" bs=1M skip=1 count=768 status=none | sha256sum)" = "$want12" ] || fail "partition 1 or 2 changed"
+  [ "$(dd if="$tmp/disk.img" bs=1M skip=769 count=512 status=none | sha256sum)" = "$p3" ] || fail "partition 3 changed on the second boot"
+  echo "first boot partitioned the disk and mounted the data, second boot changed nothing; p3 unformatted, p4 ext4 amplipi-data, p1/p2 unchanged"
+  echo "PASS"
+  exit 0
 fi
-plain | grep -E 'amplipi-init|Starting (lxcfs|dropbear|networking)|udhcpc: lease' | sed 's/^/  /'
-
 if [ "$with_data" = true ]; then
   ssh_opts=(-p "$port" -i "$tmp/key" -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10)
   host() { ssh "${ssh_opts[@]}" pi@127.0.0.1 "$@"; }

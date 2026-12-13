@@ -329,7 +329,7 @@ def set_source(update: models.SourceUpdate, ctrl: Api = Depends(get_ctrl), sid: 
   """ Update a source's configuration (source=**sid**) """
   if update.input == 'local':
     # correct older api requests to use RCA inputs as a stream
-    valid_update = update.copy()
+    valid_update = update.model_copy()
     valid_update.input = f'stream={defaults.RCAs[sid]}'
     logging.warning(f'correcting deprecated use of RCA inputs from {update} to {valid_update}')
   return code_response(ctrl, ctrl.set_source(sid, update))

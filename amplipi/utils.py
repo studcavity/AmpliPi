@@ -567,7 +567,7 @@ def save_alerts(alerts: List[models.Alert]):
   try:
     with open(alert_file, 'w', encoding='utf-8') as file:
       json.dump(
-        [json.loads(alert.json()) for alert in alerts],
+        [json.loads(alert.model_dump_json()) for alert in alerts],
         file,
         indent=2
       )

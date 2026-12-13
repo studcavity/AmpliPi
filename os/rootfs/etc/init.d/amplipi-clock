@@ -1,0 +1,30 @@
+#!/sbin/openrc-run
+# The Pi has no RTC and TLS fails with a 1970 clock: start from the newest of the build time and the time saved at shutdown.
+description="Set the clock from the build time and the saved time"
+clockfile=/data/host/clock
+
+depend() {
+	need localmount
+	after hwclock swclock
+	before bootmisc chronyd
+}
+
+start() {
+	local built saved now newest
+	built=$(sed -n 's/^BUILD_TIME=//p' /etc/amplipi-os-release)
+	saved=$(cat "$clockfile" 2>/dev/null || true)
+	now=$(date +%s)
+	newest=$now
+	for t in "$built" "$saved"; do
+		case "$t" in ''|*[!0-9]*) continue ;; esac
+		[ "$t" -gt "$newest" ] && newest=$t
+	done
+	[ "$newest" -gt "$now" ] && date -s "@$newest" >/dev/null
+	return 0
+}
+
+stop() {
+	[ -d /data/host ] && [ -w /data/host ] || return 0
+	date +%s > "$clockfile.tmp" && mv "$clockfile.tmp" "$clockfile"
+	return 0
+}

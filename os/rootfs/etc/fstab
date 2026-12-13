@@ -1,0 +1,6 @@
+# Root and data are mounted by the initramfs; only virtual and tmpfs mounts are listed here.
+proc	/proc	proc	defaults	0 0
+sysfs	/sys	sysfs	defaults	0 0
+devpts	/dev/pts	devpts	gid=5,mode=620,ptmxmode=000	0 0
+tmpfs	/tmp	tmpfs	size=32m,mode=1777,nosuid,nodev	0 0
+cgroup2	/sys/fs/cgroup	cgroup2	nsdelegate,nosuid,nodev,noexec	0 0

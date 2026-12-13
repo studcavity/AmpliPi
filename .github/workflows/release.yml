@@ -1,9 +1,13 @@
 # Automated release. On every push to main, the conventional commits since the last release decide
 # whether to release and which version (scripts/release.py, rules in NEW_RELEASE.md). If so:
-#   prepare  - fills the version into CHANGELOG.md and pyproject.toml, builds the web app into a
-#              release commit, tags it and packages the tarball (nothing is pushed yet)
-#   publish  - commits the changelog directly to main, pushes the tag and
-#              creates the GitHub release (a full release, with the changelog section as its notes)
+#   plan     - decides whether to release and which version
+#   bins, firmware - build the binaries in bin/ and the preamp firmware (the same workflows CI runs on PRs)
+#   prepare  - fills the version into CHANGELOG.md and pyproject.toml, builds the web app and adds the binaries
+#              to a release commit, tags it and packages the tarball and release assets (nothing is pushed yet)
+#   publish  - commits the changelog directly to main, pushes the tag, attests the release assets and creates
+#              the GitHub release (a full release, with the changelog section as its notes) with them attached.
+#              The release is created as a draft, filled with the assets and only then published, so with the repo
+#              setting "Immutable releases" on, the assets and the tag can never change afterwards.
 # Run it by hand (Actions > Release > Run workflow) with dry_run to see what it would do without publishing.
 #
 # Pushing to main needs the branch protection on main to let the workflow push directly. If it
@@ -28,8 +32,8 @@ permissions:
   contents: read
 
 jobs:
-  prepare:
-    name: Plan and build the release
+  plan:
+    name: Plan the release
     # the changelog commit this workflow pushes must not release again
     if: github.event_name == 'workflow_dispatch' || !startsWith(github.event.head_commit.message, 'chore(release)')
     runs-on: ubuntu-26.04
@@ -45,33 +49,74 @@ jobs:
       - name: summarize
         run: |
           echo "release=${{ steps.plan.outputs.release }} version=${{ steps.plan.outputs.version }} (since ${{ steps.plan.outputs.previous }})" >> "$GITHUB_STEP_SUMMARY"
+
+  bins:
+    name: Build the binaries
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    uses: ./.github/workflows/bins.yml
+
+  firmware:
+    name: Build the preamp firmware
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    uses: ./.github/workflows/cmake.yml
+
+  prepare:
+    name: Build the release
+    needs: [plan, bins, firmware]
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the whole history and all tags, to find what changed since the last release
       - name: fill the version into the changelog and pyproject.toml
-        if: steps.plan.outputs.release == 'true'
+        if: needs.plan.outputs.release == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          python3 scripts/release.py apply "${{ steps.plan.outputs.version }}"
-          python3 scripts/release.py notes "${{ steps.plan.outputs.version }}" > /tmp/notes.md
-          git commit -am "chore(release): ${{ steps.plan.outputs.version }} [skip ci]"
+          python3 scripts/release.py apply "${{ needs.plan.outputs.version }}"
+          python3 scripts/release.py notes "${{ needs.plan.outputs.version }}" > /tmp/notes.md
+          git commit -am "chore(release): ${{ needs.plan.outputs.version }} [skip ci]"
           git branch release-changelog # this commit goes to main; the web build below goes only on the tag
       - uses: actions/setup-node@v4
-        if: steps.plan.outputs.release == 'true'
+        if: needs.plan.outputs.release == 'true'
         with:
           node-version: 22
       - name: build the web app into the release commit
-        if: steps.plan.outputs.release == 'true'
+        if: needs.plan.outputs.release == 'true'
         working-directory: web
         env:
-          VITE_BACKEND_VERSION: ${{ steps.plan.outputs.version }}
+          VITE_BACKEND_VERSION: ${{ needs.plan.outputs.version }}
         run: |
           npm ci
           npm run build
           git add -f dist
           git commit -m "Build web app for release ${VITE_BACKEND_VERSION}"
-      - name: tag and package
-        if: steps.plan.outputs.release == 'true'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bins-*
+          path: /tmp/built/bins
+      - uses: actions/download-artifact@v4
+        with:
+          name: preamp-firmware
+          path: /tmp/built/fw
+      - name: add the binaries and firmware to the release commit
         run: |
-          v="${{ steps.plan.outputs.version }}"
+          for d in /tmp/built/bins/bins-*; do
+            arch="${d##*/bins-}"
+            mkdir -p "bin/$arch"
+            cp "$d"/* "bin/$arch/"
+            chmod +x "bin/$arch"/* # artifacts lose the executable bit
+          done
+          mkdir -p fw/bin
+          cp /tmp/built/fw/preamp_*.bin fw/bin/
+          git add -f bin fw/bin
+          git commit -m "Build binaries and firmware for release ${{ needs.plan.outputs.version }}"
+      - name: tag and package
+        if: needs.plan.outputs.release == 'true'
+        run: |
+          v="${{ needs.plan.outputs.version }}"
           git tag -a "$v" -m "Release $v"
           mkdir /tmp/release
           # the same layout as GitHub's tarball of the tag, which is what the updater downloads
@@ -79,14 +124,26 @@ jobs:
           # only the new commits: the publish job has main already
           git bundle create /tmp/release/release.bundle origin/main..release-changelog "$v"
           cp /tmp/notes.md /tmp/release/notes.md
+          # the same files as in the tag, also attached to the release (attested and immutable, see the publish job)
+          mkdir /tmp/release/assets
+          for d in bin/x64 bin/arm bin/arm64; do
+            tar -czf "/tmp/release/assets/amplipi-bins-${d#bin/}.tar.gz" -C "$d" .
+          done
+          cp fw/bin/preamp_*.bin /tmp/release/assets/
+          (cd /tmp/release/assets && sha256sum * > SHA256SUMS)
           tar -tzf /tmp/release/amplipi.tar.gz | grep -q "^amplipi-$v/web/dist/index.html$"
       - uses: actions/upload-artifact@v4
-        if: steps.plan.outputs.release == 'true'
+        if: needs.plan.outputs.release == 'true'
         with:
           name: release-tarball
           path: /tmp/release/amplipi.tar.gz
       - uses: actions/upload-artifact@v4
-        if: steps.plan.outputs.release == 'true'
+        if: needs.plan.outputs.release == 'true'
+        with:
+          name: release-assets
+          path: /tmp/release/assets/*
+      - uses: actions/upload-artifact@v4
+        if: needs.plan.outputs.release == 'true'
         with:
           name: release-bundle
           path: |
@@ -95,13 +152,15 @@ jobs:
 
   publish:
     name: Publish the release
-    needs: prepare
+    needs: [plan, prepare]
     if: >-
-      needs.prepare.outputs.release == 'true' && github.ref == 'refs/heads/main' &&
+      needs.plan.outputs.release == 'true' && github.ref == 'refs/heads/main' &&
       !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
     runs-on: ubuntu-26.04
     permissions:
       contents: write
+      id-token: write # attestations are signed with the workflow's identity
+      attestations: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -111,16 +170,30 @@ jobs:
         with:
           name: release-bundle
           path: /tmp/release
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: /tmp/release/assets
       - name: push the changelog commit to main and the tag
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
           git fetch /tmp/release/release.bundle "release-changelog:refs/heads/release-changelog" "refs/tags/$VERSION:refs/tags/$VERSION"
           # fast-forward only: if main moved since the plan this fails, and the push that moved it plans a new release
           git push origin release-changelog:main
           git push origin "refs/tags/$VERSION"
+      - name: attest the release assets
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: /tmp/release/assets/*
       - name: create the GitHub release
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
-          VERSION: ${{ needs.prepare.outputs.version }}
-        run: gh release create "$VERSION" --verify-tag --title "$VERSION" --notes-file /tmp/release/notes.md --latest
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          # a draft first: with immutable releases on, assets can't be added once the release is published
+          gh release create "$VERSION" --draft --verify-tag --title "$VERSION" --notes-file /tmp/release/notes.md /tmp/release/assets/*
+          gh release edit "$VERSION" --draft=false --latest
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$VERSION" --jq .immutable)" != true ]; then
+            echo "::warning::$VERSION is not an immutable release: enable Settings > General > Immutable releases"
+          fi

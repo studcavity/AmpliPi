@@ -1,1 +1,1 @@
-*/* filter=lfs diff=lfs merge=lfs -text
+arm/rtl8761b_* filter=lfs diff=lfs merge=lfs -text

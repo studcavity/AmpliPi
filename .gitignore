@@ -152,7 +152,17 @@ dmypy.json
 # Poetry
 poetry.lock
 
+# Built binaries, see bin/README.md and fw/preamp/README.md
+bin/x64/
+bin/arm64/
+bin/arm/*
+!bin/arm/rtl8761b_*
+fw/bin/
+
 # Copied architecture specific files
+streams/pianobar
+streams/find_lms_server
+streams/go-librespot
 streams/shairport-sync-metadata-reader
 streams/shairport-sync-ap2
 streams/shairport-sync

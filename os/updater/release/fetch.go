@@ -80,11 +80,17 @@ type Fetcher struct {
 }
 
 const (
-	maxSmall      = 4 << 20
-	spaceMargin   = 512 << 20
-	heldImageName = "container.oci.tar"
-	heldInfoName  = "container.json"
+	maxSmall    = 4 << 20
+	spaceMargin = 512 << 20
 )
+
+// heldNames are the file names of a held download of a kind: the image and its info.
+func heldNames(kind string) (image, info string) {
+	if kind == "os" {
+		return "os-slot.tar", "os.json"
+	}
+	return "container.oci.tar", "container.json"
+}
 
 func (f *Fetcher) get(ctx context.Context, url string, start int64) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -245,9 +251,19 @@ var rotationPubRe = regexp.MustCompile(`^release-mldsa87-[0-9a-f]{8}\.pub$`)
 // Fetch downloads and verifies one container release. Possible outcomes: a VerifiedFile; *NeedsOSError (nothing downloaded);
 // *UnverifiedError (the image is held apart); or another error (a failed check deletes the files).
 func (f *Fetcher) Fetch(ctx context.Context, rel Release) (VerifiedFile, error) {
+	return f.fetch(ctx, rel, "container", rel.Tag, AssetName(rel.Tag, f.Arch), func(lines map[string]string) error { return f.checkManifest(ctx, rel, lines) })
+}
+
+// FetchOS downloads and verifies one OS slot archive (tag os/<version>, asset amplipi-os-<version>-<osarch>-slot.tar, osarch
+// x86_64 or arm64) by the same rules as a container image. The VerifiedFile's version has no "os/" prefix.
+func (f *Fetcher) FetchOS(ctx context.Context, rel Release, osarch string) (VerifiedFile, error) {
+	v := OSVersion(rel.Tag)
+	return f.fetch(ctx, rel, "os", v, AssetNameOS(v, osarch), nil)
+}
+
+func (f *Fetcher) fetch(ctx context.Context, rel Release, kind, version, asset string, precheck func(lines map[string]string) error) (VerifiedFile, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	asset := AssetName(rel.Tag, f.Arch)
 	sums, err := f.small(ctx, rel.Assets["SHA256SUMS"])
 	if err != nil {
 		return VerifiedFile{}, err
@@ -263,15 +279,17 @@ func (f *Fetcher) Fetch(ctx context.Context, rel Release) (VerifiedFile, error) 
 		return VerifiedFile{}, fmt.Errorf("SHA256SUMS has no line for %s", asset)
 	}
 	if verr != nil {
-		return VerifiedFile{}, f.hold(ctx, rel, asset, want, sums, sigBytes, tried, verr)
+		return VerifiedFile{}, f.hold(ctx, rel, kind, version, asset, want, sums, sigBytes, tried, verr)
 	}
 	// compatibility first: the manifest is verified through SHA256SUMS like any asset, before the large download
-	if err := f.checkManifest(ctx, rel, lines); err != nil {
-		return VerifiedFile{}, err
+	if precheck != nil {
+		if err := precheck(lines); err != nil {
+			return VerifiedFile{}, err
+		}
 	}
 	final := filepath.Join(f.Dir, asset)
 	if got, err := fileSHA256(final); err == nil && got == want { // downloaded by an earlier check ("download" mode)
-		return VerifiedFile{path: final, version: rel.Tag, sha256: got}, nil
+		return VerifiedFile{path: final, version: version, sha256: got}, nil
 	}
 	part, err := f.download(ctx, rel.Assets[asset], asset)
 	if err != nil {
@@ -288,7 +306,7 @@ func (f *Fetcher) Fetch(ctx context.Context, rel Release) (VerifiedFile, error) 
 	if err := os.Rename(part, final); err != nil {
 		return VerifiedFile{}, err
 	}
-	return VerifiedFile{path: final, version: rel.Tag, sha256: got}, nil
+	return VerifiedFile{path: final, version: version, sha256: got}, nil
 }
 
 func (f *Fetcher) checkManifest(ctx context.Context, rel Release, lines map[string]string) error {
@@ -322,10 +340,13 @@ func (f *Fetcher) checkManifest(ctx context.Context, rel Release, lines map[stri
 
 // hold downloads an image that no trusted key verified into downloads/unverified/ (replacing the older one) if it at least
 // matches the unsigned SHA256SUMS, and returns an *UnverifiedError. Nothing automatic ever uses it.
-func (f *Fetcher) hold(ctx context.Context, rel Release, asset, want string, sums, sigBytes []byte, tried []string, verr error) error {
+func (f *Fetcher) hold(ctx context.Context, rel Release, kind, version, asset, want string, sums, sigBytes []byte, tried []string, verr error) error {
 	log.Printf("release: %s: signature of SHA256SUMS not verified (%v); holding the image for manual confirmation", rel.Tag, verr)
-	if h := ListHeld(f.Dir); len(h) > 0 && h[0].Version == rel.Tag && h[0].SHA256 == want {
-		return &UnverifiedError{Held: h[0]} // already held: do not download it again at every check
+	imageName, infoName := heldNames(kind)
+	for _, h := range ListHeld(f.Dir) {
+		if h.Kind == kind && h.Version == version && h.SHA256 == want {
+			return &UnverifiedError{Held: h} // already held: do not download it again at every check
+		}
 	}
 	part, err := f.download(ctx, rel.Assets[asset], asset)
 	if err != nil {
@@ -343,34 +364,45 @@ func (f *Fetcher) hold(ctx context.Context, rel Release, asset, want string, sum
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	h := Held{Kind: "container", Version: rel.Tag, SHA256: got, Sums: string(sums), Signature: base64.StdEncoding.EncodeToString(sigBytes),
+	h := Held{Kind: kind, Version: version, SHA256: got, Sums: string(sums), Signature: base64.StdEncoding.EncodeToString(sigBytes),
 		KeysTried: tried, ReleaseURL: rel.URL, Asset: asset}
 	info, _ := json.MarshalIndent(h, "", "  ")
-	os.Remove(filepath.Join(dir, heldInfoName))
-	if err := os.Rename(part, filepath.Join(dir, heldImageName)); err != nil {
+	os.Remove(filepath.Join(dir, infoName))
+	if err := os.Rename(part, filepath.Join(dir, imageName)); err != nil {
 		return err
 	}
-	if err := state.WriteFileAtomic(filepath.Join(dir, heldInfoName), info, 0o644); err != nil {
+	if err := state.WriteFileAtomic(filepath.Join(dir, infoName), info, 0o644); err != nil {
 		return err
 	}
 	return &UnverifiedError{Held: h}
 }
 
-// ListHeld returns the held unverified downloads (at most one per kind).
+// ListHeld returns the held unverified downloads (at most one per kind: container, os).
 func ListHeld(downloads string) []Held {
+	var out []Held
+	for _, kind := range []string{"container", "os"} {
+		if h, ok := heldOf(downloads, kind); ok {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+func heldOf(downloads, kind string) (Held, bool) {
 	dir := filepath.Join(downloads, "unverified")
-	b, err := os.ReadFile(filepath.Join(dir, heldInfoName))
+	imageName, infoName := heldNames(kind)
+	b, err := os.ReadFile(filepath.Join(dir, infoName))
 	if err != nil {
-		return nil
+		return Held{}, false
 	}
 	var h Held
-	if json.Unmarshal(b, &h) != nil {
-		return nil
+	if json.Unmarshal(b, &h) != nil || h.Kind != kind {
+		return Held{}, false
 	}
-	if _, err := os.Stat(filepath.Join(dir, heldImageName)); err != nil {
-		return nil
+	if _, err := os.Stat(filepath.Join(dir, imageName)); err != nil {
+		return Held{}, false
 	}
-	return []Held{h}
+	return h, true
 }
 
 // ErrPrefix is returned when the typed hash prefix does not match.
@@ -379,11 +411,12 @@ var ErrPrefix = errors.New("the hash prefix does not match the first 8 hex digit
 // UserConfirmed is the only other way to make a VerifiedFile: the user typed the first 8 hex digits of the file's SHA-256 after
 // checking it out of band. It is called from the POST /api/unverified/apply handler alone (a test checks that).
 func UserConfirmed(downloads, kind, version, sha256Prefix string) (VerifiedFile, error) {
-	held := ListHeld(downloads)
-	if kind != "container" || len(held) == 0 || held[0].Version != version {
+	held, ok := heldOf(downloads, kind)
+	if (kind != "container" && kind != "os") || !ok || held.Version != version {
 		return VerifiedFile{}, fmt.Errorf("no held %s download of version %q", kind, version)
 	}
-	path := filepath.Join(downloads, "unverified", heldImageName)
+	imageName, _ := heldNames(kind)
+	path := filepath.Join(downloads, "unverified", imageName)
 	got, err := fileSHA256(path) // hashed again, not trusted from the info file
 	if err != nil {
 		return VerifiedFile{}, err

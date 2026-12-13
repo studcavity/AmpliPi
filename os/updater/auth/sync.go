@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/studcavity/AmpliPi/os/updater/run"
@@ -64,11 +65,23 @@ type Syncer struct {
 	// Container returns the running, already synced instance's side, or nil. A rolled-back older instance is never read
 	// before the stored hash was applied to it (review B4).
 	Container func() Side
+
+	mu      sync.Mutex
+	pending bool // the stored hash was changed through the API but not applied everywhere yet
 }
 
 // Once is one pass: reads only, unless a hash differs from the stored one.
 func (s *Syncer) Once(ctx context.Context) Report {
 	var rep Report
+	s.mu.Lock()
+	retry := s.pending
+	s.mu.Unlock()
+	if retry { // a side still has the old hash: finish applying the new one instead of adopting the old one as a passwd change
+		if err := s.ApplyAll(ctx); err != nil {
+			rep.Errors = append(rep.Errors, err.Error())
+		}
+		return rep
+	}
 	stored := s.Store.Hash()
 	type seen struct {
 		side    Side
@@ -129,6 +142,11 @@ func (s *Syncer) Once(ctx context.Context) Report {
 func (s *Syncer) ApplyAll(ctx context.Context) error {
 	h := s.Store.Hash()
 	var first error
+	defer func() {
+		s.mu.Lock()
+		s.pending = first != nil
+		s.mu.Unlock()
+	}()
 	for _, side := range []Side{s.Host, s.Container()} {
 		if side == nil {
 			continue

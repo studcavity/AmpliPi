@@ -262,6 +262,10 @@ func (f *Fetcher) Fetch(ctx context.Context, rel Release) (VerifiedFile, error) 
 	if err := f.checkManifest(ctx, rel, lines); err != nil {
 		return VerifiedFile{}, err
 	}
+	final := filepath.Join(f.Dir, asset)
+	if got, err := fileSHA256(final); err == nil && got == want { // downloaded by an earlier check ("download" mode)
+		return VerifiedFile{path: final, version: rel.Tag, sha256: got}, nil
+	}
 	part, err := f.download(ctx, rel.Assets[asset], asset)
 	if err != nil {
 		return VerifiedFile{}, err
@@ -274,7 +278,6 @@ func (f *Fetcher) Fetch(ctx context.Context, rel Release) (VerifiedFile, error) 
 		os.Remove(part)
 		return VerifiedFile{}, fmt.Errorf("%s does not match SHA256SUMS (got %s)", asset, got)
 	}
-	final := filepath.Join(f.Dir, asset)
 	if err := os.Rename(part, final); err != nil {
 		return VerifiedFile{}, err
 	}

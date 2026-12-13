@@ -144,6 +144,16 @@ func TestFetchVerified(t *testing.T) {
 	if got := fx.heldOrDownloaded(); len(got) != 1 {
 		t.Fatalf("leftovers: %v", got)
 	}
+	// a second fetch (apply after a "download" check) reuses the verified file without downloading again
+	hits := fx.imgHits
+	if _, err := fx.f.Fetch(context.Background(), fx.rel); err != nil || fx.imgHits != hits {
+		t.Fatalf("downloaded again: %v", err)
+	}
+	// ...but only if it still matches the signed sums
+	os.WriteFile(vf.Path(), []byte("corrupted"), 0o644)
+	if vf2, err := fx.f.Fetch(context.Background(), fx.rel); err != nil || fx.imgHits == hits {
+		t.Fatalf("a corrupted cached file was reused or not repaired: %v %v", err, vf2.Path())
+	}
 }
 
 func TestChecksumMismatchDeletesAndNeverVerifies(t *testing.T) {

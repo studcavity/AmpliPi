@@ -10,6 +10,7 @@
 * Web App
   * New Settings > Admin page to set or clear the web password, enter the support service URL, request a support tunnel and toggle persistent logs; the "Admin Panel" item is now called "Update"
 * Updates
+  * New host updater (`os/updater`, `amplipi-updater`), built up over several commits: release discovery and ML-DSA-87 signature checks with key rotation by endorsement, held unverified downloads, the system password, container lifecycle with rollback and config restore, and a signed HTTP API on port 5001
   * Each release now carries `amplipi-<version>-amd64.tar.xz` and `-arm64.tar.xz` production container images, an `amplipi-<version>-container.json` manifest and a `SHA256SUMS` signed with ML-DSA-87 (`SHA256SUMS.sig`); a release without the signing key fails instead of publishing unsigned
 * Developing
   * Added the Go module `os/updater` with `amplipi-sign` (ML-DSA-87 key generation, signing, verification and key endorsement) and the trusted keys directory `os/keys`; a pull request that touches the app builds and smoke-tests the x86_64 container image

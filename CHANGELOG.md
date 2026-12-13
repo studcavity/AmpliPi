@@ -3,6 +3,7 @@
 # Future Release
 * Developing
   * Removed unused `aiofiles`, `deepdiff`, `fastapi-utils` and `importlib-metadata` from `requirements.txt`, moved `httpx` (only needed by the test client) to `requirements-dev.txt`, and read the app version with `importlib.metadata` instead of `pkg_resources` so `setuptools` is no longer needed
+  * `redis` is now installed through `celery[redis]` instead of being pinned separately
 
 # 2.2.0
 * Developing

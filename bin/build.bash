@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 case "${1:-}" in
   x64) platform=linux/amd64; target=all ;;
   arm) platform=linux/arm/v7; target=all ;;
-  arm64) platform=linux/arm64; target=find_lms_server-only ;; # nothing else is installed on arm64
+  arm64) platform=linux/arm64; target=all ;;
   *) echo "Usage: $0 x64|arm|arm64" >&2; exit 1 ;;
 esac
 

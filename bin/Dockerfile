@@ -41,12 +41,8 @@ RUN git init -q /src && cd /src && git fetch -q --depth 1 https://github.com/dev
     && git checkout -q FETCH_HEAD && [ "$(git rev-parse HEAD)" = e03bec6f0ee6308ddfdcc870da9f743bdea1fe99 ]
 RUN cd /src && go build -trimpath -o /out/go-librespot ./cmd/daemon
 
-# what gets exported: x64 and arm get everything, arm64 only needs find_lms_server (see bin/build.bash)
 FROM scratch AS all
 COPY --from=find_lms_server /out/ /
 COPY --from=pianobar /out/ /
 COPY --from=shairport-sync /out/ /
 COPY --from=go-librespot /out/ /
-
-FROM scratch AS find_lms_server-only
-COPY --from=find_lms_server /out/ /

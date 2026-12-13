@@ -175,7 +175,6 @@ class LMSMetadataReader:
             self.logger.warning("LMS metadata reader has detected an unsupported chipset")
             self.logger.warning("Aborting LMS metadata search")
             break
-          find_lms_server = "bin/arm64/find_lms_server"
 
           # Much faster method of connecting to the metadata server using code from: https://github.com/ralph-irving/squeezelite/blob/master/tools/find_servers.c
           # faster relative to the original method, using NMAP to go door to door (ip to ip) and ask if self.name is home

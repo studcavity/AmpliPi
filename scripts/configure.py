@@ -382,6 +382,8 @@ def _check_and_setup_platform(development, ci_mode):
       env['arch'] = 'x64'
     elif 'armv7l' in lplatform:
       env['arch'] = 'arm'
+    elif 'aarch64' in lplatform:
+      env['arch'] = 'arm64'
 
     env['is_amplipi'] = 'amplipi' in platform.node()  # checks hostname
 
@@ -389,8 +391,8 @@ def _check_and_setup_platform(development, ci_mode):
       # possibly a development machine running a debian-based distro
       env['platform_supported'] = True
 
-    if env['arch'] == 'arm' and 'debian' in lplatform:
-      # possibly a Rasperry Pi running Raspbian
+    if env['arch'] in ('arm', 'arm64') and 'debian' in lplatform:
+      # possibly a Rasperry Pi running Raspbian (32-bit, arm, is what we ship; 64-bit, arm64, is also built)
       env['platform_supported'] = True
 
   if development:

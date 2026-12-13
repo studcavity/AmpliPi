@@ -2,12 +2,13 @@
 
 # Future Release
 * Developing
-  * The binaries are also built for 64-bit arm (`bin/arm64`); the installer does not use them yet
   * Removed the committed (git-lfs) binaries in `bin/` and `streams/` and the preamp firmware in `fw/bin/`: they are built from source by `bin/Dockerfile` (`bin/build.bash`) and the preamp CMake project, CI builds them on every PR, and releases contain them
   * `scripts/deploy` builds the binaries (and with `--fw` the preamp firmware) it deploys; the preamp firmware build is reproducible (toolchain pinned by sha256)
   * Releases attach the binaries and preamp firmware as attested (`gh attestation verify`) assets, created as a draft first so they are immutable once published (needs the repo's "Immutable releases" setting)
   * Split the test and lint tools (pytest, mypy, ruff, type stubs) out of `requirements.txt` into `requirements-dev.txt`; CI installs it and units no longer install them
   * Added a test that fails when a PR edits `CHANGELOG.md` below a version heading, and clarified in `AGENTS.md` where entries go
+* System
+  * The installer detects 64-bit Raspberry Pi OS (`aarch64`) and installs the `bin/arm64` binaries built in CI; the 32-bit image is still what AmpliPi ships
 * Streams
   * Updated pianobar to 2024.12.21, shairport-sync to 4.3.7 and go-librespot to v0.10.8, and added their Debian 12 runtime libraries to the installer
   * Removed the unused `spotifyd` and `squeezelite` binaries

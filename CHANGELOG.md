@@ -7,7 +7,10 @@
   * `/api/info` has a new optional `updater_url`, read from `/etc/amplipi/host.json`, that the Settings "Update" item links to; turning on LMS mode returns 409 when Lyrion Music Server is not installed
 * Web App
   * New Settings > Admin page to set or clear the web password, enter the support service URL, request a support tunnel and toggle persistent logs; the "Admin Panel" item is now called "Update"
+* Updates
+  * Each release now carries `amplipi-<version>-amd64.tar.xz` and `-arm64.tar.xz` production container images, an `amplipi-<version>-container.json` manifest and a `SHA256SUMS` signed with ML-DSA-87 (`SHA256SUMS.sig`); a release without the signing key fails instead of publishing unsigned
 * Developing
+  * Added the Go module `os/updater` with `amplipi-sign` (ML-DSA-87 key generation, signing, verification and key endorsement) and the trusted keys directory `os/keys`; a pull request that touches the app builds and smoke-tests the x86_64 container image
   * Added `container/build`, which builds production and `--debug` AmpliPi container images (a Debian bookworm rootfs from a pinned `snapshot.debian.org` timestamp, set up by `container/setup` in an LXC build container, smoke-tested through `/healthcheck`); nothing installs them yet
 * API
   * Added an unauthenticated `GET /healthcheck` that returns 200, or 503 when a critical check (controller, expected hardware, writable config) fails, with the checks' details as JSON

@@ -1,13 +1,15 @@
 # AmpliPi Software Releases
 
 # Future Release
+* Developing
+  * Added a `pip-audit` CI job that fails on known-vulnerable installed Python packages, and a failing Python CI job now cancels the other parallel jobs (not for PRs from forks, whose token cannot cancel runs)
+  * Bumped Python dependencies with known vulnerabilities found by `pip-audit` (h11, Jinja2, Pillow, python-multipart, requests, zeroconf, pytest, httpx)
+  * Migrated to pydantic 2 (with `pydantic-settings`), FastAPI 0.168 and Starlette 1.10, which also clears the remaining Starlette advisories; `PlayMedia.source_id` is now required
 * API
-  * The OpenAPI spec is now 3.1 and the model examples in `docs/amplipi_api.yaml` use the `x_examples` key in component schemas (newer FastAPI rejects dict-valued `examples` there); request and response examples are unchanged
+  * The OpenAPI spec is now 3.1 and the model examples in `docs/amplipi_api.yaml` use the `x_examples` key in component schemas (FastAPI requires a list in `examples` there); request and response examples are unchanged
 
 # 2.2.1
 * Developing
-  * Added a `pip-audit` CI job that fails on known-vulnerable installed Python packages, and a failing Python CI job now cancels the other parallel jobs (not for PRs from forks, whose token cannot cancel runs)
-  * Bumped vulnerable Python dependencies found by `pip-audit` (fastapi 0.120.4 with starlette 0.49.3, h11, Jinja2, Pillow 13, pydantic 1.10.26, python-multipart, requests, zeroconf, pytest, httpx); the remaining starlette advisories need starlette 1.x and a pydantic 2 migration and are ignored in CI
   * Removed unused `aiofiles`, `deepdiff`, `fastapi-utils` and `importlib-metadata` from `requirements.txt`, moved `httpx` (only needed by the test client) to `requirements-dev.txt`, and read the app version with `importlib.metadata` instead of `pkg_resources` so `setuptools` is no longer needed
   * `redis` is now installed through `celery[redis]` and only has a `>=6.1` floor (newer kombu rejects older clients) instead of an exact pin
   * Added `tests/test_tasks.py`, an integration test that runs a Celery worker against a real `redis-server` (uses `TEST_REDIS_URL` or a local `redis-server` >= 6.2, else it is skipped; CI runs a `redis:7` service container because Ubuntu 22.04's apt redis is 6.0)

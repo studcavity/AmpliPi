@@ -20,7 +20,7 @@ from amplipi import app  # noqa: E402
 def strip_examples(node):
   """ Recursively drop example values """
   if isinstance(node, dict):
-    return {k: strip_examples(v) for k, v in node.items() if k not in ('example', 'examples')}
+    return {k: strip_examples(v) for k, v in node.items() if k not in ('example', 'examples', 'x_examples')}
   if isinstance(node, list):
     return [strip_examples(v) for v in node]
   return node

@@ -1,4 +1,4 @@
-openapi: 3.0.2
+openapi: 3.1.0
 info:
   title: AmpliPi
   description: | # The links in the description below are tested to work with redoc and may not be portable
@@ -2701,12 +2701,12 @@ paths:
           content:
             application/json:
               schema:
-                title: Response Get Sources Api Sources Get
-                type: object
                 additionalProperties:
-                  type: array
                   items:
                     $ref: '#/components/schemas/Source'
+                  type: array
+                type: object
+                title: Response Get Sources Api Sources Get
               example:
                 sources:
                 - id: 0
@@ -2777,10 +2777,10 @@ paths:
       - description: Source ID
         required: true
         schema:
-          title: Sid
+          type: integer
           maximum: 3.0
           minimum: 0.0
-          type: integer
+          title: Sid
           description: Source ID
         name: sid
         in: path
@@ -2854,10 +2854,10 @@ paths:
       - description: Source ID
         required: true
         schema:
-          title: Sid
+          type: integer
           maximum: 3.0
           minimum: 0.0
-          type: integer
+          title: Sid
           description: Source ID
         name: sid
         in: path
@@ -3327,10 +3327,10 @@ paths:
       - description: Source ID
         required: true
         schema:
-          title: Sid
+          type: integer
           maximum: 3.0
           minimum: 0.0
-          type: integer
+          title: Sid
           description: Source ID
         name: sid
         in: path
@@ -3350,10 +3350,10 @@ paths:
       - description: Image Height in pixels
         required: true
         schema:
-          title: Height
+          type: integer
           maximum: 500.0
           minimum: 1.0
-          type: integer
+          title: Height
           description: Image Height in pixels
         name: height
         in: path
@@ -3384,12 +3384,12 @@ paths:
           content:
             application/json:
               schema:
-                title: Response Get Zones Api Zones Get
-                type: object
                 additionalProperties:
-                  type: array
                   items:
                     $ref: '#/components/schemas/Zone'
+                  type: array
+                type: object
+                title: Response Get Zones Api Zones Get
               example:
                 zones:
                 - disabled: false
@@ -4043,10 +4043,10 @@ paths:
       - description: Zone ID
         required: true
         schema:
-          title: Zid
+          type: integer
           maximum: 35.0
           minimum: 0.0
-          type: integer
+          title: Zid
           description: Zone ID
         name: zid
         in: path
@@ -4116,10 +4116,10 @@ paths:
       - description: Zone ID
         required: true
         schema:
-          title: Zid
+          type: integer
           maximum: 35.0
           minimum: 0.0
-          type: integer
+          title: Zid
           description: Zone ID
         name: zid
         in: path
@@ -4679,12 +4679,12 @@ paths:
           content:
             application/json:
               schema:
-                title: Response Get Groups Api Groups Get
-                type: object
                 additionalProperties:
-                  type: array
                   items:
                     $ref: '#/components/schemas/Group'
+                  type: array
+                type: object
+                title: Response Get Groups Api Groups Get
               example:
                 groups:
                 - id: 100
@@ -4782,9 +4782,9 @@ paths:
       - description: Stream ID
         required: true
         schema:
-          title: Gid
-          minimum: 0.0
           type: integer
+          minimum: 0.0
+          title: Gid
           description: Stream ID
         name: gid
         in: path
@@ -4839,9 +4839,9 @@ paths:
       - description: Stream ID
         required: true
         schema:
-          title: Gid
-          minimum: 0.0
           type: integer
+          minimum: 0.0
+          title: Gid
           description: Stream ID
         name: gid
         in: path
@@ -5278,9 +5278,9 @@ paths:
       - description: Stream ID
         required: true
         schema:
-          title: Gid
-          minimum: 0.0
           type: integer
+          minimum: 0.0
+          title: Gid
           description: Stream ID
         name: gid
         in: path
@@ -5900,12 +5900,12 @@ paths:
           content:
             application/json:
               schema:
-                title: Response Get Streams Api Streams Get
-                type: object
                 additionalProperties:
-                  type: array
                   items:
                     $ref: '#/components/schemas/Stream'
+                  type: array
+                type: object
+                title: Response Get Streams Api Streams Get
               example:
                 streams:
                 - id: 1000
@@ -5959,9 +5959,9 @@ paths:
       - description: Stream ID
         required: true
         schema:
-          title: Sid
-          minimum: 0.0
           type: integer
+          minimum: 0.0
+          title: Sid
           description: Stream ID
         name: sid
         in: path
@@ -6057,9 +6057,9 @@ paths:
       - description: Stream ID
         required: true
         schema:
-          title: Sid
-          minimum: 0.0
           type: integer
+          minimum: 0.0
+          title: Sid
           description: Stream ID
         name: sid
         in: path
@@ -6520,9 +6520,9 @@ paths:
       - description: Stream ID
         required: true
         schema:
-          title: Sid
-          minimum: 0.0
           type: integer
+          minimum: 0.0
+          title: Sid
           description: Stream ID
         name: sid
         in: path
@@ -7014,9 +7014,9 @@ paths:
       - description: Stream ID
         required: true
         schema:
-          title: Sid
-          minimum: 0.0
           type: integer
+          minimum: 0.0
+          title: Sid
           description: Stream ID
         name: sid
         in: path
@@ -7478,9 +7478,9 @@ paths:
       - description: Stream ID
         required: true
         schema:
-          title: Sid
-          minimum: 0.0
           type: integer
+          minimum: 0.0
+          title: Sid
           description: Stream ID
         name: sid
         in: path
@@ -7512,9 +7512,9 @@ paths:
       - description: ID of the browsable item to browse
         required: true
         schema:
-          title: Pid
-          minimum: 0.0
           type: integer
+          minimum: 0.0
+          title: Pid
           description: ID of the browsable item to browse
         name: pid
         in: path
@@ -7565,9 +7565,9 @@ paths:
       - description: Stream ID
         required: true
         schema:
-          title: Sid
-          minimum: 0.0
           type: integer
+          minimum: 0.0
+          title: Sid
           description: Stream ID
         name: sid
         in: path
@@ -7652,9 +7652,9 @@ paths:
       - description: Stream ID
         required: true
         schema:
-          title: Sid
-          minimum: 0.0
           type: integer
+          minimum: 0.0
+          title: Sid
           description: Stream ID
         name: sid
         in: path
@@ -8092,12 +8092,12 @@ paths:
           content:
             application/json:
               schema:
-                title: Response Get Presets Api Presets Get
-                type: object
                 additionalProperties:
-                  type: array
                   items:
                     $ref: '#/components/schemas/Preset'
+                  type: array
+                type: object
+                title: Response Get Presets Api Presets Get
               example:
                 presets:
                 - id: 10000
@@ -8155,9 +8155,9 @@ paths:
       - description: Preset ID
         required: true
         schema:
-          title: Pid
-          minimum: 0.0
           type: integer
+          minimum: 0.0
+          title: Pid
           description: Preset ID
         name: pid
         in: path
@@ -8210,9 +8210,9 @@ paths:
       - description: Preset ID
         required: true
         schema:
-          title: Pid
-          minimum: 0.0
           type: integer
+          minimum: 0.0
+          title: Pid
           description: Preset ID
         name: pid
         in: path
@@ -8652,9 +8652,9 @@ paths:
       - description: Preset ID
         required: true
         schema:
-          title: Pid
-          minimum: 0.0
           type: integer
+          minimum: 0.0
+          title: Pid
           description: Preset ID
         name: pid
         in: path
@@ -9115,9 +9115,9 @@ paths:
       - description: Preset ID
         required: true
         schema:
-          title: Pid
-          minimum: 0.0
           type: integer
+          minimum: 0.0
+          title: Pid
           description: Preset ID
         name: pid
         in: path
@@ -10532,10 +10532,10 @@ paths:
           content:
             application/json:
               schema:
-                title: Response Hide Alert Api Info Alerts Hide Patch
-                type: array
                 items:
                   $ref: '#/components/schemas/Alert'
+                type: array
+                title: Response Hide Alert Api Info Alerts Hide Patch
               examples:
                 Example Alert:
                   value:
@@ -10572,8 +10572,8 @@ paths:
       parameters:
       - required: false
         schema:
-          title: Next Url
           type: string
+          title: Next Url
           default: /
         name: next_url
         in: query
@@ -10595,27 +10595,27 @@ paths:
 components:
   schemas:
     Alert:
-      title: Alert
-      required:
-      - message
-      type: object
       properties:
         message:
-          title: Message
           type: string
+          title: Message
         severity:
           allOf:
           - $ref: '#/components/schemas/AlertLevel'
           default: error
         hidden:
-          title: Hidden
           type: boolean
+          title: Hidden
           default: false
         timestamp:
-          title: Timestamp
           type: string
           format: date-time
-      examples:
+          title: Timestamp
+      type: object
+      required:
+      - message
+      title: Alert
+      x_examples:
         Example Alert:
           value:
             message: Writing data to the I2C bus has failed multiple times, please
@@ -10624,126 +10624,128 @@ components:
             hidden: false
             timestamp: '2026-05-26T19:28:57.907099+00:00'
     AlertLevel:
-      title: AlertLevel
       enum:
       - warning
       - error
       - info
       - success
+      title: AlertLevel
       description: 'What color should the alert be as per the Mui style guide: https://mui.com/material-ui/react-alert/#severity'
     Announcement:
-      title: Announcement
-      required:
-      - media
-      type: object
       properties:
         media:
-          title: Media
           type: string
+          title: Media
           description: URL to media to play as the announcement
         vol:
-          title: Vol
+          type: integer
           maximum: 0.0
           minimum: -80.0
-          type: integer
+          title: Vol
           description: Output volume in dB, overrides vol_f
         vol_f:
-          title: Vol F
+          type: number
           maximum: 1.0
           minimum: 0.0
-          type: number
+          title: Vol F
           description: Output Volume (float)
           default: 0.5
         source_id:
-          title: Source Id
+          type: integer
           maximum: 3.0
           minimum: 0.0
-          type: integer
+          title: Source Id
           description: Source to announce with
           default: 3
         zones:
-          title: Zones
-          type: array
           items:
             type: integer
+          type: array
+          title: Zones
           description: Set of zone ids belonging to a group
         groups:
-          title: Groups
-          type: array
           items:
             type: integer
+          type: array
+          title: Groups
           description: List of group ids
+      type: object
+      required:
+      - media
+      title: Announcement
       description: 'A PA-like Announcement
 
         IF no zones or groups are specified, all available zones are used'
-      examples:
+      x_examples:
         Make NASA Announcement:
           value:
             media: https://www.nasa.gov/wp-content/uploads/2015/01/640150main_Go20at20Throttle20Up.mp3
     Body_login_auth_login_post:
-      title: Body_login_auth_login_post
+      properties:
+        grant_type:
+          type: string
+          pattern: ^password$
+          title: Grant Type
+        username:
+          type: string
+          title: Username
+        password:
+          type: string
+          format: password
+          title: Password
+        scope:
+          type: string
+          title: Scope
+          default: ''
+        client_id:
+          type: string
+          title: Client Id
+        client_secret:
+          type: string
+          format: password
+          title: Client Secret
+      type: object
       required:
       - username
       - password
-      type: object
-      properties:
-        grant_type:
-          title: Grant Type
-          pattern: password
-          type: string
-        username:
-          title: Username
-          type: string
-        password:
-          title: Password
-          type: string
-        scope:
-          title: Scope
-          type: string
-          default: ''
-        client_id:
-          title: Client Id
-          type: string
-        client_secret:
-          title: Client Secret
-          type: string
+      title: Body_login_auth_login_post
     BrowsableItem:
-      title: BrowsableItem
+      properties:
+        id:
+          type: string
+          title: Id
+        name:
+          type: string
+          title: Name
+        playable:
+          type: boolean
+          title: Playable
+        parent:
+          type: boolean
+          title: Parent
+        img:
+          type: string
+          title: Img
+      type: object
       required:
       - id
       - name
       - playable
       - parent
-      type: object
-      properties:
-        id:
-          title: Id
-          type: string
-        name:
-          title: Name
-          type: string
-        playable:
-          title: Playable
-          type: boolean
-        parent:
-          title: Parent
-          type: boolean
-        img:
-          title: Img
-          type: string
+      title: BrowsableItem
       description: 'An item that can be browsed '
     BrowsableItemResponse:
-      title: BrowsableItemResponse
-      required:
-      - items
-      type: object
       properties:
         items:
-          title: Items
-          type: array
           items:
             $ref: '#/components/schemas/BrowsableItem'
-      examples:
+          type: array
+          title: Items
+      type: object
+      required:
+      - items
+      title: BrowsableItemResponse
+      x_examples:
         Pandora stream:
           value:
             items:
@@ -10764,130 +10766,148 @@ components:
               playable: true
               parent: false
     BrowserSelection:
-      title: BrowserSelection
-      required:
-      - item
-      type: object
       properties:
         item:
-          title: Item
           type: string
+          title: Item
           description: Identifier of piece of media in browser to play
-      examples:
+      type: object
+      required:
+      - item
+      title: BrowserSelection
+      x_examples:
         Select the Music Directory:
           value:
             item: /media/USBStick/Music
     Command:
-      title: Command
+      properties:
+        stream_id:
+          type: integer
+          title: Stream Id
+          description: Stream to execute the command on
+        cmd:
+          type: string
+          title: Cmd
+          description: Command to execute
+      type: object
       required:
       - stream_id
       - cmd
-      type: object
-      properties:
-        stream_id:
-          title: Stream Id
-          type: integer
-          description: Stream to execute the command on
-        cmd:
-          title: Cmd
-          type: string
-          description: Command to execute
+      title: Command
       description: 'A command to execute on a stream '
     DebugResponse:
-      title: DebugResponse
-      type: object
       properties:
         debug:
-          title: Debug
           type: boolean
+          title: Debug
         apmHost:
+          type: string
           title: Apmhost
-          type: string
         version:
+          type: string
           title: Version
-          type: string
         environment:
-          title: Environment
           type: string
+          title: Environment
+      type: object
+      title: DebugResponse
       description: 'Response from /debug, which directly reads a file from JSON or
         returns an empty response '
-      examples:
+      x_examples:
       - debug: 'true'
         apmHost: https://127.0.0.1:9345
         version: 0.3.0
         environment: development
       - {}
     FirmwareInfo:
-      title: FirmwareInfo
-      type: object
       properties:
         version:
-          title: Version
           type: string
+          title: Version
           description: preamp firmware version
           default: unknown
         git_hash:
-          title: Git Hash
           type: string
+          title: Git Hash
           description: short git hash of firmware
           default: unknown
         git_dirty:
-          title: Git Dirty
           type: boolean
+          title: Git Dirty
           description: True if local changes were made. Used for development.
           default: false
+      type: object
+      title: FirmwareInfo
       description: 'Firmware Info for an AmpliPi controller or expansion unit''s preamp
         board '
     Group:
-      title: Group
-      required:
-      - name
-      - zones
-      type: object
       properties:
         id:
-          title: Id
           type: integer
+          title: Id
           description: Unique identifier
         name:
-          title: Name
           type: string
+          title: Name
           description: Friendly name
         source_id:
-          title: Source Id
+          type: integer
           maximum: 3.0
           minimum: -2.0
-          type: integer
+          title: Source Id
           description: id of the connected source, or -1 for no connection, or -2
             for reflecting STATE_OFF in third party interfaces such as home assistant
         zones:
-          title: Zones
-          type: array
           items:
             type: integer
+          type: array
+          title: Zones
           description: Set of zone ids belonging to a group
         mute:
-          title: Mute
           type: boolean
+          title: Mute
           description: Set to true if output is all zones muted
         vol_delta:
-          title: Vol Delta
+          type: integer
           maximum: 0.0
           minimum: -80.0
-          type: integer
+          title: Vol Delta
           description: Average output volume
         vol_f:
-          title: Vol F
+          type: number
           maximum: 1.0
           minimum: 0.0
-          type: number
+          title: Vol F
           description: Average output volume as a floating-point number
+      type: object
+      required:
+      - name
+      - zones
+      title: Group
       description: 'A group of zones that can share the same audio input and be controlled
         as a group ie. Upstairs.
 
 
         Volume, mute, and source_id fields are aggregates of the member zones.'
-      examples:
+      creation_examples:
+        Upstairs Group:
+          value:
+            name: Upstairs
+            zones:
+            - 1
+            - 2
+            - 3
+            - 4
+            - 5
+        Downstairs Group:
+          value:
+            name: Downstairs
+            zones:
+            - 6
+            - 7
+            - 8
+            - 9
+      x_examples:
         Upstairs Group:
           value:
             id: 101
@@ -10911,63 +10931,45 @@ components:
             - 9
             vol_delta: -30
             vol_f: 0.63
-      creation_examples:
-        Upstairs Group:
-          value:
-            name: Upstairs
-            zones:
-            - 1
-            - 2
-            - 3
-            - 4
-            - 5
-        Downstairs Group:
-          value:
-            name: Downstairs
-            zones:
-            - 6
-            - 7
-            - 8
-            - 9
     GroupUpdate:
-      title: GroupUpdate
-      type: object
       properties:
         name:
-          title: Name
           type: string
+          title: Name
           description: Friendly name
         source_id:
-          title: Source Id
+          type: integer
           maximum: 3.0
           minimum: -2.0
-          type: integer
+          title: Source Id
           description: id of the connected source, or -1 for no connection, or -2
             for reflecting STATE_OFF in third party interfaces such as home assistant
         zones:
-          title: Zones
-          type: array
           items:
             type: integer
+          type: array
+          title: Zones
           description: Set of zone ids belonging to a group
         mute:
-          title: Mute
           type: boolean
+          title: Mute
           description: Set to true if output is all zones muted
         vol_delta:
-          title: Vol Delta
+          type: integer
           maximum: 0.0
           minimum: -80.0
-          type: integer
+          title: Vol Delta
           description: Average output volume
         vol_f:
-          title: Vol F
+          type: number
           maximum: 1.0
           minimum: 0.0
-          type: number
+          title: Vol F
           description: Average output volume as a floating-point number
+      type: object
+      title: GroupUpdate
       description: 'Reconfiguration of a Group '
-      examples:
+      x_examples:
         Rezone group:
           value:
             name: Upstairs
@@ -10991,49 +10993,49 @@ components:
           value:
             mute: true
     GroupUpdateWithId:
-      title: GroupUpdateWithId
-      required:
-      - id
-      type: object
       properties:
         name:
-          title: Name
           type: string
+          title: Name
           description: Friendly name
         source_id:
-          title: Source Id
+          type: integer
           maximum: 3.0
           minimum: -2.0
-          type: integer
+          title: Source Id
           description: id of the connected source, or -1 for no connection, or -2
             for reflecting STATE_OFF in third party interfaces such as home assistant
         zones:
-          title: Zones
-          type: array
           items:
             type: integer
+          type: array
+          title: Zones
           description: Set of zone ids belonging to a group
         mute:
-          title: Mute
           type: boolean
+          title: Mute
           description: Set to true if output is all zones muted
         vol_delta:
-          title: Vol Delta
+          type: integer
           maximum: 0.0
           minimum: -80.0
-          type: integer
+          title: Vol Delta
           description: Average output volume
         vol_f:
-          title: Vol F
+          type: number
           maximum: 1.0
           minimum: 0.0
-          type: number
+          title: Vol F
           description: Average output volume as a floating-point number
         id:
-          title: Id
           type: integer
+          title: Id
+      type: object
+      required:
+      - id
+      title: GroupUpdateWithId
       description: 'Reconfiguration of a specific Group '
-      examples:
+      x_examples:
         Rezone group:
           value:
             name: Upstairs
@@ -11057,113 +11059,113 @@ components:
           value:
             mute: true
     HTTPValidationError:
-      title: HTTPValidationError
-      type: object
       properties:
         detail:
-          title: Detail
-          type: array
           items:
             $ref: '#/components/schemas/ValidationError'
-    Info:
-      title: Info
-      required:
-      - version
+          type: array
+          title: Detail
       type: object
+      title: HTTPValidationError
+    Info:
       properties:
         version:
-          title: Version
           type: string
+          title: Version
           description: software version
         config_file:
-          title: Config File
           type: string
+          title: Config File
           description: config file location
           default: unknown
         mock_ctrl:
-          title: Mock Ctrl
           type: boolean
+          title: Mock Ctrl
           description: Is the controller being mocked? Indicates AmpliPi hardware
             is not connected
           default: false
         mock_streams:
-          title: Mock Streams
           type: boolean
+          title: Mock Streams
           description: Are streams being faked? Used for testing.
           default: false
         is_streamer:
-          title: Is Streamer
           type: boolean
+          title: Is Streamer
           description: Are we a streamer unit?
           default: false
         online:
-          title: Online
           type: boolean
+          title: Online
           description: can the system connect to the internet?
           default: false
         latest_release:
-          title: Latest Release
           type: string
+          title: Latest Release
           description: Latest software release available from GitHub
           default: unknown
         access_key:
-          title: Access Key
           type: string
+          title: Access Key
           description: session token/API key used for authentication
           default: ''
         lms_mode:
-          title: Lms Mode
           type: boolean
+          title: Lms Mode
           description: Are we running in LMS mode?
           default: false
         serial:
-          title: Serial
           type: string
+          title: Serial
           description: Serial Number of this AmpliPi
           default: false
         expanders:
-          title: Expanders
-          type: array
           items:
             type: string
+          type: array
+          title: Expanders
           description: Serial Numbers of any expanders connected to this AmpliPi
           default: []
         fw:
-          title: Fw
-          type: array
           items:
             $ref: '#/components/schemas/FirmwareInfo'
+          type: array
+          title: Fw
           description: firmware information for each connected controller or expansion
             unit
           default: []
         stream_types_available:
-          title: Stream Types Available
-          type: array
           items:
             type: string
+          type: array
+          title: Stream Types Available
           description: The stream types available on this particular appliance
           default: []
         extra_fields:
-          title: Extra Fields
           type: object
+          title: Extra Fields
           description: Optional fields for customization
         connected_drives:
-          title: Connected Drives
-          type: array
           items:
             type: string
+          type: array
+          title: Connected Drives
           description: A list of all external drives connected
           default: []
         global_alerts:
-          title: Global Alerts
-          type: array
           items:
             $ref: '#/components/schemas/Alert'
+          type: array
+          title: Global Alerts
           description: A list of alerts to be shown to all users via the frontend
             global alert bar
           default: []
+      type: object
+      required:
+      - version
+      title: Info
       description: 'AmpliPi System information '
-      examples:
+      x_examples:
         System info:
           value:
             config_file: house.json
@@ -11189,27 +11191,27 @@ components:
             connected_drives:
             - /media/7FA5-ECB4
     MultiZoneUpdate:
-      title: MultiZoneUpdate
-      required:
-      - update
-      type: object
       properties:
         zones:
-          title: Zones
-          type: array
           items:
             type: integer
+          type: array
+          title: Zones
           description: Set of zone ids belonging to a group
         groups:
-          title: Groups
-          type: array
           items:
             type: integer
+          type: array
+          title: Groups
           description: List of group ids
         update:
           $ref: '#/components/schemas/ZoneUpdate'
+      type: object
+      required:
+      - update
+      title: MultiZoneUpdate
       description: 'Reconfiguration of multiple zones specified by zone_ids and group_ids '
-      examples:
+      x_examples:
         Connect all zones to source 1:
           value:
             zones:
@@ -11250,25 +11252,25 @@ components:
             update:
               vol_delta_f: 0.1
     PandoraRating:
-      title: PandoraRating
       enum:
       - 0
       - 1
       - 2
       - 3
+      title: PandoraRating
       description: An enumeration.
     PlayItemResponse:
-      title: PlayItemResponse
-      required:
-      - status
-      type: object
       properties:
         directory:
-          title: Directory
           type: string
+          title: Directory
         status:
           $ref: '#/components/schemas/Status'
-      examples:
+      type: object
+      required:
+      - status
+      title: PlayItemResponse
+      x_examples:
       - directory: /media/7FA5-ECB4
         status:
           version: 1
@@ -11573,88 +11575,69 @@ components:
             connected_drives:
             - /media/7FA5-ECB4
     PlayMedia:
-      title: PlayMedia
-      required:
-      - media
-      type: object
       properties:
         media:
-          title: Media
           type: string
+          title: Media
           description: URL to media to play
         vol:
-          title: Vol
+          type: integer
           maximum: 0.0
           minimum: -80.0
-          type: integer
+          title: Vol
           description: Output volume in dB, overrides vol_f
         vol_f:
-          title: Vol F
+          type: number
           maximum: 1.0
           minimum: 0.0
-          type: number
+          title: Vol F
           description: Output Volume (float)
         source_id:
-          title: Source Id
+          type: integer
           maximum: 3.0
           minimum: 0.0
-          type: integer
+          title: Source Id
           description: Source to play media with
+      type: object
+      required:
+      - media
+      title: PlayMedia
       description: 'Plays media on a specified source.
 
         Will return an error if there is no source specified.'
-      examples:
+      x_examples:
         Play The Entertainer by Scott Joplin, Arranged by Kevin MacLeod:
           value:
             media: https://incompetech.com/music/royalty-free/mp3-royaltyfree/The%20Entertainer.mp3
             source_id: 1
     Preset:
-      title: Preset
-      required:
-      - name
-      type: object
       properties:
         id:
-          title: Id
           type: integer
+          title: Id
           description: Unique identifier
         name:
-          title: Name
           type: string
+          title: Name
           description: Friendly name
         state:
           $ref: '#/components/schemas/PresetState'
         commands:
-          title: Commands
-          type: array
           items:
             $ref: '#/components/schemas/Command'
+          type: array
+          title: Commands
         last_used:
-          title: Last Used
           type: integer
+          title: Last Used
+      type: object
+      required:
+      - name
+      title: Preset
       description: 'A partial controller configuration the can be loaded on demand.
 
         In addition to most of the configuration found in Status, this can contain
         commands as well that configure the state of different streaming services.'
-      examples:
-        Mute All:
-          value:
-            id: 10000
-            name: Mute All
-            state:
-              zones:
-              - id: 0
-                mute: true
-              - id: 1
-                mute: true
-              - id: 2
-                mute: true
-              - id: 3
-                mute: true
-              - id: 4
-                mute: true
-              - id: 5
-                mute: true
       creation_examples:
         Add Mute All:
           value:
@@ -11673,49 +11656,68 @@ components:
                 mute: true
               - id: 5
                 mute: true
+      x_examples:
+        Mute All:
+          value:
+            id: 10000
+            name: Mute All
+            state:
+              zones:
+              - id: 0
+                mute: true
+              - id: 1
+                mute: true
+              - id: 2
+                mute: true
+              - id: 3
+                mute: true
+              - id: 4
+                mute: true
+              - id: 5
+                mute: true
     PresetState:
-      title: PresetState
-      type: object
       properties:
         sources:
-          title: Sources
-          type: array
           items:
             $ref: '#/components/schemas/SourceUpdateWithId'
-        zones:
-          title: Zones
           type: array
+          title: Sources
+        zones:
           items:
             $ref: '#/components/schemas/ZoneUpdateWithId'
-        groups:
-          title: Groups
           type: array
+          title: Zones
+        groups:
           items:
             $ref: '#/components/schemas/GroupUpdateWithId'
+          type: array
+          title: Groups
+      type: object
+      title: PresetState
       description: 'A set of partial configuration changes to make to sources, zones,
         and groups '
     PresetUpdate:
-      title: PresetUpdate
-      type: object
       properties:
         name:
-          title: Name
           type: string
+          title: Name
           description: Friendly name
         state:
           $ref: '#/components/schemas/PresetState'
         commands:
-          title: Commands
-          type: array
           items:
             $ref: '#/components/schemas/Command'
+          type: array
+          title: Commands
+      type: object
+      title: PresetUpdate
       description: 'Changes to a current preset
 
 
         The contents of state and commands will be completely replaced if populated.
 
         Merging old and new updates seems too complicated and error prone.'
-      examples:
+      x_examples:
         Only mute some:
           value:
             name: Mute Some
@@ -11730,35 +11732,35 @@ components:
               - id: 5
                 mute: true
     Source:
-      title: Source
-      required:
-      - name
-      type: object
       properties:
         id:
-          title: Id
           type: integer
+          title: Id
           description: Unique identifier
         name:
-          title: Name
           type: string
+          title: Name
           description: Friendly name
         input:
-          title: Input
           type: string
+          title: Input
           description: "Connected audio source\n\n  * Digital or Analog Stream ('stream=SID')\
             \ where SID is the ID of the connected stream (rca inputs are now just\
             \ the RCA stream type)\n  * Nothing ('') behind the scenes this is muxed\
             \ to a digital output\n  "
           default: ''
         info:
-          title: Info
           allOf:
           - $ref: '#/components/schemas/SourceInfo'
+          title: Info
           description: Additional info about the current audio playing from the stream
             (generated during playback)
+      type: object
+      required:
+      - name
+      title: Source
       description: 'An audio source '
-      examples:
+      x_examples:
         stream connected:
           value:
             id: 1
@@ -11790,65 +11792,65 @@ components:
               state: unknown
               type: rca
     SourceInfo:
-      title: SourceInfo
-      required:
-      - name
-      - state
-      type: object
       properties:
         name:
+          type: string
           title: Name
-          type: string
         state:
+          type: string
           title: State
-          type: string
         type:
+          type: string
           title: Type
-          type: string
         artist:
+          type: string
           title: Artist
-          type: string
         track:
+          type: string
           title: Track
-          type: string
         album:
+          type: string
           title: Album
-          type: string
         station:
+          type: string
           title: Station
-          type: string
         img_url:
-          title: Img Url
           type: string
+          title: Img Url
         supported_cmds:
-          title: Supported Cmds
-          type: array
           items:
             type: string
+          type: array
+          title: Supported Cmds
           default: []
         rating:
           $ref: '#/components/schemas/PandoraRating'
         temporary:
-          title: Temporary
           type: string
-    SourceUpdate:
-      title: SourceUpdate
+          title: Temporary
       type: object
+      required:
+      - name
+      - state
+      title: SourceInfo
+    SourceUpdate:
       properties:
         name:
-          title: Name
           type: string
+          title: Name
           description: Friendly name
         input:
-          title: Input
           type: string
+          title: Input
           description: "Connected audio source\n\n  * Digital or Analog Stream ('stream=SID')\
             \ where SID is the ID of the connected stream (rca inputs are now just\
             \ the RCA stream type)\n  * Nothing ('') behind the scenes this is muxed\
             \ to a digital output\n  "
           default: ''
+      type: object
+      title: SourceUpdate
       description: 'Partial reconfiguration of an audio Source '
-      examples:
+      x_examples:
         Update Input to RCA Input 2:
           value:
             input: stream=997
@@ -11859,30 +11861,30 @@ components:
           value:
             input: stream=1004
     SourceUpdateWithId:
-      title: SourceUpdateWithId
-      required:
-      - id
-      type: object
       properties:
         name:
-          title: Name
           type: string
+          title: Name
           description: Friendly name
         input:
-          title: Input
           type: string
+          title: Input
           description: "Connected audio source\n\n  * Digital or Analog Stream ('stream=SID')\
             \ where SID is the ID of the connected stream (rca inputs are now just\
             \ the RCA stream type)\n  * Nothing ('') behind the scenes this is muxed\
             \ to a digital output\n  "
           default: ''
         id:
-          title: Id
+          type: integer
           maximum: 3.0
           minimum: 0.0
-          type: integer
+          title: Id
+      type: object
+      required:
+      - id
+      title: SourceUpdateWithId
       description: 'Partial reconfiguration of a specific audio Source '
-      examples:
+      x_examples:
         Update Input to RCA Input 2:
           value:
             input: stream=997
@@ -11893,18 +11895,16 @@ components:
           value:
             input: stream=1004
     Status:
-      title: Status
-      type: object
       properties:
         version:
-          title: Version
           type: integer
+          title: Version
           default: 1
         sources:
-          title: Sources
-          type: array
           items:
             $ref: '#/components/schemas/Source'
+          type: array
+          title: Sources
           default:
           - id: 0
             name: '0'
@@ -11919,10 +11919,10 @@ components:
             name: '3'
             input: ''
         zones:
-          title: Zones
-          type: array
           items:
             $ref: '#/components/schemas/Zone'
+          type: array
+          title: Zones
           default:
           - id: 0
             name: Zone 1
@@ -11985,16 +11985,16 @@ components:
             vol_max: 0
             disabled: false
         groups:
-          title: Groups
-          type: array
           items:
             $ref: '#/components/schemas/Group'
+          type: array
+          title: Groups
           default: []
         streams:
-          title: Streams
-          type: array
           items:
             $ref: '#/components/schemas/Stream'
+          type: array
+          title: Streams
           default:
           - id: 995
             name: Aux
@@ -12017,15 +12017,17 @@ components:
             type: rca
             index: 3
         presets:
-          title: Presets
-          type: array
           items:
             $ref: '#/components/schemas/Preset'
+          type: array
+          title: Presets
           default: []
         info:
           $ref: '#/components/schemas/Info'
+      type: object
+      title: Status
       description: 'Full Controller Configuration and Status '
-      examples:
+      x_examples:
         Status of Jason's AmpliPi:
           value:
             version: 1
@@ -12432,134 +12434,93 @@ components:
               vol_max: -30
               vol_min: -70
     Stream:
-      title: Stream
-      required:
-      - name
-      - type
-      type: object
       properties:
         id:
-          title: Id
           type: integer
+          title: Id
           description: Unique identifier
         name:
-          title: Name
           type: string
+          title: Name
           description: Friendly name
         type:
-          title: Type
           type: string
+          title: Type
           description: "stream type\n\n  * pandora\n  * airplay\n  * dlna\n  * internetradio\n\
             \  * spotify\n  * plexamp\n  * aux\n  * file\n  * fmradio\n  * lms\n \
             \ * bluetooth\n  * rca\n  "
         user:
-          title: User
           type: string
+          title: User
           description: User login
         password:
-          title: Password
           type: string
+          title: Password
           description: Password
         station:
-          title: Station
           type: string
+          title: Station
           description: Radio station identifier
         url:
-          title: Url
           type: string
+          title: Url
           description: Stream url, used for internetradio and file
         logo:
-          title: Logo
           type: string
+          title: Logo
           description: Icon/Logo url, used for internetradio
         freq:
-          title: Freq
           type: string
+          title: Freq
           description: FM Frequency (MHz), used for fmradio
         client_id:
-          title: Client Id
           type: string
+          title: Client Id
           description: Plexamp client_id, becomes "identifier" in server.json
         token:
-          title: Token
           type: string
+          title: Token
           description: Plexamp token for server.json
         server:
-          title: Server
           type: string
+          title: Server
           description: Server url
         index:
-          title: Index
           type: integer
+          title: Index
           description: RCA index
         disabled:
-          title: Disabled
           type: boolean
+          title: Disabled
           description: Soft disable use of this stream. It won't be shown as a selectable
             option
         ap2:
-          title: Ap2
           type: boolean
+          title: Ap2
           description: Is Airplay stream AirPlay2?
         port:
-          title: Port
           type: integer
+          title: Port
           description: Port used by LMS server for metadata listening
         browsable:
-          title: Browsable
           type: boolean
+          title: Browsable
           description: Can this stream be browsed?
         temporary:
-          title: Temporary
           type: boolean
+          title: Temporary
           description: Will this stream be removed once it is fully disconnected from
             all sources?
         has_pause:
-          title: Has Pause
           type: boolean
+          title: Has Pause
           description: This stream can be paused, only used on FilePlayers
+      type: object
+      required:
+      - name
+      - type
+      title: Stream
       description: 'Digital stream such as Pandora, AirPlay or Spotify '
-      examples:
-        Regina Spektor Radio:
-          value:
-            id: 90890
-            name: Regina Spektor Radio
-            password: ''
-            station: '4473713754798410236'
-            status: connected
-            type: pandora
-            user: example1@micro-nova.com
-            browsable: true
-        Matt and Kim Radio (disconnected):
-          value:
-            id: 90891
-            info:
-              details: No info available
-            name: Matt and Kim Radio
-            password: ''
-            station: '4610303469018478727'
-            status: disconnected
-            type: pandora
-            user: example2@micro-nova.com
-            browsable: true
-        AirPlay (connected):
-          value:
-            id: 44590
-            info:
-              details: No info available
-            name: Jason's iPhone
-            status: connected
-            type: airplay
-            browsable: false
-        AirPlay (disconnected):
-          value:
-            id: 4894
-            info:
-              details: No info available
-            name: Rnay
-            status: disconnected
-            type: airplay
-            browsable: false
       creation_examples:
         Add Beatles Internet Radio Station:
           value:
@@ -12637,8 +12598,49 @@ components:
             type: lms
             server: mylmsserver
             port: 9000
+      x_examples:
+        Regina Spektor Radio:
+          value:
+            id: 90890
+            name: Regina Spektor Radio
+            password: ''
+            station: '4473713754798410236'
+            status: connected
+            type: pandora
+            user: example1@micro-nova.com
+            browsable: true
+        Matt and Kim Radio (disconnected):
+          value:
+            id: 90891
+            info:
+              details: No info available
+            name: Matt and Kim Radio
+            password: ''
+            station: '4610303469018478727'
+            status: disconnected
+            type: pandora
+            user: example2@micro-nova.com
+            browsable: true
+        AirPlay (connected):
+          value:
+            id: 44590
+            info:
+              details: No info available
+            name: Jason's iPhone
+            status: connected
+            type: airplay
+            browsable: false
+        AirPlay (disconnected):
+          value:
+            id: 4894
+            info:
+              details: No info available
+            name: Rnay
+            status: disconnected
+            type: airplay
+            browsable: false
     StreamCommand:
-      title: StreamCommand
+      type: string
       enum:
       - play
       - pause
@@ -12651,61 +12653,61 @@ components:
       - activate
       - deactivate
       - restart
-      type: string
+      title: StreamCommand
       description: An enumeration.
     StreamUpdate:
-      title: StreamUpdate
-      type: object
       properties:
         name:
-          title: Name
           type: string
+          title: Name
           description: Friendly name
         user:
+          type: string
           title: User
-          type: string
         password:
+          type: string
           title: Password
-          type: string
         station:
+          type: string
           title: Station
-          type: string
         url:
+          type: string
           title: Url
-          type: string
         logo:
+          type: string
           title: Logo
-          type: string
         freq:
+          type: string
           title: Freq
-          type: string
         server:
-          title: Server
           type: string
+          title: Server
         ap2:
-          title: Ap2
           type: boolean
+          title: Ap2
           description: Is Airplay stream AirPlay2?
         disabled:
-          title: Disabled
           type: boolean
+          title: Disabled
           description: Soft disable use of this stream. It won't be shown as a selectable
             option
         port:
-          title: Port
           type: integer
+          title: Port
           description: Port used by LMS server for metadata listening
         temporary:
+          type: boolean
           title: Temporary
-          type: boolean
         timeout:
-          title: Timeout
           type: string
+          title: Timeout
         has_pause:
-          title: Has Pause
           type: boolean
+          title: Has Pause
+      type: object
+      title: StreamUpdate
       description: 'Reconfiguration of a Stream '
-      examples:
+      x_examples:
         Change account info:
           value:
             password: sd9sk3k30
@@ -12720,100 +12722,100 @@ components:
           value:
             url: http://ice2.somafm.com/groovesalad-64-aac
     ValidationError:
-      title: ValidationError
-      required:
-      - loc
-      - msg
-      - type
-      type: object
       properties:
         loc:
-          title: Location
-          type: array
           items:
             anyOf:
             - type: string
             - type: integer
+          type: array
+          title: Location
         msg:
+          type: string
           title: Message
-          type: string
         type:
-          title: Error Type
           type: string
-    Zone:
-      title: Zone
-      required:
-      - name
+          title: Error Type
       type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+    Zone:
       properties:
         id:
-          title: Id
           type: integer
+          title: Id
           description: Unique identifier
         name:
-          title: Name
           type: string
+          title: Name
           description: Friendly name
         source_id:
-          title: Source Id
+          type: integer
           maximum: 3.0
           minimum: -2.0
-          type: integer
+          title: Source Id
           description: id of the connected source, or -1 for no connection, or -2
             for reflecting STATE_OFF in third party interfaces such as home assistant
           default: 0
         mute:
-          title: Mute
           type: boolean
+          title: Mute
           description: Set to true if output is muted
           default: true
         vol:
-          title: Vol
+          type: integer
           maximum: 0.0
           minimum: -80.0
-          type: integer
+          title: Vol
           description: Output volume in dB
           default: -80
         vol_f:
-          title: Vol F
+          type: number
           maximum: 1.0
           minimum: 0.0
-          type: number
+          title: Vol F
           description: Output volume as a floating-point scalar from 0.0 to 1.0 representing
             MIN_VOL_DB to MAX_VOL_DB
           default: 0.0
         vol_f_overflow:
-          title: Vol F Overflow
+          type: number
           maximum: 1.0
           minimum: -1.0
-          type: number
+          title: Vol F Overflow
           description: Output volume as a floating-point scalar that has a range equal
             to MIN_VOL_F - MAX_VOL_F in both directions from zero, and is used to
             keep track of the relative distance between two or more zone volumes when
             they would otherwise have to exceed their VOL_F range
           default: 0.0
         vol_min:
-          title: Vol Min
+          type: integer
           maximum: 0.0
           minimum: -80.0
-          type: integer
+          title: Vol Min
           description: Min output volume in dB
           default: -80
         vol_max:
-          title: Vol Max
+          type: integer
           maximum: 0.0
           minimum: -80.0
-          type: integer
+          title: Vol Max
           description: Max output volume in dB
           default: 0
         disabled:
-          title: Disabled
           type: boolean
+          title: Disabled
           description: Set to true if not connected to a speaker
           default: false
+      type: object
+      required:
+      - name
+      title: Zone
       description: 'Audio output to a stereo pair of speakers, typically belonging
         to a room '
-      examples:
+      x_examples:
         Living Room:
           value:
             name: Living Room
@@ -12835,61 +12837,61 @@ components:
             vol_max: -64
             disabled: false
     ZoneUpdate:
-      title: ZoneUpdate
-      type: object
       properties:
         name:
-          title: Name
           type: string
+          title: Name
           description: Friendly name
         source_id:
-          title: Source Id
+          type: integer
           maximum: 3.0
           minimum: -2.0
-          type: integer
+          title: Source Id
           description: id of the connected source, or -1 for no connection, or -2
             for reflecting STATE_OFF in third party interfaces such as home assistant
         mute:
-          title: Mute
           type: boolean
+          title: Mute
           description: Set to true if output is muted
         vol:
-          title: Vol
+          type: integer
           maximum: 0.0
           minimum: -80.0
-          type: integer
+          title: Vol
           description: Output volume in dB
         vol_f:
-          title: Vol F
+          type: number
           maximum: 1.0
           minimum: 0.0
-          type: number
+          title: Vol F
           description: Output volume as a floating-point scalar from 0.0 to 1.0 representing
             MIN_VOL_DB to MAX_VOL_DB
         vol_delta_f:
-          title: Vol Delta F
           type: number
+          title: Vol Delta F
           description: Adjustment to output volume as a floating-point scalar representing
             the distance between the current and goal volume. Can be anything, but
             is coerced to never exceed |MAX_VOL_F * 2|
         vol_min:
-          title: Vol Min
+          type: integer
           maximum: 0.0
           minimum: -80.0
-          type: integer
+          title: Vol Min
           description: Min output volume in dB
         vol_max:
-          title: Vol Max
+          type: integer
           maximum: 0.0
           minimum: -80.0
-          type: integer
+          title: Vol Max
           description: Max output volume in dB
         disabled:
-          title: Disabled
           type: boolean
+          title: Disabled
           description: Set to true if not connected to a speaker
+      type: object
+      title: ZoneUpdate
       description: 'Reconfiguration of a Zone '
-      examples:
+      x_examples:
         Change name:
           value:
             name: Bedroom
@@ -12915,68 +12917,68 @@ components:
           value:
             vol_max: 0
     ZoneUpdateWithId:
-      title: ZoneUpdateWithId
-      required:
-      - id
-      type: object
       properties:
         name:
-          title: Name
           type: string
+          title: Name
           description: Friendly name
         source_id:
-          title: Source Id
+          type: integer
           maximum: 3.0
           minimum: -2.0
-          type: integer
+          title: Source Id
           description: id of the connected source, or -1 for no connection, or -2
             for reflecting STATE_OFF in third party interfaces such as home assistant
         mute:
-          title: Mute
           type: boolean
+          title: Mute
           description: Set to true if output is muted
         vol:
-          title: Vol
+          type: integer
           maximum: 0.0
           minimum: -80.0
-          type: integer
+          title: Vol
           description: Output volume in dB
         vol_f:
-          title: Vol F
+          type: number
           maximum: 1.0
           minimum: 0.0
-          type: number
+          title: Vol F
           description: Output volume as a floating-point scalar from 0.0 to 1.0 representing
             MIN_VOL_DB to MAX_VOL_DB
         vol_delta_f:
-          title: Vol Delta F
           type: number
+          title: Vol Delta F
           description: Adjustment to output volume as a floating-point scalar representing
             the distance between the current and goal volume. Can be anything, but
             is coerced to never exceed |MAX_VOL_F * 2|
         vol_min:
-          title: Vol Min
+          type: integer
           maximum: 0.0
           minimum: -80.0
-          type: integer
+          title: Vol Min
           description: Min output volume in dB
         vol_max:
-          title: Vol Max
+          type: integer
           maximum: 0.0
           minimum: -80.0
-          type: integer
+          title: Vol Max
           description: Max output volume in dB
         disabled:
-          title: Disabled
           type: boolean
+          title: Disabled
           description: Set to true if not connected to a speaker
         id:
-          title: Id
+          type: integer
           maximum: 35.0
           minimum: 0.0
-          type: integer
+          title: Id
+      type: object
+      required:
+      - id
+      title: ZoneUpdateWithId
       description: 'Reconfiguration of a specific Zone '
-      examples:
+      x_examples:
         Change name:
           value:
             name: Bedroom

@@ -689,11 +689,11 @@ def get_response_model(route: APIRoute) -> Optional[Dict[str, Any]]:
 def add_creation_examples(openapi_schema, route: APIRoute) -> None:
   """ Add creation examples for a given route (for modifying request types) """
   req_model = get_body_model(route)
-  if req_model and ('examples' in req_model or 'creation_examples' in req_model):
+  if req_model and ('x_examples' in req_model or 'creation_examples' in req_model):
     if 'creation_examples' in req_model:  # prefer creation examples for POST request, this allows us to have different examples for get response and creation requests
       examples = req_model['creation_examples']
     else:
-      examples = req_model['examples']
+      examples = req_model['x_examples']
     for method in route.methods:
       # Only POST, PATCH, and PUT methods have a request body
       if method in {"POST", "PATCH", "PUT"}:
@@ -704,15 +704,15 @@ def add_creation_examples(openapi_schema, route: APIRoute) -> None:
 def add_response_examples(openapi_schema, route: APIRoute) -> None:
   """ Add response examples for a given route """
   resp_model = get_response_model(route)
-  if resp_model and 'examples' in resp_model:
-    examples = resp_model['examples']
+  if resp_model and 'x_examples' in resp_model:
+    examples = resp_model['x_examples']
     for method in route.methods:
       openapi_schema['paths'][route.path][method.lower()]['responses']['200'][
         'content']['application/json']['examples'] = examples
   if route.path in ['/api/zones', '/api/groups', '/api/sources', '/api/streams', '/api/presets']:
     if 'get' in openapi_schema['paths'][route.path]:
       piece = route.path.replace('/api/', '')
-      example_status = list(models.Status.Config.schema_extra['examples'].values())[0]['value']
+      example_status = list(models.Status.Config.schema_extra['x_examples'].values())[0]['value']
       openapi_schema['paths'][route.path]['get']['responses']['200'][
         'content']['application/json']['example'] = {piece: example_status[piece]}
 

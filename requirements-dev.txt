@@ -1,8 +1,8 @@
 # Test and lint tools on top of the runtime requirements: `pip install -r requirements-dev.txt`
 # (CI, scripts/test). Units install only requirements.txt.
 -r requirements.txt
-httpx==0.23.3
-pytest==7.2.1
+httpx==0.28.1
+pytest==9.0.3
 pytest-dependency==0.5.1
 mypy==1.0.0
 ruff==0.17.7

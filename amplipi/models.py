@@ -198,7 +198,7 @@ class Source(Base):
 
   class Config:
     schema_extra = {
-      'examples': {
+      'x_examples': {
         'stream connected': {
           'value': {
             'id': 1,
@@ -248,7 +248,7 @@ class SourceUpdate(BaseUpdate):
 
   class Config:
     schema_extra = {
-      'examples': {
+      'x_examples': {
         'Update Input to RCA Input 2': {
           'value': {'input': 'stream=997'}
         },
@@ -276,7 +276,7 @@ class BrowsableItemResponse(BaseModel):
 
   class Config:
     schema_extra = {
-      'examples': {
+      'x_examples': {
         'Pandora stream': {
           'value': {
             'items': [
@@ -341,7 +341,7 @@ class Zone(Base):
 
   class Config:
     schema_extra = {
-      'examples': {
+      'x_examples': {
         'Living Room': {
           'value': {
             'name': 'Living Room',
@@ -383,7 +383,7 @@ class ZoneUpdate(BaseUpdate):
 
   class Config:
     schema_extra = {
-      'examples': {
+      'x_examples': {
         'Change name': {
           'value': {
             'name':
@@ -449,7 +449,7 @@ class MultiZoneUpdate(BaseModel):
 
   class Config:
     schema_extra = {
-      'examples': {
+      'x_examples': {
         'Connect all zones to source 1': {
           'value': {
             'zones': [0, 1, 2, 3, 4, 5],
@@ -510,7 +510,7 @@ class Group(Base):
           }
         }
       },
-      'examples': {
+      'x_examples': {
         'Upstairs Group': {
           'value': {
             'id': 101,
@@ -543,7 +543,7 @@ class GroupUpdate(BaseUpdate):
 
   class Config:
     schema_extra = {
-      'examples': {
+      'x_examples': {
         'Rezone group': {
           'value': {
             'name': 'Upstairs',
@@ -736,7 +736,7 @@ class Stream(Base):
           },
         }
       },
-      'examples': {
+      'x_examples': {
         'Regina Spektor Radio': {
           'value': {
             'id': 90890,
@@ -813,7 +813,7 @@ class StreamUpdate(BaseUpdate):
 
   class Config:
     schema_extra = {
-      'examples': {
+      'x_examples': {
         'Change account info': {
           'value': {
             'password': 'sd9sk3k30',
@@ -893,7 +893,7 @@ class Preset(Base):
           }
         }
       },
-      'examples': {
+      'x_examples': {
         'Mute All': {
           'value': {
             'id': 10000,
@@ -925,7 +925,7 @@ class PresetUpdate(BaseUpdate):
 
   class Config:
     schema_extra = {
-      'examples': {
+      'x_examples': {
         'Only mute some': {
           'value': {
             'name': 'Mute Some',
@@ -948,7 +948,7 @@ class BrowserSelection(BaseModel):
 
   class Config:
     schema_extra = {
-      'examples': {
+      'x_examples': {
         'Select the Music Directory': {
           'value': {
             'item': '/media/USBStick/Music'
@@ -972,7 +972,7 @@ class Announcement(BaseModel):
 
   class Config:
     schema_extra = {
-      'examples': {
+      'x_examples': {
         'Make NASA Announcement': {
           'value': {
             'media': 'https://www.nasa.gov/wp-content/uploads/2015/01/640150main_Go20at20Throttle20Up.mp3',
@@ -994,7 +994,7 @@ class PlayMedia(BaseModel):
 
   class Config:
     schema_extra = {
-      'examples': {
+      'x_examples': {
         'Play The Entertainer by Scott Joplin, Arranged by Kevin MacLeod': {
           'value': {
             'media': 'https://incompetech.com/music/royalty-free/mp3-royaltyfree/The%20Entertainer.mp3',
@@ -1036,7 +1036,7 @@ class Alert(BaseModel):
 
   class Config:
     schema_extra = {
-      'examples': {
+      'x_examples': {
         'Example Alert': {
           'value': {
             "message": "Writing data to the I2C bus has failed multiple times, please contact AmpliPi Support at mailto:support@micro-nova.com",
@@ -1073,7 +1073,7 @@ class Info(BaseModel):
 
   class Config:
     schema_extra = {
-      'examples': {
+      'x_examples': {
         "System info": {
           'value': {
             'config_file': 'house.json',
@@ -1115,7 +1115,7 @@ class Status(BaseModel):
 
   class Config:
     schema_extra = {
-      'examples': {
+      'x_examples': {
         "Status of Jason's AmpliPi": {
           'value': {
             'version': 1,
@@ -1459,7 +1459,7 @@ class DebugResponse(BaseModel):
 
   class Config:
     schema_extra = {
-      'examples': [
+      'x_examples': [
         {
           "debug": "true",
           "apmHost": "https://127.0.0.1:9345",
@@ -1482,7 +1482,7 @@ class PlayItemResponse(BaseModel):
 
   class Config:
     schema_extra = {
-      'examples': [
+      'x_examples': [
         {
           "directory": "/media/7FA5-ECB4",
           "status": {

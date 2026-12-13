@@ -3,8 +3,9 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "packageManager": "pnpm@12.29.0",
   "engines": {
-    "npm": ">=9.0.0",
+    "pnpm": ">=10.0.0",
     "node": ">=18.0.0"
   },
   "scripts": {
@@ -16,9 +17,9 @@
     "cy:backend": "cypress run --config specPattern=cypress/backend/**/*.cy.ts,baseUrl=http://127.0.0.1:5000",
     "cy:build": "VITE_BACKEND_VERSION=0.0.0-test vite build --outDir dist-cy",
     "cy:serve": "vite preview --outDir dist-cy --host 127.0.0.1 --port 4173 --strictPort",
-    "cy:run": "npm run cy:build && start-server-and-test cy:serve http://127.0.0.1:4173 'cypress run'",
-    "cy:cross": "npm run cy:build && start-server-and-test cy:serve http://127.0.0.1:4173 'cypress run --spec cypress/e2e/integration.cy.ts --browser $BROWSER'",
-    "cy:update": "npm run cy:build && start-server-and-test cy:serve http://127.0.0.1:4173 'cypress run --env updateSnapshots=true'"
+    "cy:run": "pnpm run cy:build && start-server-and-test cy:serve http://127.0.0.1:4173 'cypress run'",
+    "cy:cross": "pnpm run cy:build && start-server-and-test cy:serve http://127.0.0.1:4173 'cypress run --spec cypress/e2e/integration.cy.ts --browser $BROWSER'",
+    "cy:update": "pnpm run cy:build && start-server-and-test cy:serve http://127.0.0.1:4173 'cypress run --env updateSnapshots=true'"
   },
   "dependencies": {
     "@emotion/react": "^11.10.6",
@@ -35,7 +36,7 @@
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-fast-marquee": "^1.6.4",
-    "react-router-dom": "^6.10.0",
+    "react-router-dom": "^6.30.6",
     "zustand": "^4.3.7"
   },
   "devDependencies": {

@@ -10,8 +10,9 @@
   * Split the test and lint tools (pytest, mypy, ruff, type stubs) out of `requirements.txt` into `requirements-dev.txt`; CI installs it and units no longer install them
   * CI and releases no longer build the 32-bit arm binaries; `bin/build.bash arm` likely still works but users of 32-bit Raspberry Pi OS must generate them themselves
   * Added a test that fails when a PR edits `CHANGELOG.md` below a version heading, and clarified in `AGENTS.md` where entries go
-  * The release and lint workflows skip the Cypress and Playwright browser downloads and the release caches npm; `scripts/deploy` uses `npm ci`; removed the stale `web/yarn.lock`
-  * The ESLint workflow runs `npm audit --omit=dev --audit-level=high` so PRs fail on high-severity vulnerabilities in shipped web dependencies
+  * The web app now uses pnpm instead of npm (`web/pnpm-lock.yaml`, pinned by `packageManager`; build scripts of dependencies are allowlisted in `web/pnpm-workspace.yaml`); install it with `corepack enable`; removed `web/package-lock.json` and the stale `web/yarn.lock`
+  * The release caches the pnpm store and skips the Cypress binary download, and `scripts/deploy` installs from the lockfile with `pnpm install --frozen-lockfile`
+  * The ESLint workflow runs `pnpm audit --prod --audit-level high` so PRs fail on high-severity vulnerabilities in shipped web dependencies; bumped `react-router-dom` to 6.30 for the fixable ones (the remaining high one, a react-router ReDoS, needs the v7 major upgrade and is ignored in `web/pnpm-workspace.yaml`)
 * System
   * The installer detects 64-bit Raspberry Pi OS (`aarch64`) and installs the `bin/arm64` binaries built in CI
   * 64-bit Raspberry Pi OS is now the target base OS (`scripts/bootstrap_pi`, `scripts/deploy`, docs); 32-bit binaries are no longer built in CI (see above)

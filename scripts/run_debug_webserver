@@ -30,7 +30,7 @@ kill -KILL $(ps ax | grep 'python' | grep 'uvicorn' | awk '{print $1}') > /dev/n
 
 if [[ "$compile_js" = "True" ]] ; then
   pushd web
-  npm run build
+  pnpm run build
   popd
 fi
 

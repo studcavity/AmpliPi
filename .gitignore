@@ -1,3 +1,6 @@
+# pnpm store, created when the project and the default store are on different filesystems
+.pnpm-store/
+
 # AmpliPi config files (and backup)
 house.json
 *.json.bak

@@ -1,0 +1,10 @@
+# Device nodes are not idmapped, so the unprivileged container (uid/gid 0 = host 100000) sees them as owned by "nobody" unless their group
+# is the host id of the container's group: 100000 + the gid inside the container. Debian's fixed gids: dialout 20, audio 29, plugdev 46.
+# i2c, spi and gpio are system groups made by container/setup in this order, so they take 999, 998, 997 (VERIFY on a unit: getent group in the container).
+SUBSYSTEM=="i2c-dev", KERNEL=="i2c-1", GROUP="100999", MODE="0660"
+SUBSYSTEM=="spidev", KERNEL=="spidev[12].[01]", GROUP="100998", MODE="0660"
+SUBSYSTEM=="gpio", KERNEL=="gpiochip0", GROUP="100997", MODE="0660"
+KERNEL=="gpiomem", GROUP="100997", MODE="0660"
+KERNEL=="ttyAMA0", GROUP="100020", MODE="0660"
+SUBSYSTEM=="sound", GROUP="100029", MODE="0660"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", GROUP="100046", MODE="0660"

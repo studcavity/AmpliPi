@@ -8,6 +8,7 @@ import Sessions from "./Sessions/Sessions";
 import Presets from "./Presets/Presets";
 import Config from "./Config/Config";
 import About from "./About/About";
+import Admin from "./Admin/Admin";
 import { router } from "@/main";
 import { useStatusStore } from "@/App";
 import { updateAvailable } from "@/utils/updateAvailable";
@@ -17,6 +18,7 @@ import SpeakerGroupIcon from "@mui/icons-material/SpeakerGroup";
 import VolumeUpIcon from "@mui/icons-material/VolumeUp";
 import UpdateIcon from "@mui/icons-material/Update";
 import HandymanIcon from "@mui/icons-material/Handyman";
+import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import InfoIcon from "@mui/icons-material/Info";
 import PlaylistAddIcon from "@mui/icons-material/PlaylistAdd";
 import List from "@mui/material/List/List";
@@ -49,6 +51,8 @@ const CorePage = ({ openPage }: PageProps) => {
         return <Config onClose={close} />;
     case "about":
         return <About onClose={close} />;
+    case "admin":
+        return <Admin onClose={close} />;
     default:
         return <div></div>;
     }
@@ -84,6 +88,7 @@ function SettingsListItem(props: { onClick: () => void; children: React.ReactNod
 
 const Settings = ({ openPage = "" }: Partial<PageProps>) => {
     const is_streamer = useStatusStore((s) => s.status!.info.is_streamer);
+    const updaterUrl = useStatusStore((s) => s.status!.info.updater_url);
     const [isSavedUrl, setIsSavedUrl] = React.useState(IsSaved());
 
     if (openPage != "") {
@@ -138,9 +143,16 @@ const Settings = ({ openPage = "" }: Partial<PageProps>) => {
                     Configuration
                 </SettingsListItem>
 
+                <SettingsListItem onClick={() => router.navigate("/settings/admin")} >
+                    <div className="config-icon">
+                        <AdminPanelSettingsIcon fontSize="inherit" />
+                    </div>
+                    Admin
+                </SettingsListItem>
+
                 <SettingsListItem onClick={() => {
-                    window.location.href =
-                            "http://" + window.location.hostname + ":5001/update";
+                    // the host's updater when it reports one, else the legacy updater (removed in step 10)
+                    window.location.href = updaterUrl || "http://" + window.location.hostname + ":5001/update";
                 }}
                 >
                     <div className="update-icon">
@@ -148,7 +160,7 @@ const Settings = ({ openPage = "" }: Partial<PageProps>) => {
                             <UpdateIcon fontSize="inherit" />
                         </Badge>
                     </div>
-                    Admin Panel
+                    Update
                 </SettingsListItem>
 
                 <SettingsListItem onClick={() => router.navigate("/settings/about")}>

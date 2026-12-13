@@ -20,7 +20,7 @@ state_delay: int
 
 api_read_failure = False
 try:
-  response = requests.get('http://localhost:5001/settings/persist_logs', timeout=10)
+  response = requests.get('http://localhost/api/settings/persist_logs', timeout=10)
   state = response.json()
 
   state_persist = state["persist_logs"]
@@ -36,7 +36,7 @@ except Exception as exc:
 if api_read_failure:
   try:
     # If the api is inaccessible, assume it is down for whatever reason and extrapolate that there is no race condition to reading it directly
-    # This section is a copy of the /settings/persist_logs GET in asgi.py
+    # This section is a copy of the /api/settings/persist_logs GET in amplipi/app.py
     journalconf = configparser.ConfigParser(strict=False, allow_no_value=True)
     journalconf.read('/etc/systemd/journald.conf')
 
@@ -71,7 +71,7 @@ if state_persist and state_delay is not None:
   try:
     json_data = json.dumps(body)
     response = requests.post(
-      url='http://localhost:5001/settings/persist_logs',
+      url='http://localhost/api/settings/persist_logs',
       headers={'Content-Type': 'application/json'},
       data=json_data,
       timeout=10,
@@ -89,7 +89,7 @@ if state_persist and state_delay is not None:
     api_write_failure = True
 
   if api_write_failure:
-    # This section is a copy of the /settings/persist_logs POST in asgi.py
+    # This section is a copy of the /api/settings/persist_logs POST in amplipi/app.py
     try:
       conf = '/etc/systemd/journald.conf'
       tmp = '/tmp/journald.conf.tmp'

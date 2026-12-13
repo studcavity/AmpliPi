@@ -1951,3 +1951,102 @@ def test_preamps_last_ok(monkeypatch):
   with pytest.raises(OSError):
     pre.write_byte_data(rt._DEV_ADDRS[0], 0, 2)
   assert pre.last_ok == first
+
+
+# settings moved from the old updater: persist_logs, admin password, support tunnel
+
+
+@pytest.fixture
+def locked_client(tmp_path, monkeypatch):
+  """ A client whose users file lives in tmp_path; set a password with auth.set_password_hash to lock it """
+  from amplipi import auth, defaults
+  monkeypatch.setattr(auth, 'USER_CONFIG_DIR', str(tmp_path))
+  monkeypatch.setattr(auth, 'USERS_FILE', str(tmp_path / 'users.json'))
+  monkeypatch.setattr(defaults, 'USER_CONFIG_DIR', str(tmp_path))
+  (tmp_path / 'users.json').write_text(json.dumps({}), encoding='utf-8')
+  config_file = str(tmp_path / 'house.json')
+  with open(config_file, 'w', encoding='utf-8') as cfg_file:
+    cfg_file.write(json.dumps(TEST_CONFIG))
+  return TestClient(amplipi.app.create_app(mock_ctrl=True, mock_streams=True, config_file=config_file, delay_saves=False))
+
+
+def test_admin_routes_need_login(locked_client):
+  from amplipi import auth
+  c = locked_client
+  routes = [('get', '/api/settings/persist_logs', None), ('post', '/api/settings/persist_logs', {'persist_logs': False, 'auto_off_delay': 14}),
+            ('post', '/api/admin/password', {'password': 'x'}), ('post', '/api/support', None),
+            ('get', '/api/settings/support_endpoint', None), ('post', '/api/settings/support_endpoint', {'support_api_endpoint': ''})]
+  auth.set_password_hash('admin', 'test')
+  for method, path, body in routes:
+    resp = getattr(c, method)(path, json=body) if body is not None else getattr(c, method)(path)
+    assert resp.status_code == 401, path
+
+
+def test_admin_password_set_and_clear(locked_client):
+  from amplipi import auth
+  c = locked_client
+  assert auth.no_user_passwords_set()
+  assert c.post('/api/admin/password', json={'password': 'hunter2'}).status_code == 200
+  assert not auth.no_user_passwords_set()
+  key = auth.get_access_key('admin')
+  assert c.post('/api/admin/password', json={'password': ''}, params={'api-key': key}).status_code == 200
+  assert auth.no_user_passwords_set()
+
+
+def test_support_needs_endpoint(locked_client, monkeypatch):
+  import subprocess
+  import types
+  c = locked_client
+  resp = c.post('/api/support')
+  assert resp.status_code == 409
+  assert c.get('/api/settings/support_endpoint').json() == {'support_api_endpoint': ''}
+  for bad in ('http://insecure.example', 'ftp://x', 'https://a b'):
+    assert c.post('/api/settings/support_endpoint', json={'support_api_endpoint': bad}).status_code == 422
+  url = 'https://support.example.com/v1/'
+  assert c.post('/api/settings/support_endpoint', json={'support_api_endpoint': url}).status_code == 200
+  assert c.get('/api/settings/support_endpoint').json() == {'support_api_endpoint': url}
+  calls = []
+
+  def fake_run(*args, **kwargs):
+    calls.append(kwargs)
+    return types.SimpleNamespace(stdout=b'tunnel id 1234')
+  monkeypatch.setattr(subprocess, 'run', fake_run)
+  resp = c.post('/api/support')
+  assert resp.status_code == 200 and 'tunnel id 1234' in resp.text
+  assert calls[0]['env']['SUPPORT_TUNNEL_API'] == url and calls[0]['timeout'] == 120
+
+
+def test_persist_logs_roundtrip(locked_client, tmp_path, monkeypatch):
+  """ GET/POST /api/settings/persist_logs against temp config files, with sudo mv/systemctl faked """
+  import subprocess
+  import shutil
+  import amplipi.app as app_mod
+  monkeypatch.setattr(app_mod, 'LOGGING_INI', str(tmp_path / 'logging.ini'))
+  monkeypatch.setattr(app_mod, 'JOURNALD_CONF', str(tmp_path / 'journald.conf'))
+  monkeypatch.chdir(tmp_path)
+
+  def fake_run(cmd, **kwargs):
+    if cmd[:2] == ['sudo', 'mv']:
+      shutil.move(cmd[2], cmd[3])
+  monkeypatch.setattr(subprocess, 'run', fake_run)
+  c = locked_client
+  assert c.get('/api/settings/persist_logs').json() == {'persist_logs': True, 'auto_off_delay': 14}  # missing journald.conf is repaired to persistent
+  assert c.post('/api/settings/persist_logs', json={'persist_logs': False, 'auto_off_delay': 3}).status_code == 200
+  assert c.get('/api/settings/persist_logs').json() == {'persist_logs': False, 'auto_off_delay': 3}
+
+
+def test_info_updater_url(client, tmp_path, monkeypatch):
+  from amplipi import utils
+  assert client.get('/api/info').json().get('updater_url', '') == ''
+  host = tmp_path / 'host.json'
+  host.write_text(json.dumps({'updater_url': 'http://amplipi.lan:8080/'}), encoding='utf-8')
+  monkeypatch.setattr(utils, 'HOST_JSON', str(host))
+  assert utils.host_updater_url() == 'http://amplipi.lan:8080/'
+  host.write_text('not json', encoding='utf-8')
+  assert utils.host_updater_url() == ''
+
+
+def test_lms_mode_needs_lms(client, monkeypatch):
+  import amplipi.app as app_mod
+  monkeypatch.setattr(app_mod, 'lms_installed', lambda: False)
+  assert client.post('/api/lms_mode').status_code == 409

@@ -1,6 +1,12 @@
 # AmpliPi Software Releases
 
 # Future Release
+* System
+  * The old updater's password, support tunnel and persist-logs settings moved into the app (`/api/admin/password`, `/api/support`, `/api/settings/persist_logs`); the old updater keeps working until it is removed with the first OS image release
+  * Requesting a support tunnel now needs a support service URL (`support_api_endpoint`, an `https://` URL set on the Admin page); with none set `POST /api/support` returns 409
+  * `/api/info` has a new optional `updater_url`, read from `/etc/amplipi/host.json`, that the Settings "Update" item links to; turning on LMS mode returns 409 when Lyrion Music Server is not installed
+* Web App
+  * New Settings > Admin page to set or clear the web password, enter the support service URL, request a support tunnel and toggle persistent logs; the "Admin Panel" item is now called "Update"
 * API
   * Added an unauthenticated `GET /healthcheck` that returns 200, or 503 when a critical check (controller, expected hardware, writable config) fails, with the checks' details as JSON
 

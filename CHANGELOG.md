@@ -12,7 +12,7 @@
   * Added a test that fails when a PR edits `CHANGELOG.md` below a version heading, and clarified in `AGENTS.md` where entries go
   * The web app now uses pnpm instead of npm (`web/pnpm-lock.yaml`, pinned by `packageManager`; build scripts of dependencies are allowlisted in `web/pnpm-workspace.yaml`); install it with `corepack enable`; removed `web/package-lock.json` and the stale `web/yarn.lock`
   * The release caches the pnpm store and skips the Cypress binary download, and `scripts/deploy` installs from the lockfile with `pnpm install --frozen-lockfile`
-  * The ESLint workflow runs `pnpm audit --prod --audit-level high` so PRs fail on high-severity vulnerabilities in shipped web dependencies; bumped `react-router-dom` to 6.30 for the fixable ones (the remaining high one, a react-router ReDoS, needs the v7 major upgrade and is ignored in `web/pnpm-workspace.yaml`)
+  * The ESLint workflow runs `pnpm audit --prod --audit-level high` so PRs fail on high-severity vulnerabilities in shipped web dependencies; upgraded `react-router-dom` 6 to `react-router` 7 to clear its advisories (the web app now needs Node 20 or newer)
 * System
   * The installer detects 64-bit Raspberry Pi OS (`aarch64`) and installs the `bin/arm64` binaries built in CI
   * 64-bit Raspberry Pi OS is now the target base OS (`scripts/bootstrap_pi`, `scripts/deploy`, docs); 32-bit binaries are no longer built in CI (see above)

@@ -6,6 +6,3 @@ allowBuilds:
   "@fortawesome/fontawesome-common-types": false
   "@fortawesome/fontawesome-svg-core": false
   "@fortawesome/free-solid-svg-icons": false
-audit:
-  ignore:
-    - GHSA-x8j4-g9rr-8j87 # react-router ReDoS in matchPath: only fixed in v7, a major upgrade; client-side only

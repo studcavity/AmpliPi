@@ -55,7 +55,7 @@ You are shipping a new version, or helping a user whose update failed.
 
 Releases are automated (this repo, after the upstream manual process in `NEW_RELEASE.md`). Every push to `main` runs [`release.yml`](../../.github/workflows/release.yml):
 
-1. [`scripts/release.py`](../../scripts/release.py) reads the **conventional commits** since the newest stable tag. Breaking change → major, `feat` → minor, `fix`/`perf`/`refactor` → patch; `docs`/`test`/`ci`/`chore`/`style` alone do not release. The rules and tests live in the script and `tests/test_release.py`.
+1. [`scripts/release.py`](../../scripts/release.py) reads the **conventional commits** since the newest stable tag. Breaking change → major, `feat` → minor, `fix`/`perf`/`refactor` → patch; `docs`/`test`/`ci`/`chore`/`style` alone do not release; `wip` is not a valid type, and architectural changes (package manager switch, major runtime or dependency upgrade) use `feat`. The rules and tests live in the script and `tests/test_release.py`.
 2. It fills the version into `CHANGELOG.md` (merging everything above the newest version heading, including the "Future Release" entries) and `pyproject.toml`, builds the web app into a detached release commit with `VITE_BACKEND_VERSION` set, tags it and packages the tarball.
 3. The changelog commit is pushed straight to `main`, the tag is pushed and a full (not pre-) release is created with the changelog section as notes.
 

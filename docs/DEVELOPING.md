@@ -16,6 +16,17 @@ push to `main` the release workflow picks the next version from the types since 
 (a breaking change `!` is major, `feat` minor, `fix`, `perf` and `refactor` patch; `docs`, `test`, `ci`, `chore` and `style` alone do not release),
 see [`NEW_RELEASE.md`](../NEW_RELEASE.md).
 
+## CI path filters
+
+To save runner time, each PR workflow in `.github/workflows/` only runs when a file it depends on changes
+(`on.pull_request.paths`): ESLint, Cypress and the web app's other checks on `web/**`; the backend Cypress specs on `web/**`, `amplipi/**` and `streams/**`;
+the Python lint and tests on the Python sources, tests, docs, requirements and `CHANGELOG.md`; the firmware build on `fw/**`; the binaries on `bin/**`.
+Each also runs when its own workflow file changes. The release workflow calls the binaries and firmware workflows directly, so it always builds them.
+The cost is less coverage per PR: a change can break something the filter does not know about
+(for example `docs/` JSON that a web test reads), and a skipped workflow is not a passing one.
+When you add a file, dependency or test that a workflow reads, add its path to that workflow's filter.
+If a check is made required in the repo's branch protection, a skipped workflow stays pending and blocks the merge, so do not require path-filtered checks.
+
 ## Developing on a separate computer
 
 This allows remote development with the ability to test changes on your AmpliPi

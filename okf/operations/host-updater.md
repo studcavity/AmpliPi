@@ -30,6 +30,9 @@ generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-13T00:00:00Z" }
 | `run` | The one helper that starts external commands (context timeout, stderr in the error, never a shell) and its fake. |
 | `release` | Release sources (GitHub API or an `index.json`), filtering, downloads with range resume and a free-space check, SHA256SUMS signature checks, key rotation, the `VerifiedFile` type, held unverified downloads. |
 | `container` | Unpacking verified images (`openat2` `RESOLVE_BENEATH`, xattrs, owners), project quota, the generated LXC configuration, the start function, install with rollback, the 30 s health monitor and the SSH forward. |
+| `host` | `/healthcheck` facts (boot-status, writable data mount through `access(2)`, `br0` address), power actions, and the seams `OSManager` (step 08) and `Display` (step 09), both no-ops now. |
+| `daemon` | Check/apply/auto-update (`off`, `download`, `apply`), first install with backoff, settings, SSH keys, password change, the single background operation, the status. |
+| `api` | The HTTP API on port 5001 and its signature middleware. |
 | `auth` | SHA-512 crypt, the default password and its word list, the stored hash and the host/container password sync. |
 
 # Release verification
@@ -47,6 +50,30 @@ generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-13T00:00:00Z" }
 * **Monitor** (every 30 s): a stopped instance or a failing health check is a failure; three in a row restart; three restarts within 15 minutes roll back to the previous known-good instance with the config backup restored and blacklist the version. When the current version is the only known-good one it keeps restarting with a doubling backoff (1 to 15 minutes) and reports `failing`. The state machine takes a fake clock and fake LXC and has tests for each rule.
 * **Project quota**: `SetProjectQuota` sets the project id with the inherit flag (`FS_IOC_FSSETXATTR`) and an 8 GiB hard limit (`quotactl Q_SETQUOTA`, `PRJQUOTA`) with raw syscalls, since `golang.org/x/sys/unix` has no wrappers. A failure is shown in the status and does not stop the install. The `ENOSPC` check inside a container is a hardware/QEMU **verify** item (see the tests section).
 * **lxcfs**: Alpine's `lxc` package's `common.conf` includes `common.conf.d/00-lxcfs.conf`, which holds `lxc.hook.mount = /usr/share/lxcfs/lxc.mount.hook` and `lxc.hook.post-stop = /usr/share/lxcfs/lxc.reboot.hook`; the generated configuration includes `common.conf` and so needs no lxcfs lines of its own (checked in the built image, 2026-12-13).
+
+# Signed requests and enrollment
+
+* **Profile** ([ground rule](../architecture/network-security.md#signature-profile)): `auth.Verifier` picks the verifier by `keyid` (unknown key: 401), builds only the key's own algorithm (`ml-dsa-87` or `ecdsa-p384-sha384`; `ed25519`, `hmac-sha256` and RSA can never be constructed), requires tag `amplipi`, `alg` equal to the key's, a nonce of at least 22 characters and a `created` time (no older than 5 minutes, at most 30 seconds ahead; checked by the verifier's own clock and again by `httpsign`), and covers `@method`, `@target-uri` and `content-digest`. `Content-Digest` (`sha-512` only) is validated against the body separately, because `httpsign.VerifyRequest` does not. The nonce cache has 10 000 entries and 5 minutes; a full cache refuses (fail closed). **Nonces are recorded only after the signature verified**, because `httpsign` runs the nonce callback before it checks the signature, which would let unsigned requests fill the cache.
+* The key id of an enrolled key is the first 16 hex digits of the SHA-256 of its `SubjectPublicKeyInfo` DER (what the display shows as the fingerprint). The key id `container` is the running instance's per-start ML-DSA-87 key; it is accepted only from the instance's IP and only for `POST /api/host/reboot`, `POST /api/host/poweroff` and `POST /api/container/restart`.
+* **Enrollment**: `amplipi-updater keys add NAME ALG PEMFILE`, `keys list` and `keys remove ID` edit `clients.json` over SSH (the running service notices the file change; no signal needed); `POST /api/pair/start` and `POST /api/pair` (code shown through the `Display` seam, so 409 until step 09); `POST /login` (password, browser keys only, P-384, exception in the ground rule). Five failed password or code attempts per minute per client IP give 429. A pairing code is spent by the first correct use, expires after 5 minutes and dies after 5 wrong attempts; a key that fails validation is refused before the code is spent.
+* `PUT /api/ssh-keys` accepts only blank lines, comments and lines starting with a known key type (no `command=` or other options). The file is bind-mounted over `/home/pi/.ssh/authorized_keys`, so it is rewritten in place and synced rather than renamed (a rename would leave the mount showing the old file); **shortcut:** a power cut mid-write can truncate it.
+* **No cookies, sessions, bearer tokens or API keys**: a middleware strips any `Set-Cookie`, a test checks every kind of response, and `GET /api/status` holds no hash, seed or default password (the default password is for the display only). Every response has `Date` and `Cache-Control: no-store`.
+
+# HTTP API
+
+| Method and path | Auth | Notes |
+|---|---|---|
+| `GET /healthcheck` | none | 200 or 503, `{"status","version","slot","checks":{"data","network","container"}}`; `data` and `network` are critical, `container` is reported only; writes nothing. |
+| `GET /`, `GET /static/...` | none | The embedded page. |
+| `POST /login`, `POST /api/pair/start`, `POST /api/pair` | open | Enrollment (above). |
+| `GET /api/display` | none | `{"owner": "container"}` until step 09. |
+| `GET /api/status`, `PUT /api/settings` | signed | Status (versions, available, blacklisted, `needs_os`, `unverified_available`, `failing`, `no_working_image`, events, notes) and validated settings (partial updates; unknown keys are rejected). |
+| `POST /api/container/check`, `/apply`, `/rollback`, `/unblacklist` | signed | Check and apply (`{"version"}` optional), rollback (`{"restore_config": true|false}` required) and unblacklist. Long operations run in the background (202) and show in `status.operation`; one at a time (409). |
+| `POST /api/container/restart`, `/api/host/reboot`, `/api/host/poweroff` | signed or key `container` | Reboot and power off stop the container first (60 s, then kill), forget it so the monitor does not restart it, and run after the answer has left. |
+| `GET /api/unverified`, `POST /api/unverified/apply` | signed | Held downloads and their manual install by typed hash prefix. |
+| `POST /api/password`, `GET`/`POST`/`DELETE /api/keys`, `GET`/`PUT /api/ssh-keys` | signed | Password change (exception: passwords in clear), key list/add/revoke (a key cannot revoke itself when it is the last one) and the host `pi` user's `authorized_keys`. |
+
+Endpoints with serious impact are all signed, which is the ground rule's assessment: updates, power, keys, passwords and the update source. The only open endpoints are health, the page, the display owner and the enrollment entry points.
 
 # System password
 

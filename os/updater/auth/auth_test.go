@@ -156,3 +156,44 @@ func TestShadowHash(t *testing.T) {
 		t.Fatal("missing user not an error")
 	}
 }
+
+type failingSide struct {
+	fakeSide
+	fail bool
+}
+
+func (f *failingSide) Apply(ctx context.Context, h string) error {
+	if f.fail {
+		return os.ErrPermission
+	}
+	return f.fakeSide.Apply(ctx, h)
+}
+
+func TestFailedApplyIsRetriedNotReverted(t *testing.T) {
+	st, _ := OpenStore(t.TempDir())
+	old := st.Hash()
+	host := &fakeSide{name: "host", hash: old}
+	cont := &failingSide{fakeSide: fakeSide{name: "container", hash: old}, fail: true}
+	sy := &Syncer{Store: st, Host: host, Container: func() Side { return cont }}
+	next, _ := Hash("brand new password")
+	st.SetHash(next)
+	if sy.ApplyAll(context.Background()) == nil {
+		t.Fatal("no error from the failing side")
+	}
+	// the container still holds the old hash: it must not be adopted as a passwd change
+	sy.Once(context.Background())
+	if st.Hash() != next {
+		t.Fatal("the old hash on the side that failed to apply replaced the new password")
+	}
+	cont.fail = false
+	sy.Once(context.Background())
+	if cont.hash != next || st.Hash() != next {
+		t.Fatal("not retried")
+	}
+	// after that a passwd change is adopted again
+	other, _ := Hash("changed in the container")
+	cont.hash = other
+	if rep := sy.Once(context.Background()); rep.Changed != "container" || st.Hash() != other {
+		t.Fatalf("%+v", rep)
+	}
+}

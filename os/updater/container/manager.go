@@ -58,9 +58,6 @@ const (
 	stopGrace      = 60 * time.Second
 )
 
-// ContainerKeyID is the key id of the per-start key.
-const ContainerKeyID = "container"
-
 // Manager owns the container instances. All lifecycle calls are serialised by Lock/Unlock of the caller (the daemon), except
 // the read-only accessors.
 type Manager struct {
@@ -609,4 +606,13 @@ func (m *Manager) Status(ctx context.Context) Status {
 		}
 	}
 	return s
+}
+
+// StopRunning stops the running instance (60 s, then kill) and forgets it, so the monitor does not restart it (before a host reboot).
+func (m *Manager) StopRunning(ctx context.Context) error {
+	v, _, _ := m.Running()
+	if v == "" {
+		return nil
+	}
+	return m.stop(ctx, v)
 }

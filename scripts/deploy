@@ -96,17 +96,17 @@ else
   fi
 fi
 
-# check for `npm`
-if ! which npm; then
-  echo "npm & nodejs needs to be installed to use this script"
+# check for `pnpm`
+if ! which pnpm; then
+  echo "pnpm & nodejs needs to be installed to use this script (see docs/DEVELOPING.md)"
   exit 1;
 fi
 if [ $(node --version | tr -d v | cut -f1 -d.) -lt 18 ]; then
   echo "nodejs needs to be version 18 or above to use this script"
   exit 1;
 fi
-if [ $(npm --version | cut -f1 -d.) -lt 9 ]; then
-  echo "npm needs to be version 9 or above to use this script"
+if [ $(pnpm --version | cut -f1 -d.) -lt 10 ]; then
+  echo "pnpm needs to be version 10 or above to use this script"
   exit 1;
 fi
 
@@ -158,9 +158,9 @@ poetry version ${git_info}
 
 echo "Building web app"
 pushd ../web            # Change to web directory
-CYPRESS_INSTALL_BINARY=0 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund # Install nodejs dependencies from the lockfile (the build needs no test browsers)
+CYPRESS_INSTALL_BINARY=0 pnpm install --frozen-lockfile # Install nodejs dependencies from the lockfile (the build needs no Cypress binary)
 echo "VITE_BACKEND_VERSION=$(poetry version -s)" > .env # Collect the version number and bake it into the frontend
-npm run build           # Build the web app
+pnpm run build          # Build the web app
 popd
 
 # pull in the binary files that are stored in git-lfs

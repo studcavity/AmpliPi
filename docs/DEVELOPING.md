@@ -3,7 +3,7 @@
 Thanks for considering developing for AmpliPi. We appreciate your support!
 
 ## Developing the webapp
-  To develop for the webapp, you will need to install nodejs and any dependencies for [ReactJS](https://react.dev/)
+  To develop for the webapp, you will need to install nodejs, [pnpm](https://pnpm.io/installation) (`corepack enable` or `npm i -g pnpm`) and any dependencies for [ReactJS](https://react.dev/)
 
 ## Commit messages
 
@@ -39,7 +39,7 @@ For Ubuntu <=20.04, the version of Node.js from apt is outdated.
 We use [Node Version Manager](https://github.com/nvm-sh/nvm) to install a newer version.
 A simple install that has been tested on Ubuntu 20.04 is below,
 if you run into issues see NVM's readme for more info.
-Before proceeding, verify no node/npm is already installed.
+Before proceeding, verify no node is already installed.
 
 ```sh
 NVM_DIR="${HOME}/.nvm"
@@ -54,8 +54,8 @@ source "$NVM_DIR/nvm.sh"
 nvm install 18
 ```
 
-If building directly on an AmpliPi, the `npm run build` step must be set to limit its memory usage with
-`NODE_OPTIONS=--max_old_space_size=768 npm run build`.
+If building directly on an AmpliPi, the `pnpm run build` step must be set to limit its memory usage with
+`NODE_OPTIONS=--max_old_space_size=768 pnpm run build`.
 
 ### Congratulations! The Amplipi is now running the software you deployed! You can stop now or continue in order to debug over SSH!
 

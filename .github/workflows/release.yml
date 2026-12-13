@@ -79,23 +79,25 @@ jobs:
           python3 scripts/release.py notes "${{ needs.plan.outputs.version }}" > /tmp/notes.md
           git commit -am "chore(release): ${{ needs.plan.outputs.version }} [skip ci]"
           git branch release-changelog # this commit goes to main; the web build below goes only on the tag
+      - uses: pnpm/action-setup@v4
+        if: needs.plan.outputs.release == 'true'
+        with:
+          package_json_file: web/package.json
       - uses: actions/setup-node@v4
         if: needs.plan.outputs.release == 'true'
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
       - name: build the web app into the release commit
         if: needs.plan.outputs.release == 'true'
         working-directory: web
         env:
           VITE_BACKEND_VERSION: ${{ needs.plan.outputs.version }}
-          # the build needs neither the Cypress binary nor the Playwright browser
-          CYPRESS_INSTALL_BINARY: 0
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+          CYPRESS_INSTALL_BINARY: 0 # the build does not need the Cypress binary
         run: |
-          npm ci --no-audit --no-fund
-          npm run build
+          pnpm install --frozen-lockfile
+          pnpm run build
           git add -f dist
           git commit -m "Build web app for release ${VITE_BACKEND_VERSION}"
       - uses: actions/download-artifact@v4

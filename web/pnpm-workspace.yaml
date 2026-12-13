@@ -1,0 +1,11 @@
+# pnpm settings for the web app (this is not a workspace)
+allowBuilds:
+  cypress: true # downloads the Cypress binary; CI skips it where unused with CYPRESS_INSTALL_BINARY=0
+  esbuild: true
+  playwright-webkit: false # the cross-browser CI job runs `pnpm exec playwright install` itself
+  "@fortawesome/fontawesome-common-types": false
+  "@fortawesome/fontawesome-svg-core": false
+  "@fortawesome/free-solid-svg-icons": false
+audit:
+  ignore:
+    - GHSA-x8j4-g9rr-8j87 # react-router ReDoS in matchPath: only fixed in v7, a major upgrade; client-side only

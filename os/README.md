@@ -15,7 +15,7 @@ host (step 05 of [the OS and container plan](../okf/operations/os-and-container-
   `boot_config.txt` becomes the arm64 `config-hw.txt`). `initramfs/` is the initramfs (`init`, module lists, `build-initramfs`).
   `assemble` is what runs inside the builder. `keys/` holds the trusted release keys and, in `keys/alpine/`, Alpine's.
 * Tests: `os/tests/check-image IMAGE [SLOT_TAR]` inspects an image without booting it; `os/tests/test-partition.sh` runs `initramfs/partition.sh` (first-boot
-  partitioning) against image files for both architectures, no root needed; `os/tests/qemu-boot IMAGE [--with-data]` boots an x86_64
+  partitioning) against image files for both architectures, no root needed; `os/tests/qemu-boot IMAGE [--with-data|--refused]` boots an x86_64
   image twice in QEMU with OVMF (first boot partitions the disk, second changes nothing) (KVM when `/dev/kvm` is usable, else slow TCG: give it `--timeout 600`). `tests/test_os_build.py` runs the cheap
   checks always and a real build with both scripts when `AMPLIPI_OS_BUILD_TEST=1` is set (root or passwordless sudo, LXC, network, QEMU, about 5 minutes).
 * `OS_BUILD_PRIVILEGED=1` runs the builder privileged, for test hosts that cannot start unprivileged LXC containers (a nested sandbox);

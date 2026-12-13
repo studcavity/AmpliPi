@@ -4,7 +4,7 @@
 * Developing
   * Added a `pip-audit` CI job that fails on known-vulnerable installed Python packages, and a failing Python CI job now cancels the other parallel jobs (not for PRs from forks, whose token cannot cancel runs)
   * Bumped Python dependencies with known vulnerabilities found by `pip-audit` (h11, Jinja2, Pillow, python-multipart, requests, zeroconf, pytest, httpx)
-  * Migrated to pydantic 2 (with `pydantic-settings`), FastAPI 0.168 and Starlette 1.10, which also clears the remaining Starlette advisories; `PlayMedia.source_id` is now required
+  * Migrated to pydantic 2 (with `pydantic-settings`), FastAPI 0.168 and Starlette 1.10 (also in the Cypress backend workflow), which also clears the remaining Starlette advisories; `PlayMedia.source_id` is now required
 * API
   * The OpenAPI spec is now 3.1 and the model examples in `docs/amplipi_api.yaml` use the `x_examples` key in component schemas (FastAPI requires a list in `examples` there); request and response examples are unchanged
 

@@ -86,18 +86,12 @@ func (d *Daemon) Check(ctx context.Context, mode string) error {
 			log.Printf("release %s needs OS %s (running %s): skipped", c.Tag, needs.MinOS, d.Cfg.Host.OSVersion())
 			continue
 		case errors.As(err, &unv):
-			d.mu.Lock()
-			d.held = release.ListHeld(d.Fetcher.Dir)
-			d.mu.Unlock()
 			d.setErr(err)
 			return err // never applied automatically; the user decides
 		case err != nil:
 			d.setErr(err)
 			return err
 		}
-		d.mu.Lock()
-		d.held = release.ListHeld(d.Fetcher.Dir)
-		d.mu.Unlock()
 		d.setErr(nil)
 		if mode == state.Apply {
 			return d.install(ctx, vf)
@@ -160,11 +154,7 @@ func (d *Daemon) ApplyUnverified(ctx context.Context, kind, version, prefix stri
 		s.Events = append(s.Events, state.Event{At: d.Cfg.Now(), Kind: "unverified_install",
 			Detail: fmt.Sprintf("container %s, sha256 %s, installed after the user typed its first 8 hex digits", version, vf.SHA256())})
 	})
-	err = d.install(ctx, vf)
-	d.mu.Lock()
-	d.held = release.ListHeld(d.Fetcher.Dir)
-	d.mu.Unlock()
-	return err
+	return d.install(ctx, vf)
 }
 
 // Restart restarts the container.

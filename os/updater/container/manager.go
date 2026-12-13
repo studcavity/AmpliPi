@@ -82,6 +82,7 @@ type Manager struct {
 	mu      sync.Mutex
 	cur     *started // the instance started by this process
 	restore string   // AMPLIPI_RESTORE_BACKUP for the next start
+	halted  bool     // stopped on purpose (before a host reboot or power off): the monitor must not start it again
 	notes   []string // what the status shows: quota failures, restores
 }
 
@@ -202,6 +203,9 @@ func writeIfChanged(path string, content []byte, perm os.FileMode) error {
 // start is the one function every start goes through (install, restart, rollback, boot): generate the configuration, write the
 // environment, lxc-start, apply the stored password hash, and only then mark the instance synced.
 func (m *Manager) start(ctx context.Context, version string) error {
+	m.mu.Lock()
+	m.halted = false
+	m.mu.Unlock()
 	instance := Instance(version)
 	rootfs := m.P.Rootfs(instance)
 	st := m.St.Get()
@@ -226,10 +230,8 @@ func (m *Manager) start(ctx context.Context, version string) error {
 	cfg := LXCConfig(ConfigInput{Arch: m.Arch, Instance: instance, Rootfs: rootfs, MAC: st.MAC, Bridge: "br0",
 		VolumeConfig: m.P.VolumeConfig(), VolumeState: m.P.VolumeState(), HostKeySeed: base64.StdEncoding.EncodeToString(seed),
 		RestoreBackup: restore, LogFile: filepath.Join(m.P.RunDir(instance), "lxc.log"), Privileged: m.Privileged, Node: m.Node})
-	for _, d := range []string{m.P.VolumeConfig(), m.P.VolumeState()} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			return err
-		}
+	if err := m.ensureVolumes(); err != nil {
+		return err
 	}
 	if err := os.MkdirAll(m.P.RunDir(instance), 0o700); err != nil {
 		return err
@@ -335,11 +337,17 @@ func (m *Manager) Install(ctx context.Context, vf release.VerifiedFile) error {
 	if st.IsBlacklisted(version) {
 		return fmt.Errorf("version %s is blacklisted", version)
 	}
+	if version == st.Installed { // unpacking would delete the rootfs of the running instance
+		return fmt.Errorf("version %s is already installed", version)
+	}
 	if err := m.unpackInstance(vf, instance); err != nil {
 		os.RemoveAll(m.P.InstanceDir(instance))
 		return err
 	}
 	vf.Remove()
+	if err := m.ensureVolumes(); err != nil {
+		return err
+	}
 	if err := m.ensureDefaultPasswordFile(); err != nil {
 		m.Note("default_password.txt: %v", err)
 	}
@@ -466,6 +474,23 @@ func (m *Manager) checkMetadata(version string) func([]byte) error {
 		}
 		return nil
 	}
+}
+
+// ensureVolumes creates the two persistent directories. The config one is made for the app's user (uid 1000 in the container,
+// the same number on disk because the mounts are idmapped): created root-owned, the app cannot write its house.json and never
+// starts. An existing directory keeps its owner, so the user's data is never touched.
+func (m *Manager) ensureVolumes() error {
+	if _, err := os.Stat(m.P.VolumeConfig()); os.IsNotExist(err) {
+		if err := os.MkdirAll(m.P.VolumeConfig(), 0o755); err != nil {
+			return err
+		}
+		if m.Chown {
+			if err := os.Chown(m.P.VolumeConfig(), 1000, 1000); err != nil {
+				return err
+			}
+		}
+	}
+	return os.MkdirAll(m.P.VolumeState(), 0o755)
 }
 
 // ensureDefaultPasswordFile mirrors scripts/set_pass: the default password goes to the config volume only while it is in use
@@ -614,5 +639,15 @@ func (m *Manager) StopRunning(ctx context.Context) error {
 	if v == "" {
 		return nil
 	}
+	m.mu.Lock()
+	m.halted = true
+	m.mu.Unlock()
 	return m.stop(ctx, v)
+}
+
+// Halted says the instance was stopped on purpose, so nothing should start it again.
+func (m *Manager) Halted() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.halted
 }

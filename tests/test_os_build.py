@@ -6,6 +6,7 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -185,3 +186,18 @@ def test_built_image_boots_in_qemu(built, mode):
   if p.returncode == 77:
     pytest.skip(p.stdout.strip())
   assert p.returncode == 0 and p.stdout.rstrip().endswith('PASS'), p.stdout
+
+
+# the updater against real LXC: opt in with AMPLIPI_UPDATER_LXC_IMAGE=<container image tarball> (root, lxc, go, about 25 minutes; the
+# script refuses to run outside a claude_sandbox container). It stands in for os/tests/updater-qemu on machines without /dev/kvm.
+
+
+def test_updater_against_real_lxc():
+  image = os.environ.get('AMPLIPI_UPDATER_LXC_IMAGE')
+  if not image:
+    pytest.skip('set AMPLIPI_UPDATER_LXC_IMAGE to a container image tarball (container/build) to run the updater against real LXC')
+  sudo = [] if os.geteuid() == 0 else ['sudo', '-n', 'env', f'PATH={os.environ["PATH"]}']
+  p = run(*sudo, sys.executable, OS / 'tests/updater-lxc', image, timeout=3600)
+  if p.returncode == 77:
+    pytest.skip(p.stdout.strip())
+  assert p.returncode == 0 and p.stdout.rstrip().endswith('PASS'), p.stdout[-3000:]

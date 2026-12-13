@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/studcavity/AmpliPi/os/updater/sig"
 	"github.com/studcavity/AmpliPi/os/updater/state"
@@ -72,6 +73,10 @@ type Fetcher struct {
 	OSVersion string
 	// FreeSpace returns the free bytes of the data partition.
 	FreeSpace func(dir string) (uint64, error)
+
+	// mu makes fetches one at a time: the check loop and an API call must not write the same .part file or replace a verified
+	// download that an install is about to open.
+	mu sync.Mutex
 }
 
 const (
@@ -240,6 +245,8 @@ var rotationPubRe = regexp.MustCompile(`^release-mldsa87-[0-9a-f]{8}\.pub$`)
 // Fetch downloads and verifies one container release. Possible outcomes: a VerifiedFile; *NeedsOSError (nothing downloaded);
 // *UnverifiedError (the image is held apart); or another error (a failed check deletes the files).
 func (f *Fetcher) Fetch(ctx context.Context, rel Release) (VerifiedFile, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	asset := AssetName(rel.Tag, f.Arch)
 	sums, err := f.small(ctx, rel.Assets["SHA256SUMS"])
 	if err != nil {

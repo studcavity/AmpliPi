@@ -2,6 +2,7 @@ package container
 
 import (
 	"archive/tar"
+	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -25,6 +26,9 @@ type UnpackOptions struct {
 	Metadata func(raw []byte) error
 }
 
+// openImage opens the image file (a variable so a test can count the reads).
+var openImage = func(path string) (io.ReadCloser, error) { return os.Open(path) }
+
 // ErrUnsafe marks a tar entry that was refused.
 var ErrUnsafe = errors.New("unsafe tar entry")
 
@@ -41,12 +45,12 @@ func Unpack(v release.VerifiedFile, dest string, opts UnpackOptions) error {
 	if v.Path() == "" {
 		return errors.New("refusing to unpack: not a verified file")
 	}
-	f, err := os.Open(v.Path())
+	f, err := openImage(v.Path())
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	xr, err := xz.NewReader(f)
+	xr, err := xz.NewReader(bufio.NewReaderSize(f, 1<<20)) // the xz reader reads its input a byte at a time: unbuffered, that is one syscall per byte
 	if err != nil {
 		return err
 	}
@@ -187,7 +191,16 @@ func (u *unpacker) entry(h *tar.Header, rel string, r io.Reader) error {
 			return err
 		}
 		defer unix.Close(pfd)
-		if err := unix.Mkdirat(pfd, name, 0o700); err != nil && err != unix.EEXIST {
+		if err := unix.Mkdirat(pfd, name, 0o700); err == unix.EEXIST {
+			// an earlier entry made this a symlink or file: chmod in finishDirs would follow the link out of the tree
+			var st unix.Stat_t
+			if err := unix.Fstatat(pfd, name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+				return err
+			}
+			if st.Mode&unix.S_IFMT != unix.S_IFDIR {
+				return fmt.Errorf("%w: directory over a non-directory", ErrUnsafe)
+			}
+		} else if err != nil {
 			return err
 		}
 		u.dirs[strings.TrimSuffix(rel, "/")] = h
@@ -209,10 +222,7 @@ func (u *unpacker) entry(h *tar.Header, rel string, r io.Reader) error {
 			out.Close()
 			return err
 		}
-		if err := out.Sync(); err != nil {
-			out.Close()
-			return err
-		}
+		// no fsync per file: Manager.unpackInstance syncs the whole tree once (syncfs) before the rename
 		if err := out.Close(); err != nil {
 			return err
 		}

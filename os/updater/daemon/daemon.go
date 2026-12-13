@@ -84,7 +84,6 @@ type Daemon struct {
 	lastCheck time.Time
 	available string
 	needsOS   string
-	held      []release.Held
 	skipped   map[string]string
 	noImage   bool
 	pwReport  auth.Report
@@ -141,7 +140,6 @@ func New(cfg Config) (*Daemon, error) {
 	if cfg.Node != nil {
 		d.M.Node = cfg.Node
 	}
-	d.held = release.ListHeld(cfg.Paths.Downloads())
 	d.Mon = &container.Monitor{M: d.M}
 	d.Syncer = &auth.Syncer{Store: d.Auth, Host: auth.HostSide(cfg.R, "/etc/shadow"), Container: d.M.ContainerSide}
 	d.Verifier = &auth.Verifier{Clients: d.Clients, Nonces: auth.NewNonceCache(cfg.Now), Now: cfg.Now,
@@ -318,7 +316,7 @@ func (d *Daemon) Status(ctx context.Context) map[string]any {
 			"no_working_image": d.noImage,
 		},
 		"needs_os":             d.needsOS,
-		"unverified_available": versionsOf(d.held),
+		"unverified_available": versionsOf(d.Held()),
 		"last_check":           d.lastCheck,
 		"error":                d.lastErr,
 		"operation":            d.op,

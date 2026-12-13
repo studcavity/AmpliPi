@@ -15,6 +15,8 @@
   * Each release now carries `amplipi-<version>-amd64.tar.xz` and `-arm64.tar.xz` production container images, an `amplipi-<version>-container.json` manifest and a `SHA256SUMS` signed with ML-DSA-87 (`SHA256SUMS.sig`); a release without the signing key fails instead of publishing unsigned
 * Security
   * `/api/reboot`, `/api/shutdown` and `/api/restart` reach the host updater with RFC 9421 signatures (ML-DSA-87, SHA-512 content digest, nonce); the updater's other endpoints need signatures from enrolled keys; new pins `cryptography` and `http-message-signatures`
+* Testing
+  * New opt-in `os/tests/updater-lxc` (`AMPLIPI_UPDATER_LXC_IMAGE=<container image> pytest tests/test_os_build.py`) runs the real `amplipi-updater` against real LXC and a local signed release server: first install, refusal of a tampered or untrusted-key image, install-time rollback and monitor rollback. It stands in for the unwritten QEMU test; the container is privileged and gets a static address
 * Developing
   * Added the Go module `os/updater` with `amplipi-sign` (ML-DSA-87 key generation, signing, verification and key endorsement) and the trusted keys directory `os/keys`; a pull request that touches the app builds and smoke-tests the x86_64 container image
   * Added `container/build`, which builds production and `--debug` AmpliPi container images (a Debian bookworm rootfs from a pinned `snapshot.debian.org` timestamp, set up by `container/setup` in an LXC build container, smoke-tested through `/healthcheck`); nothing installs them yet

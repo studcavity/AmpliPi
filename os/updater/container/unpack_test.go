@@ -107,6 +107,19 @@ func TestUnpackSymlinkNotFollowedForFiles(t *testing.T) {
 	}
 }
 
+func TestUnpackDirectoryOverSymlinkIsRefused(t *testing.T) {
+	// a directory entry for a name that is already a symlink must not chmod the link's target
+	victim := t.TempDir()
+	os.Chmod(victim, 0o700)
+	_, err := unpackTo(t, UnpackOptions{}, meta("1.2.3", "amd64"), dir("rootfs", 0o755), link("rootfs/a", victim), dir("rootfs/a", 0o777))
+	if err == nil {
+		t.Fatal("accepted")
+	}
+	if fi, _ := os.Stat(victim); fi.Mode().Perm() != 0o700 {
+		t.Fatalf("the target of the symlink was chmodded to %v", fi.Mode().Perm())
+	}
+}
+
 func TestUnpackMetadataAndZeroValue(t *testing.T) {
 	if _, err := unpackTo(t, UnpackOptions{Metadata: func([]byte) error { return errors.New("no") }}, meta("1.2.3", "amd64")); err == nil {
 		t.Fatal("metadata check ignored")

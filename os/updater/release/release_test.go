@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -46,6 +47,8 @@ type fixture struct {
 	rel     Release
 	ranges  int
 	imgHits int
+	mu      sync.Mutex    // guards the counters
+	delay   time.Duration // slows the image down, so concurrent fetches overlap
 }
 
 func newFixture(t *testing.T, tag string, signWith signer, trusted ...signer) *fixture {
@@ -73,10 +76,13 @@ func (fx *fixture) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasSuffix(r.URL.Path, ".tar.xz") {
+		fx.mu.Lock()
 		fx.imgHits++
 		if r.Header.Get("Range") != "" {
 			fx.ranges++
 		}
+		fx.mu.Unlock()
+		time.Sleep(fx.delay)
 	}
 	http.ServeContent(w, r, "", time.Time{}, strings.NewReader(string(b)))
 }
@@ -401,5 +407,28 @@ func TestSources(t *testing.T) {
 	src, _ = NewSource(state.Source{Type: "index", URL: srv.URL + "/idx/"}, "1", srv.Client(), "")
 	if rels, err := src.List(context.Background()); err != nil || len(rels) != 1 || rels[0].Tag != "3.0.0" {
 		t.Fatalf("%v %v", rels, err)
+	}
+}
+
+// two fetches of one release (the check loop and an API call) must not write the same download at once
+func TestConcurrentFetchesDownloadOnce(t *testing.T) {
+	k := newSigner(t)
+	fx := newFixture(t, "1.2.3", k, k)
+	fx.delay = 300 * time.Millisecond
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := fx.f.Fetch(context.Background(), fx.rel); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	fx.mu.Lock()
+	defer fx.mu.Unlock()
+	if fx.imgHits != 1 {
+		t.Fatalf("the image was requested %d times", fx.imgHits)
 	}
 }

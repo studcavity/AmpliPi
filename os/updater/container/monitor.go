@@ -46,9 +46,10 @@ func (mo *Monitor) Tick(ctx context.Context) {
 	m.Op.Lock()
 	defer m.Op.Unlock()
 	version, _, _ := m.Running()
-	if version == "" {
-		return // nothing started yet (first install pending) or stopped on purpose
+	if version == "" && (m.St.Get().Installed == "" || m.Halted()) {
+		return // nothing installed yet (first install pending) or stopped on purpose
 	}
+	// otherwise a start that failed before lxc-start (no host address, a write error) counts as failures, so it is retried
 	err := m.Healthy(ctx)
 	if err == nil {
 		mo.failures, mo.Failing, mo.LastError = 0, false, ""

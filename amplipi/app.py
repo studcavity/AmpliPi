@@ -42,6 +42,9 @@ import asyncio
 import json
 import time
 import shutil
+import re
+import configparser
+import subprocess
 import threading
 from concurrent.futures import ThreadPoolExecutor, Future, TimeoutError as FutureTimeout
 import yaml
@@ -61,7 +64,8 @@ from sse_starlette.sse import EventSourceResponse
 # amplipi
 from amplipi import utils, models, defaults
 from amplipi.ctrl import Api, ApiResponse, ApiCode  # we don't import ctrl here to avoid naming ambiguity with a ctrl variable
-from amplipi.auth import CookieOrParamAPIKey, router as auth_router, NotAuthenticatedException, not_authenticated_exception_handler
+from amplipi.auth import CookieOrParamAPIKey, router as auth_router, NotAuthenticatedException, not_authenticated_exception_handler, \
+  set_password_hash, unset_password_hash, create_access_key
 
 # start in the web directory
 TEMPLATE_DIR = os.path.abspath('web/templates')
@@ -228,11 +232,17 @@ def shutdown():
   Popen('sleep 1 && sudo systemctl poweroff', shell=True)
 
 
+def lms_installed() -> bool:
+  """ Is the Lyrion Music Server systemd unit installed? """
+  return any(os.path.exists(f'{d}/lyrionmusicserver.service') for d in ('/lib/systemd/system', '/usr/lib/systemd/system', '/etc/systemd/system'))
+
+
 @api.post(
   '/api/lms_mode', tags=['config'],
   response_class=Response,
   responses={
-    200: {}
+    200: {},
+    409: {}
   }
 )
 def lms_mode(ctrl: Api = Depends(get_ctrl)):
@@ -248,6 +258,8 @@ def lms_mode(ctrl: Api = Depends(get_ctrl)):
     Popen('sudo systemctl disable lyrionmusicserver', shell=True)
     new_config = models.Status(**defaults.default_config(is_streamer=ctrl.is_streamer, lms_mode=False))
   else:
+    if not lms_installed():
+      raise HTTPException(409, 'Lyrion Music Server is not installed (container images leave it out unless built with --with-lms)')
     logging.info("turning LMS mode on...")
     pathlib.Path(defaults.USER_CONFIG_DIR, "lms_mode").touch()
     Popen('sudo systemctl start lyrionmusicserver', shell=True)
@@ -638,6 +650,205 @@ def play_media(media: models.PlayMedia, ctrl: Api = Depends(get_ctrl)) -> models
 def get_info(ctrl: Api = Depends(get_ctrl)) -> models.Info:
   """ Get additional information """
   return code_response(ctrl, ctrl.get_info())
+
+
+# Admin settings, moved here from the old updater (amplipi/updater/asgi.py, deleted in step 10)
+
+LOGGING_INI = '/var/log/logging.ini'
+JOURNALD_CONF = '/etc/systemd/journald.conf'
+
+
+def validate_logging_ini():
+  """Fallback in case the ini file or any individual header doesn't exist, set to default settings. Only really comes up during tests."""
+  tmp = '/tmp/logging.ini.tmp'
+  ini = LOGGING_INI
+  conf = configparser.ConfigParser(strict=False, allow_no_value=True)
+
+  with open(tmp, "+w", encoding="utf-8") as file:
+    if os.path.exists(ini):
+      conf.read(ini)
+    else:
+      conf.read(file)
+
+    if not conf.has_section("logging"):
+      conf.add_section("logging")
+
+    if not conf.has_option("logging", "auto_off_delay"):
+      conf.set("logging", "auto_off_delay", "14")
+    auto_off_delay = conf.get("logging", "auto_off_delay", fallback="14")
+    if not auto_off_delay.isdigit() and bool(re.fullmatch(r'\d*\.\d+', auto_off_delay)):
+      # regex to check decimal state, this would lead to "123.45" and ".45" being true but not "123."
+      # Exclude anything that isdigit() as to not overwrite valid user settings
+      rounded = round(float(auto_off_delay)) if round(float(auto_off_delay)) > 0 else 1  # Avoid instances where it could be zero as to not set the "do not deactivate" setting
+      conf.set("logging", "auto_off_delay", str(rounded))
+    elif not auto_off_delay.isdigit():  # Cannot be merged with the first check in an OR case as valid regex catches would be intercepted by that
+      conf.set("logging", "auto_off_delay", "14")
+    conf.write(file)
+
+  subprocess.run(['sudo', 'mv', tmp, ini], check=True)
+
+
+def validate_journald_conf():
+  """Fallback in case the config file or any individual header doesn't exist, set to default settings"""
+  tmp = '/tmp/journald.conf.tmp'
+  conf = JOURNALD_CONF
+  confparse = configparser.ConfigParser(strict=False, allow_no_value=True)
+
+  with open(tmp, "+w", encoding="utf-8") as file:
+    if os.path.exists(conf):
+      confparse.read(conf)
+    else:
+      confparse.read(file)
+
+    if not confparse.has_section("Journal"):
+      confparse.add_section("Journal")
+
+    if not confparse.has_option("Journal", "Storage") or confparse.get("Journal", "Storage") not in ("volatile", "persistent"):
+      # While volatile is the system's default, having that value either not exist or be invalid points to there being a system error that caused it to get that way
+      # Set to persistent just in case
+      confparse.set("Journal", "Storage", "persistent")
+
+    # Set everything else to default while preserving user settings
+    if not confparse.has_option("Journal", "SyncIntervalSec"):
+      confparse.set('Journal', 'SyncIntervalSec', '30s')
+    if not confparse.has_option("Journal", "SystemMaxUse"):
+      confparse.set('Journal', 'SystemMaxUse', '64M')
+    if not confparse.has_option("Journal", "RuntimeMaxUse"):
+      confparse.set('Journal', 'RuntimeMaxUse', '64M')
+    if not confparse.has_option("Journal", "ForwardToConsole"):
+      confparse.set('Journal', 'ForwardToConsole', 'no')
+    if not confparse.has_option("Journal", "ForwardToWall"):
+      confparse.set('Journal', 'ForwardToWall', 'no')
+
+    confparse.write(file)
+  subprocess.run(['sudo', 'mv', tmp, conf], check=True)
+
+
+@api.get("/api/settings/persist_logs", tags=['config'])
+def get_log_persist_state() -> models.PersistLogs:
+  """
+  Checks /etc/systemd/journald.conf to find if the current storage setting is persistent and returns a bool
+  Note that returning false doesn't necessarily mean that logs are set to volatile, and could just mean that the config file is missing the line being read
+  """
+  validate_journald_conf()
+  journalconf = configparser.ConfigParser(strict=False, allow_no_value=True)
+  journalconf.read(JOURNALD_CONF)
+
+  validate_logging_ini()
+  logconf = configparser.ConfigParser(strict=False, allow_no_value=True)
+  logconf.read(LOGGING_INI)
+
+  # Fallback set is the default value of the Storage variable under the Journal header of the conf file
+  # Used when the variable cannot be read but the file itself can (implying that the variable is missing, and should be set to a default)
+  return models.PersistLogs(persist_logs=journalconf.get("Journal", "Storage", fallback="volatile") == "persistent",
+                            auto_off_delay=logconf.get("logging", "auto_off_delay", fallback="14"))
+
+
+@api.post("/api/settings/persist_logs", tags=['config'], response_class=Response, responses={200: {}})
+def toggle_persist_logs(data: models.PersistLogs):
+  """Toggles the option within journald to save logs to memory or storage, and sets the length of time before that setting is reset to volatile"""
+  try:
+    # Just in case
+    validate_logging_ini()
+    validate_journald_conf()
+
+    state = get_log_persist_state()
+
+    if state.persist_logs != data.persist_logs:
+      journaltmp = '/tmp/journald.conf.tmp'
+      journal = configparser.ConfigParser(strict=False, allow_no_value=True)
+      journal.read(JOURNALD_CONF)
+
+      if not journal.has_section("Journal"):
+        journal.add_section('Journal')
+
+      # goal_value is true if you wish to turn persistent logging on and false if you wish to turn it off
+      journal.set('Journal', 'Storage', 'persistent' if data.persist_logs else 'volatile')
+
+      with open(journaltmp, 'w', encoding="utf-8") as conf_file:
+        journal.write(conf_file)
+
+      subprocess.run(['sudo', 'mv', journaltmp, JOURNALD_CONF], check=True)
+      subprocess.run(['sudo', 'systemctl', 'restart', 'systemd-journald'], check=True)
+      logger.info(f"persist_logs set to {data.persist_logs}")
+    else:
+      logger.info("persist_logs unchanged")
+
+    if state.auto_off_delay != data.auto_off_delay:
+      logtmp = '/tmp/logging.ini.tmp'
+      log = configparser.ConfigParser(strict=False, allow_no_value=True)
+      log.read(LOGGING_INI)
+      log.set('logging', 'auto_off_delay', f"{data.auto_off_delay}")  # Accept auto_off_delay as an int for type checking, parse to str for configParser validity
+      with open(logtmp, 'w', encoding='utf-8') as file:
+        log.write(file)
+      subprocess.run(['sudo', 'mv', logtmp, LOGGING_INI], check=True)
+      logger.info(f"auto_off_delay set to {data.auto_off_delay}")
+    else:
+      logger.info("auto_off_delay unchanged")
+  except Exception as exc:
+    logger.exception(str(exc))
+    return Response(status_code=500)
+
+
+@api.post('/api/admin/password', tags=['config'], response_class=Response, responses={200: {}})
+def set_admin_password(input: models.PasswordInput):
+  """ Sets the admin password and (re)sets its access key. An empty password removes the password. """
+  # At present, we don't support multiple human users, just an "admin".
+  # This field is potentially still used with API keys though, so it's worthwhile to distinguish
+  # (and also permits us forward-looking flexibility.)
+  username = "admin"
+  if len(input.password) == 0:
+    unset_password_hash(username)
+  else:
+    set_password_hash(username, input.password)
+    create_access_key(username)
+
+
+def _settings_file() -> pathlib.Path:
+  return pathlib.Path(defaults.USER_CONFIG_DIR, 'settings.json')
+
+
+def get_support_endpoint() -> str:
+  """ The configured support tunnel API endpoint, '' when unset """
+  try:
+    return models.SupportEndpoint(**json.loads(_settings_file().read_text(encoding='utf-8'))).support_api_endpoint
+  except (OSError, ValueError):
+    return ''
+
+
+@api.get('/api/settings/support_endpoint', tags=['config'])
+def get_support_endpoint_setting() -> models.SupportEndpoint:
+  """ Get the support tunnel API endpoint ('' when support requests are disabled) """
+  return models.SupportEndpoint(support_api_endpoint=get_support_endpoint())
+
+
+@api.post('/api/settings/support_endpoint', tags=['config'])
+def set_support_endpoint_setting(data: models.SupportEndpoint) -> models.SupportEndpoint:
+  """ Set the support tunnel API endpoint (https:// URL, or empty to disable support requests) """
+  path = _settings_file()
+  path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+  path.write_text(data.model_dump_json(), encoding='utf-8')
+  return data
+
+
+@api.post('/api/support', tags=['config'], response_class=Response, responses={200: {}, 409: {}})
+def request_support():
+  """ Creates a support tunnel request. Needs a support endpoint (POST /api/settings/support_endpoint). """
+  endpoint = get_support_endpoint()
+  if not endpoint:
+    raise HTTPException(409, 'no support endpoint is configured; enter one in Settings > Admin')
+  try:
+    out = subprocess.run(
+      '/opt/support_tunnel/venv/bin/python3 -m invoke request'.split(),
+      capture_output=True,
+      cwd='/opt/support_tunnel',
+      timeout=120,
+      check=True,
+      env={**os.environ, 'SUPPORT_TUNNEL_API': endpoint},  # the tunnel tool reads its API URL from this variable
+    )
+    return Response(content=f"{out.stdout.decode('utf')}", media_type="text/html")
+  except Exception as e:
+    return Response(content=f"failed to request tunnel: {e}", media_type="text/html")
 
 
 @app.get('/debug', tags=['status'])

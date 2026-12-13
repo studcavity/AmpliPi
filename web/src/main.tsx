@@ -63,6 +63,10 @@ export const router = createHashRouter([
                 path: "about",
                 element: <Settings openPage="about" />,
             },
+            {
+                path: "admin",
+                element: <Settings openPage="admin" />,
+            },
             // TODO: maybe redirect to update page. this is only accessable via URL
             // {
             //   path: 'updates',

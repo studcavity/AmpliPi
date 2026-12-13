@@ -562,6 +562,7 @@ class Api:
     self.status.info.latest_release = self._latest_release_cache.get(throttled)
     self.status.info.access_key = auth.get_access_key("admin") if auth.user_access_key_set("admin") else ""
     self.status.info.global_alerts = utils.load_alerts()
+    self.status.info.updater_url = utils.host_updater_url()
 
   def sync_stream_info(self) -> None:
     """Synchronize the stream list to the stream status"""

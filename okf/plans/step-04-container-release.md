@@ -23,7 +23,7 @@ Every AmpliPi release gains two assets, `amplipi-<version>-amd64.tar.xz` and `am
 
 * Depends on: step 03. Branch slug: `04-container-release`. Commit types: `feat:` for the signing tool, `ci:` for workflows.
 * **Touches `.github/`**: the sandbox launcher holds the PR until the maintainer confirms. Say so in the PR.
-* **Maintainer action required** before the first signed release: create the key and the `RELEASE_SIGNING_KEY` repo secret (commands below). The executor cannot do this; without the secret the release must fail, never publish unsigned.
+* **Maintainer action required** before the first signed release: create the key, the protected environment `release-signing` and its `RELEASE_SIGNING_KEY` secret (commands below). The executor cannot do this; without the secret the release must fail, never publish unsigned.
 
 # Read first
 
@@ -34,31 +34,42 @@ Every AmpliPi release gains two assets, `amplipi-<version>-amd64.tar.xz` and `am
 
 # Part A: the signing tool (`os/updater`)
 
-Create the Go module `os/updater` (module path `github.com/studcavity/AmpliPi/os/updater`, `go 1.27`; **verify** `crypto/mldsa` exists in that Go release with `go doc crypto/mldsa.MLDSA87`). No third-party dependencies.
+Create the Go module `os/updater` (module path `github.com/studcavity/AmpliPi/os/updater`, `go 1.27`; `crypto/mldsa` is new in Go 1.27, checked with Go 1.27.5 on 2026-12-13). No third-party dependencies.
 
 * Package `os/updater/sig`:
   * `func Verify(trusted [][]byte, message, signature []byte) error`: parses each trusted raw public key with `mldsa.NewPublicKey(mldsa.MLDSA87(), key)` and returns nil if any verifies the signature (pure ML-DSA, empty context: `opts` nil). Error otherwise, naming how many keys were tried.
   * `func LoadTrustedKeys(dir string) ([][]byte, error)`: reads every `*.pub` file (base64 of the raw public key, one line) in `dir`; an empty or missing directory is an error (never "trust nothing means accept everything").
   * `func Sign(seed, message []byte) ([]byte, error)` (CI only).
-  * `func PublicKeyPEM(raw []byte) ([]byte, error)`: SubjectPublicKeyInfo DER with algorithm OID `2.16.840.1.101.3.4.3.19` (id-ml-dsa-87, no parameters) wrapped in `-----BEGIN PUBLIC KEY-----`, for OpenSSL. Use `crypto/x509.MarshalPKIXPublicKey` if it supports ML-DSA keys in this Go release (**verify**); otherwise build it with `encoding/asn1`.
+  * `func PublicKeyPEM(raw []byte) ([]byte, error)`: SubjectPublicKeyInfo PEM (`-----BEGIN PUBLIC KEY-----`) for OpenSSL, from `crypto/x509.MarshalPKIXPublicKey` (checked on 2026-12-13: Go 1.27 marshals and parses ML-DSA-87 keys, and OpenSSL 3.5 accepts the result).
+  * Key rotation (maintainer decision, [plan review](review-2026-12-13.md) G5): `func EndorseKey(seed, newPub []byte) ([]byte, error)` and `func VerifyEndorsement(trusted [][]byte, newPub, sig []byte) error`. The signed message is the fixed prefix `amplipi-key-endorsement-v1\n` followed by the raw new public key, so an endorsement can never be mistaken for a signature over `SHA256SUMS` or the other way round.
 * Command `os/updater/cmd/amplipi-sign`:
   * `keygen --out-dir DIR`: writes `signing.seed` (base64 of the 32-byte seed, mode 0600), `release-mldsa87-<keyid>.pub` and `.pem`, where `<keyid>` is the first 8 hex digits of SHA-256 of the raw public key.
   * `sign --seed-file F FILE`: writes `FILE.sig` (raw signature bytes). Reads the seed from the file or, if `F` is `-`, from stdin; never from an argument (it would appear in process listings).
   * `verify --keys DIR FILE`: verifies `FILE.sig`; exit 0 or 1.
-* Unit tests (`go test ./...`): round trip; wrong key fails; one flipped bit in message or signature fails; empty key dir fails; PEM parses back. Interop test, skipped unless `openssl version` reports 3.5 or newer: `openssl pkeyutl -verify -pubin -inkey <pem> -rawin -in <file> -sigfile <file>.sig` accepts a Go signature, and Go accepts an OpenSSL signature made with `openssl genpkey -algorithm ML-DSA-87` (read the seed with `openssl pkey -text`, or skip this direction if the seed cannot be extracted, and say so).
-* `os/keys/`: commit the maintainer's `.pub` and `.pem` once they exist. Until then commit `os/keys/README.md` explaining how keys are made and rotated (add the new `.pub` next to the old one, release with the new key, remove the old one after every supported OS image trusts the new one).
+  * `endorse --seed-file F NEW.pub`: writes `NEW.pub.sig`, the old key's endorsement of the new key (seed handling as `sign`).
+* Unit tests (`go test ./...`): round trip; wrong key fails; one flipped bit in message or signature fails; empty key dir fails; PEM parses back; an endorsement verifies with the old key, fails with any other key, and is rejected by `Verify` as a signature over the same bytes without the prefix (domain separation). Interop test, skipped unless `openssl version` reports 3.5 or newer: `openssl pkeyutl -verify -pubin -inkey <pem> -rawin -in <file> -sigfile <file>.sig` accepts a Go signature, and Go verifies a signature made with `openssl genpkey -algorithm ML-DSA-87` / `openssl pkeyutl -sign -rawin` using the PEM public key (both directions passed by hand on 2026-12-13).
+* `os/keys/`: commit the maintainer's `.pub` and `.pem` once they exist. Until then commit `os/keys/README.md` explaining how keys are made and rotated: generate the new key on a trusted machine; `endorse` it with the old one; from the rotation release on, sign with the new key and attach `release-mldsa87-<newid>.pub` and its `.pub.sig` to **every** container and OS release for at least 12 months; add the new `.pub` to `os/keys/` at once and remove the old one only after 12 months of OS releases have shipped with both. Units that never apply OS updates (the default is `download`) keep trusting new releases through the endorsement (step 07).
 
 # Part B: workflows
 
 1. **New reusable workflow `.github/workflows/container.yml`** (`workflow_call` input `source-artifact` optional; plus `pull_request` on paths `amplipi/**`, `container/**`, `requirements*.txt`, `web/**`, `bin/**`, `.github/workflows/container.yml`). Matrix `{arch: amd64, runner: ubuntu-latest}`, `{arch: arm64, runner: ubuntu-24.04-arm}`; on `pull_request` run amd64 only. Steps: install Incus (from the Ubuntu archive if its version is 6.0 or newer, else the Zabbly repo; **verify** on the runner image), `sudo incus admin init --minimal`, add the runner user to `incus-admin`; Docker on GitHub runners sets the iptables `FORWARD` policy to `DROP`, which blocks container networking, so allow forwarding for `incusbr0` (**verify** the fix: container must reach the internet). Get the source: the release tarball artifact when called by the release, else build `web/dist` (pnpm, as `release.yml` does) and the binaries (download `bins-x64` from a `bins.yml` call). Run `container/build --arch <arch>`; upload `amplipi-*.tar.xz` as artifact `container-<arch>`.
 2. **`.github/workflows/go.yml`**: on `pull_request` for `os/updater/**`: `go vet ./...`, `go test ./...`, `gofmt -l` must be empty.
-3. **`release.yml`**: add job `containers` (`needs: [plan, prepare]`, calls `container.yml` with the release tarball). `publish` gains `needs: containers`, downloads both `container-*` artifacts into `/tmp/release/assets`, then (re)creates `SHA256SUMS` over every asset, signs it (`go run ./os/updater/cmd/amplipi-sign sign --seed-file - SHA256SUMS` with the secret on stdin) and verifies it against `os/keys` before attesting and creating the release. If `RELEASE_SIGNING_KEY` is empty the job fails with a clear message. The release keeps `--latest` (container images belong to app releases; OS releases in step 10 must not take `latest`).
+3. **`release.yml`**: add job `containers` (`needs: [plan, prepare]`, calls `container.yml` with the release tarball). `publish` gains `needs: containers`, downloads both `container-*` artifacts into `/tmp/release/assets`, then (re)creates `SHA256SUMS` over every asset, signs it (`go run ./os/updater/cmd/amplipi-sign sign --seed-file - SHA256SUMS` with the secret on stdin; the signing job declares `environment: release-signing`, the only place the secret exists) and verifies it against `os/keys` before attesting and creating the release. If `RELEASE_SIGNING_KEY` is empty the job fails with a clear message. During a key rotation it also copies the endorsed key files listed in `os/keys/endorsements/` (if any) into the assets before `SHA256SUMS` is written. The release keeps `--latest` (container images belong to app releases; OS releases in step 10 must not take `latest`).
+4. **Container manifest.** `publish` writes `amplipi-<version>-container.json` (`{"version", "min_os_version", "base_fingerprint"}`, read from the image properties step 03 sets) into the assets before `SHA256SUMS` is written, so it is covered by the signature. The updater reads this small file before downloading an image (step 07).
 
 # Maintainer commands (put them in the PR description)
 
 ```sh
 go run ./os/updater/cmd/amplipi-sign keygen --out-dir ~/amplipi-release-key   # on a trusted machine
-gh secret set RELEASE_SIGNING_KEY --repo studcavity/AmpliPi < ~/amplipi-release-key/signing.seed
+# protected environment, deployable only from main and release tags (no required reviewer for now:
+# main is protected and outside contributions are off; add a reviewer later in Settings > Environments).
+# The executor checks these REST calls against GitHub's environments API docs before putting them in the PR;
+# step 10 adds an os/* tag policy.
+gh api -X PUT repos/studcavity/AmpliPi/environments/release-signing \
+  -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'
+gh api -X POST repos/studcavity/AmpliPi/environments/release-signing/deployment-branch-policies -f name=main -f type=branch
+gh api -X POST repos/studcavity/AmpliPi/environments/release-signing/deployment-branch-policies -f name='*.*.*' -f type=tag
+gh secret set RELEASE_SIGNING_KEY --repo studcavity/AmpliPi --env release-signing < ~/amplipi-release-key/signing.seed
 cp ~/amplipi-release-key/release-mldsa87-*.pub ~/amplipi-release-key/release-mldsa87-*.pem os/keys/
 # keep signing.seed offline as the backup; it is the only copy outside GitHub
 ```
@@ -82,7 +93,9 @@ sha256sum -c --ignore-missing SHA256SUMS
 
 - [ ] `amplipi-sign` keygen/sign/verify work, with unit tests; OpenSSL interop tested or the reason it was not is stated.
 - [ ] A PR touching `amplipi/` builds and smoke-tests the amd64 image.
-- [ ] A release run produces both arch images, a `SHA256SUMS` covering all assets, and `SHA256SUMS.sig` that verifies against `os/keys`; it fails without the secret.
+- [ ] A release run produces both arch images, the container manifest, a `SHA256SUMS` covering all assets, and `SHA256SUMS.sig` that verifies against `os/keys`; it fails without the secret.
+- [ ] The signing key exists only as a `release-signing` environment secret, used only by the publish job.
+- [ ] `endorse` and `VerifyEndorsement` work, with domain-separation tests; `os/keys/README.md` describes the 12-month rotation overlap.
 
 # Out of scope
 

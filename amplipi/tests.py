@@ -31,7 +31,7 @@ class Client:
 
   def load_config(self, cfg: models.Status) -> Optional[models.Status]:
     """ Load a configuration """
-    resp = requests.post(f'{self.url}/load', json=cfg.dict(), timeout=self.DEFAULT_TIMEOUT)
+    resp = requests.post(f'{self.url}/load', json=cfg.model_dump(), timeout=self.DEFAULT_TIMEOUT)
     if resp.ok:
       return models.Status(**resp.json())
     return None
@@ -43,7 +43,7 @@ class Client:
 
   def create_preset(self, pst: models.Preset) -> bool:
     """ Create a new preset configuration """
-    resp = requests.post(f'{self.url}/preset', json=pst.dict(), timeout=self.DEFAULT_TIMEOUT)
+    resp = requests.post(f'{self.url}/preset', json=pst.model_dump(), timeout=self.DEFAULT_TIMEOUT)
     return resp.ok
 
   def get_status(self) -> Optional[models.Status]:
@@ -55,7 +55,7 @@ class Client:
 
   def announce(self, announcement: models.Announcement) -> bool:
     """ Announce something """
-    return requests.post(f'{self.url}/announce', json=announcement.dict(), timeout=self.ANNOUCE_TIMEOUT).ok
+    return requests.post(f'{self.url}/announce', json=announcement.model_dump(), timeout=self.ANNOUCE_TIMEOUT).ok
 
   def available(self) -> bool:
     """ Check connection """

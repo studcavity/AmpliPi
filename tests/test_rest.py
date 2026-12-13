@@ -252,10 +252,10 @@ def test_load_og_config(client):
 
 def test_load_null_config(client):
   """ Load with the basic default configuration """
-  rv = client.post('/api/load', json=amplipi.models.Status().dict())
+  rv = client.post('/api/load', json=amplipi.models.Status().model_dump())
   assert rv.status_code == HTTPStatus.OK
   if rv.status_code == HTTPStatus.OK:
-    check_config(amplipi.models.Status().dict(), rv.json())
+    check_config(amplipi.models.Status().model_dump(), rv.json())
 
 
 def test_load_stream_missing_config(client):
@@ -263,7 +263,7 @@ def test_load_stream_missing_config(client):
     This will happend when a version does not support a specific stream type
   """
   # create a config with an unloadable stream
-  unsupported_stream_cfg = amplipi.models.Status().dict()
+  unsupported_stream_cfg = amplipi.models.Status().model_dump()
   unsupported_stream_cfg['sources'][0]['input'] = 'stream=2000'
   unsupported_stream_cfg['streams'] = [
     {"id": 2000, 'name': 'Unsupported stream', "type": "unsupported-type"}
@@ -273,7 +273,7 @@ def test_load_stream_missing_config(client):
   if rv.status_code == HTTPStatus.OK:
     # config should be loaded without unsupported stream and source input should be set to ''
     status = rv.json()
-    check_config(amplipi.models.Status().dict(), rv.json())
+    check_config(amplipi.models.Status().model_dump(), rv.json())
     assert status['sources'][0]['input'] == ''
 
 
@@ -311,7 +311,7 @@ def test_load_multi_config(client):
     assert multi_stream_cfg['streams'][5]['id'] == AP_STREAM_ID, f"Test config expects a stream with id={AP_STREAM_ID}"
     assert multi_stream_cfg['streams'][6]['id'] == P_STREAM_ID, f"Test config expects a stream with id={P_STREAM_ID}"
   # create a simple config with a single stream connected, with metadata representing raw config load
-  single_stream_cfg = amplipi.models.Status().dict()
+  single_stream_cfg = amplipi.models.Status().model_dump()
   single_stream_cfg['sources'][0] = {
     "id": 0,
     "name": "Input 1",
@@ -339,7 +339,7 @@ def test_load_multi_config(client):
      "url": "http://ice6.somafm.com/groovesalad-32-aac", "logo": "https://somafm.com/img3/groovesalad-400.jpg"}
   ]
   # create a barebones config with no streams
-  bare_cfg = deepcopy(amplipi.models.Status().dict())
+  bare_cfg = deepcopy(amplipi.models.Status().model_dump())
   # load a barebones config
   rv = client.post('/api/load', json=bare_cfg)
   assert rv.status_code == HTTPStatus.OK

@@ -198,9 +198,9 @@ class Source(Base):
 
   def as_update(self) -> 'SourceUpdate':
     """ Convert to SourceUpdate """
-    update = self.dict()
+    update = self.model_dump()
     update.pop('id')
-    return SourceUpdate.parse_obj(update)
+    return SourceUpdate.model_validate(update)
 
   model_config = ConfigDict(json_schema_extra={
       'x_examples': {
@@ -320,9 +320,9 @@ class SourceUpdateWithId(SourceUpdate):
 
   def as_update(self) -> SourceUpdate:
     """ Convert to SourceUpdate """
-    update = self.dict()
+    update = self.model_dump()
     update.pop('id')
-    return SourceUpdate.parse_obj(update)
+    return SourceUpdate.model_validate(update)
 
 
 class Zone(Base):
@@ -338,9 +338,9 @@ class Zone(Base):
 
   def as_update(self) -> 'ZoneUpdate':
     """ Convert to ZoneUpdate """
-    update = self.dict()
+    update = self.model_dump()
     update.pop('id')
-    return ZoneUpdate.parse_obj(update)
+    return ZoneUpdate.model_validate(update)
 
   model_config = ConfigDict(json_schema_extra={
       'x_examples': {
@@ -436,9 +436,9 @@ class ZoneUpdateWithId(ZoneUpdate):
 
   def as_update(self) -> ZoneUpdate:
     """ Convert to ZoneUpdate """
-    update = self.dict()
+    update = self.model_dump()
     update.pop('id')
-    return ZoneUpdate.parse_obj(update)
+    return ZoneUpdate.model_validate(update)
 
 
 class MultiZoneUpdate(BaseModel):
@@ -490,9 +490,9 @@ class Group(Base):
 
   def as_update(self) -> 'GroupUpdate':
     """ Convert to GroupUpdate """
-    update = self.dict()
+    update = self.model_dump()
     update.pop('id')
-    return GroupUpdate.parse_obj(update)
+    return GroupUpdate.model_validate(update)
 
   model_config = ConfigDict(json_schema_extra={
       'creation_examples': {
@@ -583,9 +583,9 @@ class GroupUpdateWithId(GroupUpdate):
 
   def as_update(self) -> GroupUpdate:
     """ Convert to GroupUpdate """
-    update = self.dict()
+    update = self.model_dump()
     update.pop('id')
-    return GroupUpdate.parse_obj(update)
+    return GroupUpdate.model_validate(update)
 
 
 class Stream(Base):
@@ -785,7 +785,7 @@ class Stream(Base):
 @lru_cache(1)
 def optional_stream_fields() -> Set:
   """ Extra fields that can be preset in a stream """
-  model = Stream(id=0, name='', type='fake').dict()
+  model = Stream(id=0, name='', type='fake').model_dump()
   return {k for k, v in model.items() if v is None}
 
 

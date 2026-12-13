@@ -57,7 +57,7 @@ def test_old_config_loads(config: Path):
   assert radio and radio <= {s.name for s in status.streams}
   # the config is saved back in the current format, so a second load must also work
   api.save()
-  amplipi.models.Status.parse_file(api.config_file)
+  amplipi.models.Status.model_validate_json(Path(api.config_file).read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize('config', CONFIGS, ids=lambda c: c.stem)
@@ -119,7 +119,7 @@ def test_migrate_fixes_sources():
 def test_migrate_without_sources_or_streams_leaves_them_to_the_model_defaults():
   migrated = amplipi.migrations.migrate(old_config(sources=None, streams=None))
   assert 'sources' not in migrated and 'streams' not in migrated
-  amplipi.models.Status.parse_obj(migrated)
+  amplipi.models.Status.model_validate(migrated)
 
 
 def test_api_load_upload_without_version_is_migrated():
@@ -127,7 +127,7 @@ def test_api_load_upload_without_version_is_migrated():
   tmp = tempfile.mkdtemp()
   settings = amplipi.models.AppSettings(config_file=os.path.join(tmp, 'house.json'), mock_ctrl=True, mock_streams=True)
   api = amplipi.ctrl.Api(settings)
-  old = amplipi.models.Status.parse_obj(old_config(streams=[], sources=[{'id': 0, 'name': 'TV'}]))
+  old = amplipi.models.Status.model_validate(old_config(streams=[], sources=[{'id': 0, 'name': 'TV'}]))
   api.reinit(settings, config=old)
   state = api.get_state()
   assert state.version == amplipi.models.CONFIG_VERSION

@@ -196,8 +196,8 @@ class Api:
     migrated_from: Optional[int] = None  # old config version, if the loaded config was upgraded
     if config:
       # an uploaded config may be from an old release: its version defaults to 1 when it was left out
-      raw = json.loads(config.json(exclude_none=True))
-      self.status = models.Status.parse_obj(migrations.migrate(raw))
+      raw = json.loads(config.model_dump_json(exclude_none=True))
+      self.status = models.Status.model_validate(migrations.migrate(raw))
       loaded_config = True
     else:
       # try to load the config file or its backup
@@ -208,7 +208,7 @@ class Api:
           if os.path.exists(cfg_path):
             with open(cfg_path, encoding='utf-8') as cfg_file:
               raw = json.load(cfg_file)
-            self.status = models.Status.parse_obj(migrations.migrate(raw))
+            self.status = models.Status.model_validate(migrations.migrate(raw))
             loaded_config = True
             if raw.get('version', 1) < self.status.version:
               migrated_from = raw.get('version', 1)
@@ -255,7 +255,7 @@ class Api:
       if len(errors) > 0:
         logger.error(errors[0])
       default_config = defaults.default_config(is_streamer=self.is_streamer, lms_mode=self.lms_mode)
-      self.status = models.Status.parse_obj(default_config)
+      self.status = models.Status.model_validate(default_config)
       self.save()
 
     # populate system info
@@ -923,7 +923,7 @@ class Api:
       all_zids = utils.zones_from_all(self.status, multi_update.zones, multi_update.groups)
       # update each of the zones
       for zid in all_zids:
-        zupdate = multi_update.update.copy()  # we potentially need to make changes to the underlying update
+        zupdate = multi_update.update.model_copy()  # we potentially need to make changes to the underlying update
         if zupdate.name:
           # ensure all zones don't get named the same
           zupdate.name = f'{zupdate.name} {zid+1}'
@@ -1096,7 +1096,7 @@ class Api:
     except Exception as exc:
       return ApiResponse.error(f'Unable to get stream {sid}: {exc}')
     try:
-      changes = update.dict(exclude_none=True)
+      changes = update.model_dump(exclude_none=True)
       stream.reconfig(**changes)
       self.sync_stream_info()
       return ApiResponse.ok()
@@ -1211,7 +1211,7 @@ class Api:
   def set_preset(self, pid: int, update: models.PresetUpdate) -> ApiResponse:
     """ Reconfigure a preset """
     i, preset = utils.find(self.status.presets, pid)
-    changes = update.dict(exclude_none=True)
+    changes = update.model_dump(exclude_none=True)
     if i is None:
       return ApiResponse.error('Unable to find preset to redefine')
 

@@ -67,7 +67,7 @@ def build_stream(stream: models.Stream, mock: bool = False, validate: bool = Tru
 
   we are waiting on Pydantic's implemenatation of discriminators to fully integrate streams into our model definitions
   """
-  args = stream.dict(exclude_none=True)
+  args = stream.model_dump(exclude_none=True)
   name: str = args.pop('name')
   disabled = args.pop('disabled', False)
   if stream.type == 'rca':

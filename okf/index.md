@@ -16,3 +16,4 @@ Start with the [system overview](overview/amplipi-system.md). Written against up
 * [Hardware and firmware](hardware/index.md) - Units, boards, preamp firmware and I2C.
 * [Operations, process and UI](operations/index.md) - Releases, logging, alerts, web app, development, integrations and known issues.
 * [History and rationale](history/index.md) - Release timeline and design decisions.
+* [Step specifications](plans/index.md) - Detailed, executable specifications for each step of the OS and container plan.

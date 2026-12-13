@@ -22,8 +22,7 @@ jobs:
       run: |
         cd bin/${{ matrix.arch }}
         file *
-        if [ "${{ matrix.arch }}" = arm64 ]; then want="find_lms_server"
-        else want="find_lms_server go-librespot pianobar shairport-sync shairport-sync-ap2"; fi
+        want="find_lms_server go-librespot pianobar shairport-sync shairport-sync-ap2"
         [ "$(ls | xargs)" = "$(printf '%s\n' $want | sort | xargs)" ]
     - uses: actions/upload-artifact@v4
       with:

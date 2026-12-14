@@ -1,0 +1,3 @@
+# Alpine LTS kernel (boots as a UEFI unified kernel image) and the tool the updater uses for BootNext/BootOrder
+linux-lts
+efibootmgr

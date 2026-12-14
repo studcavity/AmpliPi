@@ -105,6 +105,46 @@ paths:
                 debug: null
                 environment: null
                 version: null
+  /healthcheck:
+    get:
+      tags:
+      - status
+      summary: Healthcheck
+      description: 'Unauthenticated health report used by the host''s updater: 200
+        when all critical checks pass, 503 otherwise. Writes nothing.'
+      operationId: healthcheck_healthcheck_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthCheck'
+              examples:
+              - checks:
+                  config:
+                    critical: true
+                    detail: ''
+                    ok: true
+                  controller:
+                    critical: true
+                    detail: ''
+                    ok: true
+                  hardware:
+                    critical: true
+                    detail: not expected
+                    ok: true
+                  preamps:
+                    critical: false
+                    detail: last I2C success 12s ago
+                    ok: true
+                  streams:
+                    critical: false
+                    detail: ''
+                    ok: true
+                status: ok
+                uptime_s: 1234.5
+                version: 2.3.0
   /api/:
     get:
       tags:
@@ -2675,6 +2715,20 @@ paths:
       security:
       - APIKeyCookie: []
       - APIKeyQuery: []
+  /api/restart:
+    post:
+      tags:
+      - config
+      summary: Restart
+      description: 'Restart only AmpliPi: the container through the host updater,
+        or the whole system when there is no host updater.'
+      operationId: restart_api_restart_post
+      responses:
+        '200':
+          description: Successful Response
+      security:
+      - APIKeyCookie: []
+      - APIKeyQuery: []
   /api/lms_mode:
     post:
       tags:
@@ -2685,6 +2739,8 @@ paths:
       responses:
         '200':
           description: Successful Response
+        '409':
+          description: Conflict
       security:
       - APIKeyCookie: []
       - APIKeyQuery: []
@@ -10510,6 +10566,167 @@ paths:
       security:
       - APIKeyCookie: []
       - APIKeyQuery: []
+  /api/settings/persist_logs:
+    get:
+      tags:
+      - config
+      summary: Get Log Persist State
+      description: 'Checks /etc/systemd/journald.conf to find if the current storage
+        setting is persistent and returns a bool
+
+        Note that returning false doesn''t necessarily mean that logs are set to volatile,
+        and could just mean that the config file is missing the line being read'
+      operationId: get_log_persist_state_api_settings_persist_logs_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersistLogs'
+              examples:
+                Persist logs for 14 days:
+                  value:
+                    auto_off_delay: 14
+                    persist_logs: true
+      security:
+      - APIKeyCookie: []
+      - APIKeyQuery: []
+    post:
+      tags:
+      - config
+      summary: Toggle Persist Logs
+      description: Toggles the option within journald to save logs to memory or storage,
+        and sets the length of time before that setting is reset to volatile
+      operationId: toggle_persist_logs_api_settings_persist_logs_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PersistLogs'
+            examples:
+              Persist logs for 14 days:
+                value:
+                  auto_off_delay: 14
+                  persist_logs: true
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - APIKeyCookie: []
+      - APIKeyQuery: []
+  /api/admin/password:
+    post:
+      tags:
+      - config
+      summary: Set Admin Password
+      description: Sets the admin password and (re)sets its access key. An empty password
+        removes the password.
+      operationId: set_admin_password_api_admin_password_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordInput'
+            examples:
+              Set a password:
+                value:
+                  password: CHANGEME
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - APIKeyCookie: []
+      - APIKeyQuery: []
+  /api/settings/support_endpoint:
+    get:
+      tags:
+      - config
+      summary: Get Support Endpoint Setting
+      description: Get the support tunnel API endpoint ('' when support requests are
+        disabled)
+      operationId: get_support_endpoint_setting_api_settings_support_endpoint_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportEndpoint'
+              examples:
+                A support service:
+                  value:
+                    support_api_endpoint: https://support.example.com/v1/
+      security:
+      - APIKeyCookie: []
+      - APIKeyQuery: []
+    post:
+      tags:
+      - config
+      summary: Set Support Endpoint Setting
+      description: Set the support tunnel API endpoint (https:// URL, or empty to
+        disable support requests)
+      operationId: set_support_endpoint_setting_api_settings_support_endpoint_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupportEndpoint'
+            examples:
+              A support service:
+                value:
+                  support_api_endpoint: https://support.example.com/v1/
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportEndpoint'
+              examples:
+                A support service:
+                  value:
+                    support_api_endpoint: https://support.example.com/v1/
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - APIKeyCookie: []
+      - APIKeyQuery: []
+  /api/support:
+    post:
+      tags:
+      - config
+      summary: Request Support
+      description: Creates a support tunnel request. Needs a support endpoint (POST
+        /api/settings/support_endpoint).
+      operationId: request_support_api_support_post
+      responses:
+        '200':
+          description: Successful Response
+        '409':
+          description: Conflict
+      security:
+      - APIKeyCookie: []
+      - APIKeyQuery: []
   /api/info/alerts/hide:
     patch:
       summary: Hide Alert
@@ -11126,6 +11343,73 @@ components:
           title: Detail
       type: object
       title: HTTPValidationError
+    HealthCheck:
+      properties:
+        status:
+          type: string
+          title: Status
+        version:
+          type: string
+          title: Version
+        uptime_s:
+          type: number
+          title: Uptime S
+        checks:
+          additionalProperties:
+            $ref: '#/components/schemas/HealthCheckItem'
+          type: object
+          title: Checks
+      type: object
+      required:
+      - status
+      - version
+      - uptime_s
+      - checks
+      title: HealthCheck
+      description: 'Response from /healthcheck '
+      x_examples:
+      - checks:
+          config:
+            critical: true
+            detail: ''
+            ok: true
+          controller:
+            critical: true
+            detail: ''
+            ok: true
+          hardware:
+            critical: true
+            detail: not expected
+            ok: true
+          preamps:
+            critical: false
+            detail: last I2C success 12s ago
+            ok: true
+          streams:
+            critical: false
+            detail: ''
+            ok: true
+        status: ok
+        uptime_s: 1234.5
+        version: 2.3.0
+    HealthCheckItem:
+      properties:
+        ok:
+          type: boolean
+          title: Ok
+        critical:
+          type: boolean
+          title: Critical
+        detail:
+          type: string
+          title: Detail
+          default: ''
+      type: object
+      required:
+      - ok
+      - critical
+      title: HealthCheckItem
+      description: 'Result of one /healthcheck check '
     Info:
       properties:
         version:
@@ -11222,6 +11506,12 @@ components:
           description: A list of alerts to be shown to all users via the frontend
             global alert bar
           default: []
+        updater_url:
+          type: string
+          title: Updater Url
+          description: URL of the host's updater page, from /etc/amplipi/host.json;
+            empty on the legacy install
+          default: ''
       type: object
       required:
       - version
@@ -11325,6 +11615,40 @@ components:
       - 2
       - 3
       title: PandoraRating
+    PasswordInput:
+      properties:
+        password:
+          type: string
+          title: Password
+      type: object
+      required:
+      - password
+      title: PasswordInput
+      description: New web admin password; an empty string removes the password
+      x_examples:
+        Set a password:
+          value:
+            password: CHANGEME
+    PersistLogs:
+      properties:
+        persist_logs:
+          type: boolean
+          title: Persist Logs
+        auto_off_delay:
+          type: integer
+          title: Auto Off Delay
+      type: object
+      required:
+      - persist_logs
+      - auto_off_delay
+      title: PersistLogs
+      description: Journald log persistence and the days before it is switched off
+        again (0 keeps it on indefinitely)
+      x_examples:
+        Persist logs for 14 days:
+          value:
+            auto_off_delay: 14
+            persist_logs: true
     PlayItemResponse:
       properties:
         directory:
@@ -12901,6 +13225,20 @@ components:
         Upgrade groove salad stream quality:
           value:
             url: http://ice2.somafm.com/groovesalad-64-aac
+    SupportEndpoint:
+      properties:
+        support_api_endpoint:
+          type: string
+          title: Support Api Endpoint
+          default: ''
+      type: object
+      title: SupportEndpoint
+      description: 'Support tunnel API endpoint: an https:// URL, or empty to disable
+        support requests'
+      x_examples:
+        A support service:
+          value:
+            support_api_endpoint: https://support.example.com/v1/
     ValidationError:
       properties:
         loc:

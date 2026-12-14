@@ -1,0 +1,28 @@
+# Packages in every host image (one per line; checked to exist for arm64 and x86_64 in Alpine 3.25 on 2026-12-13).
+# The -openrc subpackages carry the init scripts; they are not pulled in by their main package.
+alpine-base
+openrc
+busybox-openrc
+ca-certificates
+chrony
+chrony-openrc
+dropbear
+dropbear-openrc
+doas
+lxc
+# lxc-checkconfig needs zgrep
+gzip
+lxcfs
+lxcfs-openrc
+e2fsprogs
+dosfstools
+sfdisk
+kmod
+iproute2
+bridge-utils
+eudev
+eudev-openrc
+udev-init-scripts
+udev-init-scripts-openrc
+# kernel packages depend on "linux-firmware-any"; this satisfies it without the ~860 MiB linux-firmware set
+linux-firmware-none

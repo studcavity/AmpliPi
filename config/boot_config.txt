@@ -1,3 +1,4 @@
+# The Alpine host OS (os/build) also reads this file: its hardware lines become the arm64 config-hw.txt (without comments and the [pi4] section).
 # For more options and information see
 # http://rpf.io/configtxt
 # Some settings may impact device functionality. See link above for details

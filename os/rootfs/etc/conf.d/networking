@@ -1,0 +1,2 @@
+# the runtime copy written by amplipi-bridge (the squashfs one is read-only and names no port)
+cfgfile=/run/amplipi/interfaces

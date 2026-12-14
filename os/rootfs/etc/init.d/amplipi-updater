@@ -1,0 +1,23 @@
+#!/sbin/openrc-run
+# The host updater: starts and supervises the AmpliPi container, serves the update API and page on port 5001.
+description="AmpliPi host updater and container supervisor"
+supervisor=supervise-daemon
+command=/usr/sbin/amplipi-updater
+command_args="serve"
+respawn_delay=5
+respawn_max=0
+output_log=/var/log/amplipi-updater.log
+error_log=/var/log/amplipi-updater.log
+
+depend() {
+	need net cgroups lxcfs localmount
+	after amplipi-clock amplipi-bridge udev-trigger
+}
+
+stop_post() {
+	# a shutdown or reboot stops the container cleanly, so the app saves its state and the disk is unmounted without writers
+	case "$RC_RUNLEVEL" in
+		shutdown|reboot) for c in $(lxc-ls -P /run/amplipi-updater/lxc --running 2>/dev/null); do lxc-stop -P /run/amplipi-updater/lxc -n "$c" -t 20 2>/dev/null || true; done ;;
+	esac
+	return 0
+}

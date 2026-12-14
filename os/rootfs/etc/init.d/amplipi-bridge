@@ -1,0 +1,25 @@
+#!/sbin/openrc-run
+# Choose the bridge port at every boot: the first wired interface (physical, not wireless).
+description="Write the runtime interfaces file with the wired port of br0"
+
+depend() {
+	need sysfs
+	after udev-trigger hwdrivers modules
+	before networking
+}
+
+start() {
+	local port="" n=0 i
+	mkdir -p /run/amplipi
+	# a USB or slow NIC can appear a few seconds after the trigger
+	while [ -z "$port" ] && [ $n -lt 20 ]; do
+		for i in /sys/class/net/*; do
+			[ -e "$i/device" ] && [ ! -d "$i/wireless" ] || continue
+			port=${i##*/}
+			break
+		done
+		[ -n "$port" ] || { n=$((n + 1)); sleep 0.5; }
+	done
+	[ -n "$port" ] || ewarn "no wired interface found; br0 starts with no port"
+	sed "s/bridge-ports .*/bridge-ports ${port:-none}/" /etc/network/interfaces > /run/amplipi/interfaces
+}

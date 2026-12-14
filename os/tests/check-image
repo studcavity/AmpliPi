@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Inspect a built host image without booting it (file-based tools only, no root, no loop devices).
+#   os/tests/check-image IMAGE [SLOT_TAR]
+# Exit codes: 0 pass, 1 fail, 77 skipped (a tool is missing).
+set -euo pipefail
+
+img="${1:-}"; tar_file="${2:-}"
+[ -f "$img" ] || { echo "usage: check-image IMAGE [SLOT_TAR]" >&2; exit 2; }
+for t in sfdisk blkid mdir mtype mcopy mlabel unsquashfs sha256sum dd cmp; do
+  command -v "$t" >/dev/null || { echo "SKIP: $t is not installed (apt install mtools squashfs-tools fdisk)"; exit 77; }
+done
+fail() { echo "FAIL: $*"; exit 1; }
+ok() { echo "ok: $*"; }
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+export MTOOLS_SKIP_CHECK=1
+
+# partition table
+table="$(sfdisk -d "$img")"
+label="$(sed -n 's/^label: //p' <<< "$table")"
+case "$label" in dos) arch=arm64 ;; gpt) arch=x86_64 ;; *) fail "partition table type '$label' (want dos for arm64, gpt for x86_64)" ;; esac
+parts="$(grep ' : start=' <<< "$table")"
+[ "$(wc -l <<< "$parts")" = 2 ] || fail "expected exactly 2 partitions"
+p1="$(sed -n 1p <<< "$parts")"; p2="$(sed -n 2p <<< "$parts")"
+grep -q 'start= *2048,' <<< "$p1" && grep -q 'size= *524288,' <<< "$p1" || fail "partition 1 is not 256 MiB at 1 MiB: $p1"
+grep -q 'start= *526336,' <<< "$p2" && grep -q 'size= *1048576,' <<< "$p2" || fail "partition 2 is not 512 MiB after partition 1: $p2"
+if [ "$arch" = arm64 ]; then
+  grep -q 'type=c' <<< "$p1" && grep -q 'type=83' <<< "$p2" || fail "MBR partition types are not 0c and 83"
+  diskid="$(sed -n 's/^label-id: 0x//p' <<< "$table" | tr 'A-F' 'a-f')"
+  [ -n "$diskid" ] || fail "no MBR disk identifier"
+  # os/initramfs/init finds the boot disk with exactly this blkid call and compares it to amplipi.diskid
+  [ "$(blkid -p -s PTUUID -o value "$img" 2>/dev/null)" = "$diskid" ] || fail "blkid -p does not report PTUUID $diskid (the initramfs would not find the disk)"
+else
+  grep -qi 'type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B' <<< "$p1" || fail "partition 1 is not an EFI system partition"
+  grep -qi 'type=0FC63DAF-8483-4772-8E79-3D69D8477DE4' <<< "$p2" || fail "partition 2 is not a Linux filesystem"
+fi
+ok "$arch: $label table, p1 256 MiB at 1 MiB, p2 512 MiB"
+
+# partition 1
+b="$img@@1M"
+mlabel -s -i "$b" :: | grep -q 'AMPLIPIBOOT' || fail "partition 1 label is not AMPLIPIBOOT"
+[ "$(mtype -i "$b" ::/amplipi/committed | tr -d '\r\n ')" = a ] || fail "amplipi/committed is not 'a'"
+files="$(mdir -/ -b -i "$b" :: | sed 's,^::/,,')"
+need() { grep -qx "$1" <<< "$files" || fail "partition 1 lacks $1"; }
+if [ "$arch" = arm64 ]; then
+  for f in bootcode.bin start.elf fixup.dat config.txt slot_a/kernel8.img slot_a/initramfs slot_a/bcm2710-rpi-cm3.dtb slot_a/cmdline.txt \
+    slot_a/config-hw.txt slot_a/overlays/hifiberry-dac.dtbo slot_a/overlays/i2s-gpio28-31.dtbo slot_a/overlays/spi1-2cs.dtbo \
+    slot_a/overlays/spi2-2cs.dtbo; do need "$f"; done
+  ! grep -q 'cmdline-[ab].txt' <<< "$files" || fail "slot_a still has a cmdline-<x>.txt variant"
+  mcopy -i "$b" ::config.txt "$tmp/config.txt"; mcopy -i "$b" ::slot_a/cmdline.txt "$tmp/cmdline.txt"
+  # hardware lines of config/boot_config.txt, not the [pi4] section, then the slot selection
+  for l in 'dtparam=i2c_arm=on,i2c_arm_baudrate=100000' 'dtoverlay=hifiberry-dac' 'gpio=4=op,dh' 'gpio=5=op,dl' 'core_freq=400' \
+    'dtoverlay=spi2-2cs' 'arm_64bit=1' 'kernel=kernel8.img' 'initramfs initramfs followkernel'; do
+    grep -qxF "$l" "$tmp/config.txt" || fail "config.txt lacks '$l'"
+  done
+  ! grep -q 'pi4\|vc4-fkms' "$tmp/config.txt" || fail "config.txt has the [pi4] section"
+  ! grep -q '#' "$tmp/config.txt" || fail "config.txt still has comments"
+  tail -n 5 "$tmp/config.txt" | tr '\n' ' ' | grep -qF '[all] os_prefix=slot_a/ [tryboot] os_prefix=slot_b/' || fail "config.txt does not end with the os_prefix sections"
+  grep -qF "amplipi.diskid=0x$diskid" "$tmp/cmdline.txt" && grep -qF 'amplipi.slot=a' "$tmp/cmdline.txt" || fail "cmdline.txt lacks the slot or this image's disk identifier 0x$diskid: $(cat "$tmp/cmdline.txt")"
+  ok "config.txt (hardware lines, os_prefix), cmdline.txt carries disk identifier 0x$diskid, every slot_a file present"
+else
+  for f in EFI/BOOT/BOOTX64.EFI slot_a/amplipi.efi; do need "$f"; done
+  mcopy -i "$b" ::EFI/BOOT/BOOTX64.EFI "$tmp/boot.efi"; mcopy -i "$b" ::slot_a/amplipi.efi "$tmp/slot.efi"
+  cmp -s "$tmp/boot.efi" "$tmp/slot.efi" || fail "BOOTX64.EFI is not a copy of slot_a/amplipi.efi"
+  [ "$(dd if="$tmp/slot.efi" bs=2 count=1 2>/dev/null)" = MZ ] || fail "amplipi.efi is not a PE executable"
+  ok "EFI/BOOT/BOOTX64.EFI is a copy of slot_a/amplipi.efi"
+fi
+
+# partition 2
+dd if="$img" of="$tmp/p2" bs=1M skip=257 count=512 status=none
+unsquashfs -s "$tmp/p2" > "$tmp/sq.txt" 2>&1 || fail "partition 2 is not a squashfs"
+grep -E 'Compression|Filesystem size' "$tmp/sq.txt" | sed 's/^/  /'
+unsquashfs -lln "$tmp/p2" > "$tmp/list.txt"
+grep -q ' squashfs-root/sbin/init ' "$tmp/list.txt" || fail "the root has no /sbin/init"
+! grep -q ' squashfs-root/var/cache/apk/[^ ]' "$tmp/list.txt" || fail "the root has files under /var/cache/apk"
+for f in etc/amplipi-os-release etc/init.d/amplipi-bridge etc/init.d/amplipi-clock etc/init.d/amplipi-users etc/init.d/amplipi-updater usr/sbin/amplipi-updater etc/udev/rules.d/90-amplipi-container.rules etc/conf.d/dropbear etc/subuid usr/bin/lxc-start usr/bin/lxcfs usr/sbin/dropbear; do
+  grep -q " squashfs-root/$f\( \|$\)" "$tmp/list.txt" || fail "the root lacks /$f"
+done
+unsquashfs -cat "$tmp/p2" etc/shadow | grep -q '^pi:[!*]' || fail "pi is not locked in /etc/shadow"
+unsquashfs -cat "$tmp/p2" etc/conf.d/dropbear | grep -qF -e '-p 2222 -w' || fail "dropbear is not set to port 2222 without root login"
+ok "p2 is a squashfs with /sbin/init, the host configuration, a locked pi and no apk cache"
+
+echo "trusted release keys in /etc/amplipi-updater/keys:"
+grep ' squashfs-root/etc/amplipi-updater/keys/[^ ]' "$tmp/list.txt" | awk '{print "  " $NF}' | sed 's,squashfs-root/etc/amplipi-updater/keys/,,' || true
+
+# ownership
+echo "paths not owned by root (uid/gid):"
+awk '$2 != "0/0" {print "  " $2 " " $NF}' "$tmp/list.txt" | sed -n '1,25p'
+awk '$2 != "0/0"' "$tmp/list.txt" | wc -l | sed 's/^/  total: /'
+chrony_uid="$(unsquashfs -cat "$tmp/p2" etc/passwd | sed -n 's/^chrony:[^:]*:\([0-9]*\):.*/\1/p')"
+[ -n "$chrony_uid" ] || fail "no chrony user in /etc/passwd"
+awk -v u="$chrony_uid" '$2 ~ "^" u "/" {n++} END {exit !n}' "$tmp/list.txt" || fail "no path is owned by chrony (uid $chrony_uid): ownership was lost"
+awk '$2 ~ /^1000\// {n++} END {exit !n}' "$tmp/list.txt" || fail "nothing is owned by pi (uid 1000)"
+ok "service owners are real (chrony uid $chrony_uid, pi uid 1000)"
+echo "10 largest files:"
+awk '$1 ~ /^-/ {print $3, $NF}' "$tmp/list.txt" | sort -rn | sed -n '1,10p' | sed 's/^/  /'
+
+# slot archive
+if [ -n "$tar_file" ]; then
+  mkdir "$tmp/slot"; tar -C "$tmp/slot" -xf "$tar_file"
+  (cd "$tmp/slot" && sha256sum -c --quiet MANIFEST.sha256) || fail "MANIFEST.sha256 does not match the slot archive"
+  [ -f "$tmp/slot/VERSION" ] && [ -f "$tmp/slot/rootfs.squashfs" ] && [ -d "$tmp/slot/boot" ] || fail "slot archive lacks VERSION, rootfs.squashfs or boot/"
+  [ "$(grep -c . "$tmp/slot/MANIFEST.sha256")" = "$(cd "$tmp/slot" && find . -type f ! -name MANIFEST.sha256 | wc -l)" ] || fail "MANIFEST.sha256 does not list every other file"
+  cmp -n "$(stat -c %s "$tmp/slot/rootfs.squashfs")" "$tmp/p2" "$tmp/slot/rootfs.squashfs" || fail "partition 2 differs from the slot archive's rootfs.squashfs"
+  ok "slot archive: MANIFEST.sha256 lists and matches every file, rootfs.squashfs equals partition 2"
+fi
+echo "PASS"

@@ -493,6 +493,19 @@ def clear_custom_configs():
 # Every alert(s) function was in ctrl.py, but due to many files needing access to the add_alert flow they had to be here in utils
 
 
+HOST_JSON = '/etc/amplipi/host.json'
+
+
+def host_updater_url() -> str:
+  """ URL of the host's updater page, written to host.json by the host OS; '' when absent or unreadable """
+  try:
+    with open(HOST_JSON, encoding='utf-8') as f:
+      url = json.load(f).get('updater_url', '')
+    return url if isinstance(url, str) else ''
+  except (OSError, ValueError, AttributeError):
+    return ''
+
+
 def load_alerts() -> List[models.Alert]:
   """Load the contents of the alerts file into memory as a dict. Automatically hides expired alerts before serving the list."""
   alert_file = f"{get_folder('config')}/alerts.json"

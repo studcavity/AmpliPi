@@ -1,0 +1,174 @@
+#!/usr/bin/env bash
+# Runs as root inside the throwaway builder container (started by os/build): installs the Alpine root with apk, configures it,
+# builds the initramfs and the slot boot files, packs the squashfs and assembles the disk image. /work is the bind-mounted work dir.
+set -euo pipefail
+
+arch=""; alpine=""; version=""; git_commit=""; build_time=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --arch) arch="$2"; shift ;; --alpine) alpine="$2"; shift ;; --version) version="$2"; shift ;;
+    --git-commit) git_commit="$2"; shift ;; --build-time) build_time="$2"; shift ;;
+    *) echo "os/assemble: unknown option $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+[ -n "$arch" ] && [ -n "$alpine" ] && [ -n "$version" ] && [ -n "$build_time" ] || { echo "os/assemble: runs inside os/build" >&2; exit 2; }
+case "$arch" in arm64) aarch=aarch64 ;; x86_64) aarch=x86_64 ;; *) echo "os/assemble: bad arch $arch" >&2; exit 2 ;; esac
+
+src=/work/src; out=/work/out; rootfs=/work/target; stage=/work/stage
+die() { echo "os/assemble: $*" >&2; exit 1; }
+say() { echo "--> $*"; }
+packages() { grep -hv -e '^#' -e '^$' "$@"; }
+mkdir -p "$out" "$stage"
+
+say "root filesystem: apk add (alpine $alpine, $aarch)"
+mirror=https://dl-cdn.alpinelinux.org/alpine/v$alpine
+# shellcheck disable=SC2046
+apk --root "$rootfs" --initdb --arch "$aarch" --keys-dir "$src/os/keys/alpine" --no-cache \
+  --repository "$mirror/main" --repository "$mirror/community" \
+  add $(packages "$src/os/packages/common" "$src/os/packages/$arch")
+
+say "configuration"
+cp -a "$src/os/rootfs/." "$rootfs/"
+cp "$src/config/modules.conf" "$rootfs/etc/modules"
+# bridge and veth: br0 and the container's network; configs: /proc/config.gz on linux-lts (built in on linux-rpi), which lxc-checkconfig reads
+{ echo bridge; echo veth; if [ "$arch" = arm64 ]; then echo raspberrypi-gpiomem; else echo configs; fi; } >> "$rootfs/etc/modules"
+install -D -m 755 /work/amplipi-updater "$rootfs/usr/sbin/amplipi-updater"
+install -D -m 644 "$src/config/sound.conf" "$rootfs/etc/modprobe.d/sound.conf"
+install -D -m 644 "$src/config/85-amplipi-usb-audio.rules" "$rootfs/etc/udev/rules.d/85-amplipi-usb-audio.rules"
+# cgroup v2 only: step 07's LXC configuration uses v2 device rules
+sed -i 's/^#\?rc_cgroup_mode=.*/rc_cgroup_mode="unified"/' "$rootfs/etc/rc.conf"
+grep -q '^rc_cgroup_mode="unified"' "$rootfs/etc/rc.conf" || echo 'rc_cgroup_mode="unified"' >> "$rootfs/etc/rc.conf"
+
+enable() { # runlevel services...
+  local level=$1 s; shift
+  mkdir -p "$rootfs/etc/runlevels/$level"
+  for s in "$@"; do
+    [ -x "$rootfs/etc/init.d/$s" ] || die "no init script $s for runlevel $level"
+    ln -sf "/etc/init.d/$s" "$rootfs/etc/runlevels/$level/$s"
+  done
+}
+rm -f "$rootfs"/etc/runlevels/*/*
+enable sysinit devfs dmesg udev udev-trigger hwdrivers modules
+enable boot localmount hostname sysctl bootmisc syslog cgroups seedrng amplipi-clock
+enable default networking amplipi-bridge chronyd amplipi-users dropbear lxcfs amplipi-updater local
+enable shutdown killprocs
+
+# the pi user: appended (not a shipped passwd file) so the users the packages created keep their ids; locked until the updater sets a hash
+chroot "$rootfs" adduser -D -u 1000 -s /bin/ash pi
+chroot "$rootfs" adduser pi wheel
+install -d -m 700 -o 1000 -g 1000 "$rootfs/home/pi/.ssh"
+: > "$rootfs/home/pi/.ssh/authorized_keys"; chown 1000:1000 "$rootfs/home/pi/.ssh/authorized_keys"; chmod 600 "$rootfs/home/pi/.ssh/authorized_keys"
+: > "$rootfs/etc/machine-id"  # mount points for the persisted files
+mkdir -p "$rootfs/etc/dropbear" "$rootfs/var/lib/amplipi-updater" "$rootfs/etc/amplipi-updater/keys"
+install -d -m 700 "$rootfs/var/lib/amplipi-updater"
+for k in "$src"/os/keys/*.pub /work/extra-keys/*.pub; do [ -f "$k" ] && install -m 644 "$k" "$rootfs/etc/amplipi-updater/keys/"; done
+ls "$rootfs"/etc/amplipi-updater/keys/*.pub >/dev/null 2>&1 || echo "WARNING: no release public keys in os/keys/: the image trusts no release signer"
+cat > "$rootfs/etc/amplipi-os-release" <<REL
+VERSION=$version
+ARCH=$arch
+BUILD_TIME=$build_time
+GIT_COMMIT=$git_commit
+REL
+
+say "kernel and initramfs"
+kver="$(ls "$rootfs/lib/modules")"
+[ "$(echo "$kver" | wc -l)" = 1 ] || die "expected one kernel in the root, found: $kver"
+"$src/os/initramfs/build-initramfs" --arch "$arch" --rootfs "$rootfs" --kver "$kver" --out "$stage/initramfs"
+case "$arch" in arm64) kernel="$(ls "$rootfs"/boot/vmlinuz-rpi)" ;; x86_64) kernel="$(ls "$rootfs"/boot/vmlinuz-lts)" ;; esac
+cp "$kernel" "$stage/kernel"
+if [ "$arch" = arm64 ]; then
+  # the firmware needs an uncompressed arm64 Image: its header carries the magic "ARM\x64" at offset 56
+  [ "$(dd if="$stage/kernel" bs=1 skip=56 count=4 2>/dev/null)" = 'ARMd' ] || die "the kernel is not an uncompressed arm64 Image"
+  mkdir -p "$stage/pi/overlays"
+  cp "$rootfs"/boot/{bootcode.bin,start.elf,fixup.dat,bcm2710-rpi-cm3.dtb} "$stage/pi/"
+  # config-hw.txt: the hardware lines of config/boot_config.txt (no comments, no [pi4] section) plus what the host kernel needs
+  awk '/^\[/ { skip = ($0 == "[pi4]"); if (skip) next }
+       skip { next }
+       { sub(/[[:space:]]*#.*/, ""); if ($0 != "") print }' "$src/config/boot_config.txt" > "$stage/pi/config-hw.txt"
+  grep -q '^\[all\]' "$stage/pi/config-hw.txt" || echo '[all]' >> "$stage/pi/config-hw.txt"
+  printf '%s\n' arm_64bit=1 enable_uart=1 kernel=kernel8.img 'initramfs initramfs followkernel' >> "$stage/pi/config-hw.txt"
+  # only the overlays config-hw.txt names (the firmware also reads overlay_map.dtb); each is a single file with no dependencies
+  while read -r o; do
+    cp "$rootfs/boot/overlays/$o.dtbo" "$stage/pi/overlays/" || die "linux-rpi has no overlay $o"
+  done < <(sed -n 's/^dtoverlay=\([^,]*\).*/\1/p' "$stage/pi/config-hw.txt")
+  [ ! -f "$rootfs/boot/overlays/overlay_map.dtb" ] || cp "$rootfs/boot/overlays/overlay_map.dtb" "$stage/pi/overlays/"
+fi
+
+say "root filesystem cleanup and squashfs"
+rm -rf "$rootfs"/var/cache/apk/* "${rootfs:?}"/boot/*
+# apk-tools stays: alpine-base depends on it (there is no runtime install)
+mksquashfs "$rootfs" "$stage/rootfs.squashfs" -comp zstd -noappend -quiet
+
+say "slot archive"
+slot="$out/slot"; mkdir -p "$slot/boot"
+cp "$stage/rootfs.squashfs" "$slot/"
+echo "$version" > "$slot/VERSION"
+if [ "$arch" = arm64 ]; then
+  cp "$stage/kernel" "$slot/boot/kernel8.img"
+  cp "$stage/initramfs" "$slot/boot/initramfs"
+  cp "$stage/pi/bcm2710-rpi-cm3.dtb" "$stage/pi/config-hw.txt" "$slot/boot/"
+  cp -r "$stage/pi/overlays" "$slot/boot/"
+  for x in a b; do
+    echo "console=tty1 console=serial0,115200 amplipi.slot=$x amplipi.diskid=@DISKID@ quiet" > "$slot/boot/cmdline-$x.txt"
+  done
+else
+  for x in a b; do
+    echo "amplipi.slot=$x console=tty0 console=ttyS0,115200 quiet" > "$stage/cmdline-$x"
+    efi-mkuki -c "$stage/cmdline-$x" -o "$slot/boot/amplipi-$x.efi" "$stage/kernel" "$stage/initramfs"
+  done
+fi
+(cd "$slot" && find boot rootfs.squashfs VERSION -type f | LC_ALL=C sort | xargs sha256sum > MANIFEST.sha256)
+name="amplipi-os-$version-$arch"
+tar --numeric-owner -C "$slot" -cf "$out/$name-slot.tar" boot rootfs.squashfs VERSION MANIFEST.sha256
+
+say "disk image (file-based tools, no loop devices)"
+# Placing a slot: copy boot/ to slot_<x>/, pick the command line variant (arm64: with this disk's own identifier) or the UKI.
+bootfs="$stage/bootfs"; mkdir -p "$bootfs/amplipi" "$bootfs/slot_a"
+diskid=""
+if [ "$arch" = arm64 ]; then
+  while [ -z "$diskid" ] || [ "$diskid" = 00000000 ]; do diskid="$(od -An -N4 -tx4 /dev/urandom | tr -d ' \n')"; done
+  cp -r "$slot/boot/." "$bootfs/slot_a/"
+  sed "s/@DISKID@/0x$diskid/" "$slot/boot/cmdline-a.txt" > "$bootfs/slot_a/cmdline.txt"
+  rm -f "$bootfs/slot_a/cmdline-a.txt" "$bootfs/slot_a/cmdline-b.txt"
+  cp "$stage"/pi/{bootcode.bin,start.elf,fixup.dat} "$bootfs/"
+  { cat "$stage/pi/config-hw.txt"; printf '%s\n' '[all]' 'os_prefix=slot_a/' '[tryboot]' 'os_prefix=slot_b/'; } > "$bootfs/config.txt"
+else
+  cp "$slot/boot/amplipi-a.efi" "$bootfs/slot_a/amplipi.efi"
+  mkdir -p "$bootfs/EFI/BOOT"
+  cp "$slot/boot/amplipi-a.efi" "$bootfs/EFI/BOOT/BOOTX64.EFI"
+fi
+echo a > "$bootfs/amplipi/committed"
+
+mib=$((1024 * 1024)); p1_mib=256; p2_mib=512
+fat="$stage/boot.fat"
+volid="$(od -An -N4 -tx4 /dev/urandom | tr -d ' \n')"
+mkfs.vfat -F 32 -s 4 -n AMPLIPIBOOT -i "$volid" -h 2048 -C "$fat" $((p1_mib * 1024)) >/dev/null
+MTOOLS_SKIP_CHECK=1 mcopy -s -m -i "$fat" "$bootfs"/* ::/
+[ "$(stat -c %s "$stage/rootfs.squashfs")" -le $((p2_mib * mib)) ] || die "rootfs.squashfs does not fit partition 2 ($p2_mib MiB)"
+
+img="$out/$name.img"
+rm -f "$img"
+truncate -s $((1 + p1_mib + p2_mib + 1))M "$img"  # 1 MiB gap before p1 and room for the GPT backup table
+if [ "$arch" = arm64 ]; then
+  sfdisk --quiet "$img" <<LAYOUT
+label: dos
+label-id: 0x$diskid
+unit: sectors
+start=2048, size=$((p1_mib * 2048)), type=c
+start=$(((1 + p1_mib) * 2048)), size=$((p2_mib * 2048)), type=83
+LAYOUT
+else
+  sfdisk --quiet "$img" <<LAYOUT
+label: gpt
+unit: sectors
+start=2048, size=$((p1_mib * 2048)), type=U, name=AMPLIPIBOOT, uuid=$(cat /proc/sys/kernel/random/uuid)
+start=$(((1 + p1_mib) * 2048)), size=$((p2_mib * 2048)), type=L, name=amplipi-slot-a, uuid=$(cat /proc/sys/kernel/random/uuid)
+LAYOUT
+fi
+dd if="$fat" of="$img" bs=1M seek=1 conv=notrunc status=none
+dd if="$stage/rootfs.squashfs" of="$img" bs=1M seek=$((1 + p1_mib)) conv=notrunc status=none
+zstd -q -T0 -9 -f -k "$img" -o "$img.zst"
+
+(cd "$out" && sha256sum "$name-slot.tar" "$name.img" "$name.img.zst" > SHA256SUMS)
+say "squashfs $(du -h "$stage/rootfs.squashfs" | cut -f1), image $(du -h "$img.zst" | cut -f1) compressed"

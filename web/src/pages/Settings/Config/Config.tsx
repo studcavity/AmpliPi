@@ -9,6 +9,7 @@ import DownloadConfig from "./ConfigPanels/DownloadConfig";
 import FactoryConfig from "./ConfigPanels/FactoryConfig";
 import LMSMode from "./ConfigPanels/LMSMode";
 import HardwareReset from "./ConfigPanels/HardwareReset";
+import AppRestart from "./ConfigPanels/AppRestart";
 import HardwareReboot from "./ConfigPanels/HardwareReboot";
 import HardwareShutdown from "./ConfigPanels/HardwareShutdown";
 
@@ -31,6 +32,8 @@ export default function Config(props: ConfigProps) {
                 <LMSMode />
 
                 <HardwareReset />
+
+                <AppRestart />
 
                 <HardwareReboot />
 

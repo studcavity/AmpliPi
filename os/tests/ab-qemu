@@ -526,7 +526,7 @@ def main():
     print('   outside check: only amplipi/committed, BOOTX64.EFI and slot_b/ changed on p1; partition 2 untouched; partition 3 = new squashfs')
     tree_b = {k: v for k, v in tree.items() if k.startswith('slot_b/')}
     vm.start()
-    mark = vm.size()
+    mark = 0  # QEMU truncates the serial log file when it starts
     up()
     wait(lambda: container_healthy(), 600, 'the container is healthy again')
     if not boots(mark, 'b', 'b', 0):

@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+# Build an AmpliPi container image: mmdebstrap a pinned Debian base, set it up inside an LXC build container
+# (container/setup), smoke-test it under LXC, and pack rootfs/ + metadata.json into a tarball.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo="$(dirname "$here")"
+marker=.amplipi-container-build
+
+usage() {
+  cat <<USAGE
+Usage: sudo container/build [--arch amd64|arm64] [--debug] [--with-lms] [--snapshot TIMESTAMP]
+                            [--mirror URL] [--source DIR] [--out DIR] [--keep] [--shift-ids]
+
+Builds amplipi-<version>-<arch>[-debug].tar.xz (+ .sha256) in --out (default ./build/container).
+  --arch        must match this machine (no emulation); default: this machine's architecture
+  --debug       keep everything and add requirements-dev.txt
+  --with-lms    also install Lyrion Music Server (published images leave it out)
+  --snapshot    snapshot.debian.org timestamp for the base (default: container/BASE_SNAPSHOT)
+  --mirror      use this Debian mirror instead (fast local builds; recorded as base_snapshot "unpinned")
+  --source      AmpliPi tree to install (default: this repository)
+  --out         output directory; it must be empty, new, or a previous --out of this script
+  --keep        keep the work directory (also on failure)
+  --shift-ids   shift file owners by hand instead of idmapped mounts (for hosts that cannot idmap)
+Needs root, lxc >= 5.0, mmdebstrap, debian-archive-keyring, xz, and root:100000:65536 in /etc/subuid and /etc/subgid.
+USAGE
+}
+
+arch=""; variant=production; lms=false; snapshot=""; mirror=""; source_dir="$repo"; out=./build/container; keep=false; shift_ids=false
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --arch) arch="${2:?--arch needs a value}"; shift ;;
+    --debug) variant=debug ;;
+    --with-lms) lms=true ;;
+    --snapshot) snapshot="${2:?--snapshot needs a value}"; shift ;;
+    --mirror) mirror="${2:?--mirror needs a value}"; shift ;;
+    --source) source_dir="${2:?--source needs a value}"; shift ;;
+    --out) out="${2:?--out needs a value}"; shift ;;
+    --keep) keep=true ;;
+    --shift-ids) shift_ids=true ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+die() { echo "container/build: $*" >&2; exit 1; }
+say() { echo "==> $*"; }
+
+host_arch() {
+  case "$(uname -m)" in x86_64) echo amd64 ;; aarch64) echo arm64 ;; *) echo "unsupported:$(uname -m)" ;; esac
+}
+[ -n "$arch" ] || arch="$(host_arch)"
+case "$arch" in amd64|arm64) ;; *) die "unsupported architecture '$arch' (use amd64 or arm64)" ;; esac
+[ "$arch" = "$(host_arch)" ] || die "--arch $arch does not match this machine ($(host_arch)); builds are native, no emulation"
+
+[ -f "$source_dir/pyproject.toml" ] || die "--source $source_dir is not an AmpliPi tree (no pyproject.toml)"
+[ -f "$source_dir/web/dist/index.html" ] || die "web/dist/index.html is missing in $source_dir: build the web app first (cd web && pnpm install && pnpm build)"
+version="$(sed -n 's/^version *= *"\([0-9][0-9.]*\)".*/\1/p' "$source_dir/pyproject.toml" | head -1)"
+[ -n "$version" ] || die "cannot read the version from $source_dir/pyproject.toml"
+min_os_version="$(tr -d '[:space:]' < "$here/MIN_OS_VERSION")"
+if [ -n "$mirror" ]; then base_snapshot=unpinned; else
+  base_snapshot="${snapshot:-$(tr -d '[:space:]' < "$here/BASE_SNAPSHOT")}"
+  [[ "$base_snapshot" =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || die "bad snapshot timestamp '$base_snapshot' (want YYYYMMDDTHHMMSSZ)"
+fi
+
+[ "$(id -u)" = 0 ] || die "must run as root (sudo container/build ...)"
+
+# CONTAINER_BUILD_PRIVILEGED=1 runs the build and smoke containers privileged, for test hosts (such as a nested sandbox) that cannot
+# start unprivileged LXC containers. Never used for published images.
+privileged="${CONTAINER_BUILD_PRIVILEGED:-0}"
+
+for tool in lxc-start lxc-attach lxc-stop lxc-wait mmdebstrap xz tar python3 curl; do
+  command -v "$tool" >/dev/null || die "missing '$tool' (apt install lxc mmdebstrap debian-archive-keyring xz-utils)"
+done
+[ -f /usr/share/keyrings/debian-archive-keyring.gpg ] || die "missing debian-archive-keyring"
+lxc_version="$(lxc-start --version)"
+[ "${lxc_version%%.*}" -ge 5 ] || die "lxc $lxc_version is too old, need 5.0 or newer"
+if [ "$privileged" != 1 ]; then
+  for f in /etc/subuid /etc/subgid; do
+    grep -qx 'root:100000:65536' "$f" 2>/dev/null || die "add the line 'root:100000:65536' to $f (LXC's newuidmap refuses the mapping otherwise)"
+  done
+fi
+
+# --out is only ever created here or reused when it carries our marker, so the cleanup below cannot delete someone's files
+mkdir -p "$out"
+out="$(cd "$out" && pwd)"
+[ "$out" != / ] || die "refusing --out /"
+if [ ! -e "$out/$marker" ] && [ -n "$(ls -A "$out")" ]; then die "--out $out is not empty and not a previous build directory"; fi
+touch "$out/$marker"
+
+name="amplipi-$version-$arch"
+[ "$variant" = debug ] && name="$name-debug"
+work="$(mktemp -d "$out/work.XXXXXX")"
+lxcpath="$work/lxc"
+
+cleanup() {
+  local status=$?
+  for c in build smoke; do lxc-stop -P "$lxcpath" -n "$c" -k >/dev/null 2>&1 || true; done
+  if [ "$keep" = true ]; then say "kept $work"; else rm -rf --one-file-system "$work"; fi
+  [ $status -eq 0 ] || echo "container/build: failed (see above)" >&2
+}
+trap cleanup EXIT
+
+lxc_config() { # name extra-lines...
+  local cname=$1; shift
+  mkdir -p "$lxcpath/$cname"
+  {
+    echo "lxc.include = /usr/share/lxc/config/common.conf"
+    if [ "$privileged" != 1 ]; then
+      echo "lxc.include = /usr/share/lxc/config/userns.conf"
+      echo "lxc.idmap = u 0 100000 65536"
+      echo "lxc.idmap = g 0 100000 65536"
+      [ "$shift_ids" = true ] || echo "lxc.rootfs.options = idmap=container"
+    fi
+    echo "lxc.rootfs.path = dir:$work/rootfs"
+    echo "lxc.uts.name = amplipi"
+    echo "lxc.log.file = $work/$cname.log"
+    echo "lxc.log.level = INFO"
+    printf '%s\n' "$@"
+  } > "$lxcpath/$cname/config"
+}
+in_container() { local c=$1; shift; lxc-attach -P "$lxcpath" -n "$c" --clear-env -v PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin -v HOME=/root -v LANG=C.UTF-8 -- "$@"; }
+start_container() { lxc-start -P "$lxcpath" -n "$1" -d && lxc-wait -P "$lxcpath" -n "$1" -s RUNNING -t 60; }
+shift_owners() { if [ "$privileged" != 1 ] && [ "$shift_ids" = true ]; then "$here/shift-ids" "$1" "$work/rootfs" 100000; fi; }
+
+say "1/4 base: mmdebstrap bookworm ($base_snapshot)"
+if [ -n "$mirror" ]; then
+  mirror_security="${mirror%/debian}/debian-security"
+  sources="deb $mirror bookworm main"$'\n'"deb $mirror bookworm-updates main"$'\n'"deb $mirror_security bookworm-security main"
+else
+  s="https://snapshot.debian.org/archive"
+  sources="deb $s/debian/$base_snapshot/ bookworm main"$'\n'"deb $s/debian/$base_snapshot/ bookworm-updates main"$'\n'"deb $s/debian-security/$base_snapshot/ bookworm-security main"
+fi
+mmdebstrap --variant=minbase --arch="$arch" --keyring=/usr/share/keyrings/debian-archive-keyring.gpg \
+  --aptopt='Acquire::Check-Valid-Until "false"' \
+  --include=systemd-sysv,systemd-resolved,dbus,ca-certificates,python3 \
+  bookworm "$work/rootfs" - <<< "$sources"
+rm -f "$work/rootfs/etc/resolv.conf"  # a dangling systemd-resolved symlink
+cat /etc/resolv.conf > "$work/rootfs/etc/resolv.conf"  # the build container shares this machine's network
+
+say "2/4 setup in an LXC build container"
+mkdir "$work/src"
+tar -C "$source_dir" --exclude=./.git --exclude=./venv --exclude=./build --exclude=./.claude --exclude=node_modules -cf - . | tar -C "$work/src" -xf -
+lxc_config build "lxc.net.0.type = none" "lxc.init.cmd = /bin/sleep infinity" "lxc.mount.entry = $work/src opt/amplipi-src none ro,bind,create=dir 0 0"
+shift_owners shift
+start_container build
+setup_args=(--variant "$variant" --arch "$arch")
+[ "$lms" = true ] && setup_args+=(--with-lms)
+in_container build env AMPLIPI_BUILD_CONTAINER=1 python3 /opt/amplipi-src/container/setup "${setup_args[@]}"
+lxc-stop -P "$lxcpath" -n build -k
+
+say "3/4 smoke test: boot under systemd, loopback only"
+mkdir -p "$work/rootfs/etc/amplipi"
+printf 'MOCK_CTRL=true\nMOCK_STREAMS=true\n' > "$work/rootfs/etc/amplipi/amplipi.env"
+lxc_config smoke "lxc.net.0.type = empty" "lxc.environment = AMPLIPI_RESTORE_BACKUP=none"
+start_container smoke
+ok=false
+for _ in $(seq 90); do
+  if in_container smoke curl -fsS -o /dev/null http://127.0.0.1/healthcheck 2>/dev/null; then ok=true; break; fi
+  sleep 2
+done
+if [ "$ok" != true ]; then
+  in_container smoke systemctl --failed --no-pager || true
+  in_container smoke journalctl -u amplipi.service -u amplipi-firstboot.service --no-pager -n 60 || true
+  die "smoke test: /healthcheck did not return 200 within 180 s"
+fi
+in_container smoke curl -fsS http://127.0.0.1/healthcheck; echo
+in_container smoke sh -c 'tr "\0" "\n" < /proc/$(systemctl show -p MainPID --value amplipi.service)/environ | grep -qx AMPLIPI_RESTORE_BACKUP=none' \
+  || die "smoke test: lxc.environment did not reach the web unit through PassEnvironment="
+in_container smoke sh -c 'test "$(findmnt -no FSTYPE /tmp)" = tmpfs' || die "smoke test: /tmp is not a tmpfs"
+[ "$(in_container smoke find /home/pi/amplipi -name __pycache__ | wc -l)" = 0 ] || die "smoke test: bytecode was written under /home/pi/amplipi"
+lxc-stop -P "$lxcpath" -n smoke -t 30 || lxc-stop -P "$lxcpath" -n smoke -k
+rootfs="$work/rootfs"
+rm -f "$rootfs/etc/amplipi/amplipi.env" "$rootfs"/etc/ssh/ssh_host_* "$rootfs/var/lib/systemd/random-seed"
+: > "$rootfs/etc/machine-id"
+find "$rootfs/var/lib/amplipi" "$rootfs/var/lib/support_tunnel" "$rootfs/var/log/journal" -mindepth 1 -delete 2>/dev/null || true
+find "$rootfs/home/pi/.config/amplipi" -mindepth 1 -delete 2>/dev/null || true
+rm -f "$rootfs"/var/lib/redis/dump.rdb
+
+say "4/4 pack"
+shift_owners unshift
+cat > "$work/metadata.json" <<JSON
+{
+  "os": "amplipi",
+  "version": "$version",
+  "architecture": "$arch",
+  "variant": "$variant",
+  "base_snapshot": "$base_snapshot",
+  "min_os_version": "$min_os_version",
+  "lms": $lms,
+  "description": "AmpliPi $version ($variant, $arch)"
+}
+JSON
+tar --numeric-owner --xattrs --xattrs-include='*' -C "$work" -cf - metadata.json rootfs | XZ_OPT=-T0 xz -c > "$out/$name.tar.xz"
+(cd "$out" && sha256sum "$name.tar.xz" > "$name.tar.xz.sha256")
+
+say "done: $out/$name.tar.xz ($(du -h "$out/$name.tar.xz" | cut -f1) compressed, $(du -sh --one-file-system "$work/rootfs" | cut -f1) unpacked)"

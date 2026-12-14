@@ -1,0 +1,14 @@
+#!/sbin/openrc-run
+# /etc/shadow is on the tmpfs layer, so the system password (kept by the updater on the data partition) is applied at every boot.
+description="Set pi's password from the updater's stored hash"
+hashfile=/var/lib/amplipi-updater/pi.hash
+
+depend() {
+	need localmount
+	before dropbear
+}
+
+start() {
+	[ -s "$hashfile" ] || return 0  # no data partition or no hash yet: pi stays locked
+	echo "pi:$(cat "$hashfile")" | chpasswd -e
+}

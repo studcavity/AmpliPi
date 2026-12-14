@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+# Build the AmpliPi host OS: a slot archive (boot files + root squashfs) and a flashable image holding partitions 1-2.
+# Everything is assembled as root inside a throwaway LXC container made from Alpine's own minirootfs (os/assemble), so files get their
+# real owners; see os/README.md.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo="$(dirname "$here")"
+marker=.amplipi-os-build
+
+usage() {
+  cat <<USAGE
+Usage: sudo os/build [--arch arm64|x86_64] [--alpine 3.NN] [--version V] [--out DIR] [--extra-keys DIR] [--keep]
+
+Builds in --out (default ./build/os/<arch>): slot/ and amplipi-os-<version>-<arch>-slot.tar, amplipi-os-<version>-<arch>.img (+ .zst), SHA256SUMS.
+  --arch        must match this machine (no emulation in releases); default: this machine's architecture
+  --alpine      Alpine release (default: os/ALPINE_VERSION)
+  --version     default: git describe --match 'os/*' minus the prefix, or 0.0.0-dev
+  --extra-keys  directory of *.pub release public keys to trust in addition to os/keys/ (tests use a throwaway key)
+  --keep        keep the work directory (also on failure)
+Needs root, lxc >= 5.0, curl, gpg, tar, sha256sum and root:100000:65536 in /etc/subuid and /etc/subgid.
+USAGE
+}
+
+arch=""; alpine=""; version=""; out=""; extra_keys=""; keep=false
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --arch) arch="${2:?--arch needs a value}"; shift ;;
+    --alpine) alpine="${2:?--alpine needs a value}"; shift ;;
+    --version) version="${2:?--version needs a value}"; shift ;;
+    --out) out="${2:?--out needs a value}"; shift ;;
+    --extra-keys) extra_keys="${2:?--extra-keys needs a value}"; shift ;;
+    --keep) keep=true ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+die() { echo "os/build: $*" >&2; exit 1; }
+say() { echo "==> $*"; }
+
+host_arch() { case "$(uname -m)" in x86_64) echo x86_64 ;; aarch64) echo arm64 ;; *) echo "unsupported:$(uname -m)" ;; esac; }
+[ -n "$arch" ] || arch="$(host_arch)"
+case "$arch" in arm64) aarch=aarch64 ;; x86_64) aarch=x86_64 ;; *) die "unsupported architecture '$arch' (use arm64 or x86_64)" ;; esac
+# OS_BUILD_EMULATED=1 allows a foreign architecture through qemu-user binfmt (a test aid for arm64 on x86_64; releases build natively)
+[ "$arch" = "$(host_arch)" ] || [ "${OS_BUILD_EMULATED:-0}" = 1 ] || die "--arch $arch does not match this machine ($(host_arch)); builds are native, no emulation"
+[ -n "$alpine" ] || alpine="$(tr -d '[:space:]' < "$here/ALPINE_VERSION")"
+[[ "$alpine" =~ ^3\.[0-9]+$ ]] || die "bad --alpine '$alpine' (want 3.NN)"
+if [ -z "$version" ]; then
+  version="$(git -C "$repo" describe --match 'os/*' 2>/dev/null | sed 's,^os/,,')" || true
+  [ -n "$version" ] || version=0.0.0-dev
+fi
+[[ "$version" =~ ^[0-9A-Za-z][0-9A-Za-z._+-]*$ ]] || die "bad --version '$version'"
+[ -n "$out" ] || out="./build/os/$arch"
+if [ -n "$extra_keys" ]; then
+  [ -d "$extra_keys" ] || die "--extra-keys $extra_keys is not a directory"
+  extra_keys="$(cd "$extra_keys" && pwd)"
+fi
+git_commit="$(git -C "$repo" rev-parse HEAD 2>/dev/null || echo unknown)"
+build_time="${SOURCE_DATE_EPOCH:-$(date +%s)}"
+
+[ "$(id -u)" = 0 ] || die "must run as root (sudo os/build ...)"
+
+# OS_BUILD_PRIVILEGED=1 runs the builder privileged, for test hosts (such as a nested sandbox) that cannot start unprivileged LXC
+# containers. Never used for published images.
+privileged="${OS_BUILD_PRIVILEGED:-0}"
+
+for tool in lxc-start lxc-attach lxc-stop lxc-wait curl gpg tar sha256sum; do
+  command -v "$tool" >/dev/null || die "missing '$tool' (apt install lxc curl gnupg tar coreutils)"
+done
+lxc_version="$(lxc-start --version)"
+[ "${lxc_version%%.*}" -ge 5 ] || die "lxc $lxc_version is too old, need 5.0 or newer"
+if [ "$privileged" != 1 ]; then
+  for f in /etc/subuid /etc/subgid; do
+    grep -qx 'root:100000:65536' "$f" 2>/dev/null || die "add the line 'root:100000:65536' to $f (LXC's newuidmap refuses the mapping otherwise)"
+  done
+fi
+
+# --out is only ever created here or reused when it carries our marker, so the cleanup below cannot delete someone's files
+# created as the invoking user under sudo, so a root-owned ./build/ does not block later non-root builds
+if [ -n "${SUDO_UID:-}" ]; then setpriv --reuid "$SUDO_UID" --regid "${SUDO_GID:-$SUDO_UID}" --clear-groups mkdir -p "$out" 2>/dev/null || mkdir -p "$out"; else mkdir -p "$out"; fi
+out="$(cd "$out" && pwd)"
+[ "$out" != / ] || die "refusing --out /"
+if [ ! -e "$out/$marker" ] && [ -n "$(ls -A "$out")" ]; then die "--out $out is not empty and not a previous build directory"; fi
+touch "$out/$marker"
+
+work="$(mktemp -d "$out/work.XXXXXX")"
+lxcpath="$work/lxc"
+cleanup() {
+  local status=$?
+  lxc-stop -P "$lxcpath" -n builder -k >/dev/null 2>&1 || true
+  if [ "$keep" = true ]; then say "kept $work"; else rm -rf --one-file-system "$work"; fi
+  [ $status -eq 0 ] || echo "os/build: failed (see above)" >&2
+}
+trap cleanup EXIT
+
+say "1/4 builder: Alpine $alpine minirootfs ($aarch), verified"
+base="https://dl-cdn.alpinelinux.org/alpine/v$alpine/releases/$aarch"
+mini_version="$(curl -fsS "$base/latest-releases.yaml" | sed -n "s/^ *file: alpine-minirootfs-\(3\.[0-9.]*\)-$aarch\.tar\.gz\$/\1/p" | head -1)"
+[ -n "$mini_version" ] || die "no minirootfs for Alpine $alpine $aarch at $base"
+mini="alpine-minirootfs-$mini_version-$aarch.tar.gz"
+mkdir "$work/dl"
+for f in "$mini" "$mini.sha256" "$mini.asc"; do curl -fsSL -o "$work/dl/$f" "$base/$f"; done
+(cd "$work/dl" && sha256sum -c "$mini.sha256") || die "$mini does not match its published SHA-256"
+export GNUPGHOME="$work/gnupg"; mkdir -m 700 "$GNUPGHOME"
+gpg --batch --quiet --import "$here"/keys/alpine/*.asc 2>/dev/null
+gpg --batch --status-fd 1 --verify "$work/dl/$mini.asc" "$work/dl/$mini" 2>/dev/null | grep -q '^\[GNUPG:\] VALIDSIG' \
+  || die "$mini is not signed by the Alpine release key in os/keys/alpine/"
+mkdir "$work/builder"
+tar -xzf "$work/dl/$mini" -C "$work/builder" --numeric-owner
+{ echo "https://dl-cdn.alpinelinux.org/alpine/v$alpine/main"; echo "https://dl-cdn.alpinelinux.org/alpine/v$alpine/community"; } > "$work/builder/etc/apk/repositories"
+cat /etc/resolv.conf > "$work/builder/etc/resolv.conf"  # the builder shares this machine's network
+
+mkdir -p "$work/src/os" "$work/out" "$work/extra-keys"
+tar -C "$repo" --owner=0 --group=0 --numeric-owner -cf - os config | tar -C "$work/src" -xf -
+rm -rf "$work/src/os/updater"
+[ -z "$extra_keys" ] || cp "$extra_keys"/*.pub "$work/extra-keys/"
+
+lxc_config() {
+  mkdir -p "$lxcpath/builder"
+  {
+    echo "lxc.include = /usr/share/lxc/config/common.conf"
+    if [ "$privileged" != 1 ]; then
+      echo "lxc.include = /usr/share/lxc/config/userns.conf"
+      echo "lxc.idmap = u 0 100000 65536"
+      echo "lxc.idmap = g 0 100000 65536"
+      echo "lxc.rootfs.options = idmap=container"
+      echo "lxc.mount.entry = $work work none bind,create=dir,idmap=container 0 0"
+    else
+      echo "lxc.mount.entry = $work work none bind,create=dir 0 0"
+    fi
+    # apk 3 runs package scripts in a private mount namespace and bind-mounts /proc and /dev into the new root, which the default
+    # AppArmor profile denies (EACCES, so every script dies with "execve: No such file"); the builder is throwaway
+    echo "lxc.apparmor.profile = unconfined"
+    echo "lxc.rootfs.path = dir:$work/builder"
+    echo "lxc.uts.name = amplipi-os-builder"
+    echo "lxc.net.0.type = none"
+    echo "lxc.init.cmd = /bin/sleep infinity"
+    echo "lxc.log.file = $work/builder.log"
+    echo "lxc.log.level = INFO"
+  } > "$lxcpath/builder/config"
+}
+in_container() { lxc-attach -P "$lxcpath" -n builder --clear-env -v PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin -v HOME=/root -v LANG=C.UTF-8 -- "$@"; }
+
+say "2/4 builder: start and install the build tools"
+lxc_config
+lxc-start -P "$lxcpath" -n builder -d && lxc-wait -P "$lxcpath" -n builder -s RUNNING -t 60
+pkg_files=(/work/src/os/packages/build)
+[ "$arch" != x86_64 ] || pkg_files+=(/work/src/os/packages/build-x86_64)
+# shellcheck disable=SC2016
+in_container sh -c 'apk add --no-cache $(grep -hv -e "^#" -e "^$" "$@")' sh "${pkg_files[@]}" || die "installing the build tools failed"
+
+say "3/4 assemble the root filesystem, slot and image (as root in the builder)"
+in_container bash /work/src/os/assemble --arch "$arch" --alpine "$alpine" --version "$version" --git-commit "$git_commit" --build-time "$build_time"
+lxc-stop -P "$lxcpath" -n builder -k
+
+say "4/4 collect outputs"
+name="amplipi-os-$version-$arch"
+rm -rf "${out:?}/slot" "${out:?}/$name"* "${out:?}/SHA256SUMS"
+mv "$work/out/slot" "$work/out/$name-slot.tar" "$work/out/$name.img" "$work/out/$name.img.zst" "$work/out/SHA256SUMS" "$out/"
+if [ -n "${SUDO_UID:-}" ]; then chown -R "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$out/slot" "$out/$name"* "$out/SHA256SUMS" "$out/$marker"; fi
+say "done: $out/$name.img ($(du -h "$out/$name.img.zst" | cut -f1) compressed), $out/$name-slot.tar"

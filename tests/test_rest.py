@@ -17,6 +17,8 @@ from copy import deepcopy  # copy test config
 # add some random delays to stream commands
 from time import sleep
 import random
+import threading
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -1783,3 +1785,268 @@ def test_alerts(client):
   hidden = amplipi.utils.select_alert(message=message, alerts=rvj)
   assert hidden is not None
   assert hidden.hidden == True
+
+
+# /healthcheck
+
+def _hc_ctrl():
+  return amplipi.app.get_ctrl()
+
+
+def test_healthcheck_ok(client):
+  """ A mock system is healthy """
+  resp = client.get('/healthcheck')
+  assert resp.status_code == 200
+  body = resp.json()
+  assert body['status'] == 'ok'
+  assert body['version'] and body['uptime_s'] >= 0
+  assert set(body['checks']) == {'controller', 'hardware', 'preamps', 'config', 'streams'}
+  assert body['checks']['preamps']['detail'] == 'mock'
+
+
+def test_healthcheck_no_auth(tmp_path, monkeypatch):
+  """ /healthcheck needs no login even when a password is set """
+  from amplipi import auth
+  monkeypatch.setattr(auth, 'USER_CONFIG_DIR', str(tmp_path))
+  monkeypatch.setattr(auth, 'USERS_FILE', str(tmp_path / 'users.json'))
+  (tmp_path / 'users.json').write_text(json.dumps({}), encoding='utf-8')
+  auth.set_password_hash('admin', 'test')
+  try:
+    assert not auth.no_user_passwords_set()
+    config_file = str(tmp_path / 'house.json')
+    with open(config_file, 'w', encoding='utf-8') as cfg_file:
+      cfg_file.write(json.dumps(TEST_CONFIG))
+    c = TestClient(amplipi.app.create_app(mock_ctrl=True, mock_streams=True, config_file=config_file, delay_saves=False))
+    resp = c.get('/healthcheck', follow_redirects=False)
+    assert resp.status_code == 200
+  finally:
+    auth.unset_password_hash('admin')
+
+
+def test_healthcheck_critical_failure(client, monkeypatch):
+  def boom():
+    raise RuntimeError('boom')
+  monkeypatch.setattr(_hc_ctrl(), 'get_state', boom)
+  resp = client.get('/healthcheck')
+  assert resp.status_code == 503
+  assert resp.json()['status'] == 'failing'
+  assert not resp.json()['checks']['controller']['ok']
+
+
+def test_healthcheck_timeout(client, monkeypatch):
+  monkeypatch.setattr(_hc_ctrl(), 'get_state', lambda: sleep(3))
+  start = time.monotonic()
+  resp = client.get('/healthcheck')
+  assert time.monotonic() - start < 5
+  assert resp.status_code == 503
+  assert resp.json()['checks']['controller']['detail'] == 'timeout'
+  sleep(1.2)  # let the worker finish so later tests are not affected
+
+
+def test_healthcheck_save_error(client, monkeypatch):
+  monkeypatch.setattr(_hc_ctrl(), '_last_save_error', 'disk full')
+  resp = client.get('/healthcheck')
+  assert resp.status_code == 503
+  assert not resp.json()['checks']['config']['ok']
+
+
+def test_healthcheck_save_error_recorded(client, monkeypatch):
+  """ A failed save() is recorded and cleared by the next good one """
+  ctrl = _hc_ctrl()
+  monkeypatch.setattr(ctrl, 'config_file', os.path.join(os.path.dirname(ctrl.config_file), 'missing', 'x.json'))
+  ctrl.save()
+  assert ctrl._last_save_error
+  monkeypatch.undo()
+  ctrl.save()
+  assert ctrl._last_save_error is None
+
+
+def test_healthcheck_stream_error_is_not_critical(client, monkeypatch):
+  ctrl = _hc_ctrl()
+  stream = next(iter(ctrl.streams.values()))
+  monkeypatch.setattr(stream, 'state', 'error', raising=False)
+  resp = client.get('/healthcheck')
+  assert resp.status_code == 200
+  assert resp.json()['status'] == 'degraded'
+  assert resp.json()['checks']['streams']['detail'].endswith(':error')
+
+
+def test_healthcheck_no_writes(client):
+  config_dir = os.path.dirname(_hc_ctrl().config_file)
+
+  def snapshot():
+    return {f: os.stat(os.path.join(config_dir, f)).st_mtime_ns for f in os.listdir(config_dir)}
+  before = snapshot()
+  for _ in range(3):
+    assert client.get('/healthcheck').status_code == 200
+  assert snapshot() == before
+
+
+def _fake_rpi(last_ok):
+  from amplipi import rt
+  pre = rt._Preamps.__new__(rt._Preamps)
+  pre.bus = type('Bus', (), {'close': lambda self: None})()
+  pre.last_ok = last_ok
+  fake = rt.Rpi.__new__(rt.Rpi)
+  fake._bus = pre
+  return fake
+
+
+def test_healthcheck_preamp_failure_is_not_critical(client, monkeypatch):
+  monkeypatch.setattr(_hc_ctrl(), '_rt', _fake_rpi(time.monotonic() - 500))
+  resp = client.get('/healthcheck')
+  assert resp.status_code == 200
+  assert resp.json()['status'] == 'degraded'
+  assert not resp.json()['checks']['preamps']['ok']
+  monkeypatch.setattr(_hc_ctrl(), '_rt', _fake_rpi(time.monotonic()))
+  assert client.get('/healthcheck').json()['status'] == 'ok'
+
+
+def test_healthcheck_hw_expected_but_mock(client, monkeypatch):
+  monkeypatch.setenv('AMPLIPI_EXPECT_HW', 'true')
+  resp = client.get('/healthcheck')
+  assert resp.status_code == 503
+  assert not resp.json()['checks']['hardware']['ok']
+  monkeypatch.delenv('AMPLIPI_EXPECT_HW')
+  assert client.get('/healthcheck').status_code == 200
+
+
+def test_healthcheck_hung_check_no_thread_leak(client, monkeypatch):
+  release = threading.Event()
+  monkeypatch.setattr(_hc_ctrl(), 'get_state', lambda: release.wait())
+  try:
+    client.get('/healthcheck')  # first call may start the single worker
+    before = threading.active_count()
+    for _ in range(5):
+      resp = client.get('/healthcheck')
+      assert resp.status_code == 503
+    assert threading.active_count() <= before + 1
+    assert resp.json()['checks']['controller']['detail'] == 'timeout (still running)'
+  finally:
+    release.set()
+    sleep(0.2)
+
+
+def test_preamps_last_ok(monkeypatch):
+  """ _Preamps.last_ok advances only after a successful bus write """
+  from amplipi import rt
+  pre = rt._Preamps.__new__(rt._Preamps)
+  pre.preamps = {}
+  pre.last_ok = None
+  pre.new_preamp(rt._DEV_ADDRS[0])
+
+  class Bus:
+    fail = False
+
+    def write_byte_data(self, *args):
+      if self.fail:
+        raise OSError('nack')
+  pre.bus = Bus()
+  pre.write_byte_data(rt._DEV_ADDRS[0], 0, 1)
+  assert pre.last_ok is not None
+  first = pre.last_ok
+  pre.bus.fail = True
+  monkeypatch.setattr(rt, 'SMBus', lambda n: pre.bus)
+  monkeypatch.setattr(pre, '_recover_preamps', lambda: False)
+  with pytest.raises(OSError):
+    pre.write_byte_data(rt._DEV_ADDRS[0], 0, 2)
+  assert pre.last_ok == first
+
+
+# settings moved from the old updater: persist_logs, admin password, support tunnel
+
+
+@pytest.fixture
+def locked_client(tmp_path, monkeypatch):
+  """ A client whose users file lives in tmp_path; set a password with auth.set_password_hash to lock it """
+  from amplipi import auth, defaults
+  monkeypatch.setattr(auth, 'USER_CONFIG_DIR', str(tmp_path))
+  monkeypatch.setattr(auth, 'USERS_FILE', str(tmp_path / 'users.json'))
+  monkeypatch.setattr(defaults, 'USER_CONFIG_DIR', str(tmp_path))
+  (tmp_path / 'users.json').write_text(json.dumps({}), encoding='utf-8')
+  config_file = str(tmp_path / 'house.json')
+  with open(config_file, 'w', encoding='utf-8') as cfg_file:
+    cfg_file.write(json.dumps(TEST_CONFIG))
+  return TestClient(amplipi.app.create_app(mock_ctrl=True, mock_streams=True, config_file=config_file, delay_saves=False))
+
+
+def test_admin_routes_need_login(locked_client):
+  from amplipi import auth
+  c = locked_client
+  routes = [('get', '/api/settings/persist_logs', None), ('post', '/api/settings/persist_logs', {'persist_logs': False, 'auto_off_delay': 14}),
+            ('post', '/api/admin/password', {'password': 'x'}), ('post', '/api/support', None),
+            ('get', '/api/settings/support_endpoint', None), ('post', '/api/settings/support_endpoint', {'support_api_endpoint': ''})]
+  auth.set_password_hash('admin', 'test')
+  for method, path, body in routes:
+    resp = getattr(c, method)(path, json=body) if body is not None else getattr(c, method)(path)
+    assert resp.status_code == 401, path
+
+
+def test_admin_password_set_and_clear(locked_client):
+  from amplipi import auth
+  c = locked_client
+  assert auth.no_user_passwords_set()
+  assert c.post('/api/admin/password', json={'password': 'hunter2'}).status_code == 200
+  assert not auth.no_user_passwords_set()
+  key = auth.get_access_key('admin')
+  assert c.post('/api/admin/password', json={'password': ''}, params={'api-key': key}).status_code == 200
+  assert auth.no_user_passwords_set()
+
+
+def test_support_needs_endpoint(locked_client, monkeypatch):
+  import subprocess
+  import types
+  c = locked_client
+  resp = c.post('/api/support')
+  assert resp.status_code == 409
+  assert c.get('/api/settings/support_endpoint').json() == {'support_api_endpoint': ''}
+  for bad in ('http://insecure.example', 'ftp://x', 'https://a b'):
+    assert c.post('/api/settings/support_endpoint', json={'support_api_endpoint': bad}).status_code == 422
+  url = 'https://support.example.com/v1/'
+  assert c.post('/api/settings/support_endpoint', json={'support_api_endpoint': url}).status_code == 200
+  assert c.get('/api/settings/support_endpoint').json() == {'support_api_endpoint': url}
+  calls = []
+
+  def fake_run(*args, **kwargs):
+    calls.append(kwargs)
+    return types.SimpleNamespace(stdout=b'tunnel id 1234')
+  monkeypatch.setattr(subprocess, 'run', fake_run)
+  resp = c.post('/api/support')
+  assert resp.status_code == 200 and 'tunnel id 1234' in resp.text
+  assert calls[0]['env']['SUPPORT_TUNNEL_API'] == url and calls[0]['timeout'] == 120
+
+
+def test_persist_logs_roundtrip(locked_client, tmp_path, monkeypatch):
+  """ GET/POST /api/settings/persist_logs against temp config files, with sudo mv/systemctl faked """
+  import subprocess
+  import shutil
+  import amplipi.app as app_mod
+  monkeypatch.setattr(app_mod, 'LOGGING_INI', str(tmp_path / 'logging.ini'))
+  monkeypatch.setattr(app_mod, 'JOURNALD_CONF', str(tmp_path / 'journald.conf'))
+  monkeypatch.chdir(tmp_path)
+
+  def fake_run(cmd, **kwargs):
+    if cmd[:2] == ['sudo', 'mv']:
+      shutil.move(cmd[2], cmd[3])
+  monkeypatch.setattr(subprocess, 'run', fake_run)
+  c = locked_client
+  assert c.get('/api/settings/persist_logs').json() == {'persist_logs': True, 'auto_off_delay': 14}  # missing journald.conf is repaired to persistent
+  assert c.post('/api/settings/persist_logs', json={'persist_logs': False, 'auto_off_delay': 3}).status_code == 200
+  assert c.get('/api/settings/persist_logs').json() == {'persist_logs': False, 'auto_off_delay': 3}
+
+
+def test_info_updater_url(client, tmp_path, monkeypatch):
+  from amplipi import utils
+  assert client.get('/api/info').json().get('updater_url', '') == ''
+  host = tmp_path / 'host.json'
+  host.write_text(json.dumps({'updater_url': 'http://amplipi.lan:8080/'}), encoding='utf-8')
+  monkeypatch.setattr(utils, 'HOST_JSON', str(host))
+  assert utils.host_updater_url() == 'http://amplipi.lan:8080/'
+  host.write_text('not json', encoding='utf-8')
+  assert utils.host_updater_url() == ''
+
+
+def test_lms_mode_needs_lms(client, monkeypatch):
+  import amplipi.app as app_mod
+  monkeypatch.setattr(app_mod, 'lms_installed', lambda: False)
+  assert client.post('/api/lms_mode').status_code == 409

@@ -43,6 +43,13 @@ def test_build_needs_root():
   assert p.returncode == 1 and 'must run as root' in p.stderr
 
 
+@pytest.mark.parametrize('aid', ['OS_BUILD_TEST_BAD_UPDATER', 'OS_BUILD_TEST_TRIAL_HANG', 'OS_BUILD_TEST_PRIVILEGED_LXC'])
+def test_build_refuses_test_aids_for_a_release_build(aid):
+  # a release-style version without the throwaway --extra-keys key must never get a test aid (before the root check, so no root is needed)
+  p = subprocess.run([str(OS / 'build'), '--version', '1.2.3'], capture_output=True, text=True, check=False, env={**os.environ, aid: '1'})
+  assert p.returncode == 1 and 'OS_BUILD_TEST_* aids' in p.stderr and 'must run as root' not in p.stderr
+
+
 def test_build_refuses_foreign_out_directory(tmp_path):
   # the root-run cleanup must never touch a directory os/build did not create
   sudo = [] if os.geteuid() == 0 else ['sudo', '-n']

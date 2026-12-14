@@ -17,7 +17,7 @@
 * Security
   * `/api/reboot`, `/api/shutdown` and `/api/restart` reach the host updater with RFC 9421 signatures (ML-DSA-87, SHA-512 content digest, nonce); the updater's other endpoints need signatures from enrolled keys; new pins `cryptography` and `http-message-signatures`
 * Testing
-  * New opt-in `os/tests/ab-qemu` (`AMPLIPI_OS_AB_TEST=1 pytest tests/test_os_build.py`) boots the x86_64 host OS in QEMU and runs a good A/B OS update, a bad updater, a reset mid-trial and an initramfs hang against a stub container (not the AmpliPi app); `os/build` has test-only `OS_BUILD_TEST_*` aids for it
+  * New opt-in `os/tests/ab-qemu` (`AMPLIPI_OS_AB_TEST=1 pytest tests/test_os_build.py`) boots the x86_64 host OS in QEMU and runs a good A/B OS update, a bad updater, a reset mid-trial and an initramfs hang against a stub container (not the AmpliPi app); `os/build` has test-only `OS_BUILD_TEST_*` aids for it and refuses them without `--extra-keys` or at an `os/*` release tag
   * New opt-in `os/tests/updater-lxc` (`AMPLIPI_UPDATER_LXC_IMAGE=<container image> pytest tests/test_os_build.py`) runs the real `amplipi-updater` against real LXC and a local signed release server: first install, refusal of a tampered or untrusted-key image, install-time rollback and monitor rollback. It stands in for the unwritten QEMU test; the container is privileged and gets a static address
 * Developing
   * Added the Go module `os/updater` with `amplipi-sign` (ML-DSA-87 key generation, signing, verification and key endorsement) and the trusted keys directory `os/keys`; a pull request that touches the app builds and smoke-tests the x86_64 container image

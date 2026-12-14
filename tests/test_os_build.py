@@ -247,7 +247,7 @@ def test_ab_updates_in_qemu(tmp_path):
   for name, version, flag in (('image', '1.0.0', None), ('good', '2.0.0', None), ('bad', '3.0.0', 'OS_BUILD_TEST_BAD_UPDATER=1'), ('cut', '4.0.0', None),
                               ('hang', '5.0.0', 'OS_BUILD_TEST_TRIAL_HANG=1')):
     out = tmp_path / f'build-{name}'
-    p = run(*sudo, *env, *([flag] if flag else []), OS / 'build', '--version', version, '--out', out, '--extra-keys', keys)
+    p = run(*sudo, *env, 'OS_BUILD_TEST_PRIVILEGED_LXC=1', *([flag] if flag else []), OS / 'build', '--version', version, '--out', out, '--extra-keys', keys)
     assert p.returncode == 0, p.stdout[-2000:] + p.stderr[-2000:]
     built[name] = out / (f'amplipi-os-{version}-x86_64.img' if name == 'image' else f'amplipi-os-{version}-x86_64-slot.tar')
   p = run(sys.executable, OS / 'tests/ab-qemu', '--key-dir', keys, '--image', built['image'], *(arg for n in ('good', 'bad', 'cut', 'hang') for arg in (f'--{n}', built[n])),

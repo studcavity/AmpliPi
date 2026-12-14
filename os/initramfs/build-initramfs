@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Build the AmpliPi initramfs (cpio newc, gzip): static busybox, a few dynamically linked disk tools with their libraries, the kernel
+# modules needed before root, and init. Runs in the builder (as the target architecture), reads the kernel modules from the new rootfs.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+usage() { echo "Usage: build-initramfs --arch arm64|x86_64 --rootfs DIR --kver VERSION --out FILE --wdarm FILE [--test-trial-hang]"; }
+arch=""; rootfs=""; kver=""; out=""; wdarm=""; hang=false
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --arch) arch="$2"; shift ;; --rootfs) rootfs="$2"; shift ;; --kver) kver="$2"; shift ;; --out) out="$2"; shift ;; --wdarm) wdarm="$2"; shift ;;
+    --test-trial-hang) hang=true ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+  shift
+done
+[ -n "$arch" ] && [ -n "$rootfs" ] && [ -n "$kver" ] && [ -n "$out" ] && [ -n "$wdarm" ] || { usage >&2; exit 2; }
+die() { echo "build-initramfs: $*" >&2; exit 1; }
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp"/{bin,lib,dev,proc,sys,run,newroot,etc}
+ln -s bin "$tmp/sbin"
+
+# disk tools with their libraries (util-linux's blkid and sfdisk, e2fsprogs); the tools resolve from PATH in the builder
+for tool in blkid sfdisk e2fsck mke2fs resize2fs; do
+  src="$(command -v "$tool")" || die "$tool is not installed in the builder"
+  while read -r f; do
+    mkdir -p "$tmp$(dirname "$f")"
+    cp -L "$f" "$tmp$f"
+  done < <(lddtree -l "$src")
+done
+ln -sf mke2fs "$tmp/bin/mkfs.ext4"
+
+# static busybox: every applet it has, unless a real tool is already there
+cp /bin/busybox.static "$tmp/bin/busybox"
+for applet in $("$tmp/bin/busybox" --list); do [ -e "$tmp/bin/$applet" ] || [ -L "$tmp/bin/$applet" ] || ln -s busybox "$tmp/bin/$applet"; done
+
+# kernel modules, one modprobe per name so the dependencies come out in load order
+mkdir -p "$tmp/lib/modules"
+: > "$tmp/lib/modules.load"
+names=$(grep -hv '^#' "$here/modules.common" "$here/modules.$arch")
+for name in $names; do
+  line="$(modprobe -d "$rootfs" -S "$kver" --show-depends "$name")" || die "module $name not found for kernel $kver"
+  while read -r verb path; do
+    [ "$verb" = insmod ] || continue
+    base="$(basename "$path")"
+    ko="${base%.gz}"; ko="${ko%.xz}"; ko="${ko%.zst}"
+    grep -qx "/lib/modules/$ko" "$tmp/lib/modules.load" && continue
+    case "$base" in
+      *.gz) gzip -dc "$path" ;; *.xz) xz -dc "$path" ;; *.zst) zstd -dc "$path" ;; *) cat "$path" ;;
+    esac > "$tmp/lib/modules/$ko"
+    echo "/lib/modules/$ko" >> "$tmp/lib/modules.load"
+  done <<< "$line"
+done
+
+# watchdog drivers for trial boots (trial.sh loads them; they are not in modules.load, so ordinary boots never touch the watchdog):
+# one line per module, "name path path ...", dependencies first
+: > "$tmp/lib/modules.wdt"
+for name in $(grep -hv '^#' "$here/modules.wdt.$arch" 2>/dev/null || true); do
+  line="$(modprobe -d "$rootfs" -S "$kver" --show-depends "$name")" || die "watchdog module $name not found for kernel $kver"
+  kos=""
+  while read -r verb path; do
+    [ "$verb" = insmod ] || continue
+    base="$(basename "$path")"
+    ko="${base%.gz}"; ko="${ko%.xz}"; ko="${ko%.zst}"
+    case "$base" in
+      *.gz) gzip -dc "$path" ;; *.xz) xz -dc "$path" ;; *.zst) zstd -dc "$path" ;; *) cat "$path" ;;
+    esac > "$tmp/lib/modules/$ko"
+    kos="$kos /lib/modules/$ko"
+  done <<< "$line"
+  echo "$name$kos" >> "$tmp/lib/modules.wdt"
+done
+
+mkdir -p "$tmp/lib/amplipi"
+install -m 644 "$here/partition.sh" "$tmp/lib/amplipi/partition.sh"
+install -m 755 "$wdarm" "$tmp/bin/amplipi-wdarm"
+install -m 644 "$here/trial.sh" "$tmp/lib/amplipi/trial.sh"
+# test aid (os/tests/ab-qemu, never in a release): a trial that hangs in the initramfs after arming the watchdog
+if [ "$hang" = true ]; then
+  printf '%s\n' 'tr_log "TEST: hanging the trial in the initramfs"' 'while :; do sleep 60; done' >> "$tmp/lib/amplipi/trial.sh"
+fi
+install -m 755 "$here/init" "$tmp/init"
+(cd "$tmp" && find . | LC_ALL=C sort | cpio -o -H newc -R 0:0 2>/dev/null) | gzip -9n > "$out"
+echo "build-initramfs: $out ($(du -h "$out" | cut -f1), $(wc -l < "$tmp/lib/modules.load") modules)"

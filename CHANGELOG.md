@@ -1,6 +1,29 @@
 # AmpliPi Software Releases
 
 # Future Release
+* System
+  * Added `os/build`, which builds the new read-only Alpine host OS (a slot archive and flashable arm64 and x86_64 images with the root as a squashfs under a tmpfs overlay, bridge networking, LXC and `lxcfs`) as root in a throwaway LXC container; nothing installs or boots it on a unit yet, and the Compute Module 3+ `os_prefix`/tryboot check (`os/HARDWARE_TEST.md`) has not been run
+  * The host OS initramfs now partitions a fresh disk on the first boot (partition 3, an unformatted slot B, and partition 4, ext4 `amplipi-data` with project quotas, in the space after the image) and refuses, touching nothing, any layout it does not recognise (`PARTITION_REFUSED`)
+  * The old updater's password, support tunnel and persist-logs settings moved into the app (`/api/admin/password`, `/api/support`, `/api/settings/persist_logs`); the old updater keeps working until it is removed with the first OS image release
+  * Requesting a support tunnel now needs a support service URL (`support_api_endpoint`, an `https://` URL set on the Admin page); with none set `POST /api/support` returns 409
+  * `/api/info` has a new optional `updater_url`, read from `/etc/amplipi/host.json`, that the Settings "Update" item links to; turning on LMS mode returns 409 when Lyrion Music Server is not installed
+* Web App
+  * New Settings > Restart AmpliPi button (`POST /api/restart`); Reboot and Shutdown act on the host when the host updater is present
+  * New Settings > Admin page to set or clear the web password, enter the support service URL, request a support tunnel and toggle persistent logs; the "Admin Panel" item is now called "Update"
+* Updates
+  * New host updater (`os/updater`, `amplipi-updater`), built up over several commits: release discovery and ML-DSA-87 signature checks with key rotation by endorsement, held unverified downloads, the system password, container lifecycle with rollback and config restore, and a signed HTTP API on port 5001
+  * A/B OS updates with automatic rollback: the host updater installs a verified OS slot archive (`os/<version>` releases, `POST /api/os/apply`, `auto_update.os`) into the inactive slot, reboots into it once as a trial (`BootNext` on UEFI, `[tryboot]` `os_prefix` on the Pi), and commits only if its own checks and the last known-good container are healthy within 10 minutes; a failed, hung or interrupted trial boots the old slot again and blacklists the version. The trial arms the hardware watchdog from the initramfs. The Compute Module 3+ tryboot path has not been run on hardware
+  * Each release now carries `amplipi-<version>-amd64.tar.xz` and `-arm64.tar.xz` production container images, an `amplipi-<version>-container.json` manifest and a `SHA256SUMS` signed with ML-DSA-87 (`SHA256SUMS.sig`); a release without the signing key fails instead of publishing unsigned
+* Security
+  * `/api/reboot`, `/api/shutdown` and `/api/restart` reach the host updater with RFC 9421 signatures (ML-DSA-87, SHA-512 content digest, nonce); the updater's other endpoints need signatures from enrolled keys; new pins `cryptography` and `http-message-signatures`
+* Testing
+  * New opt-in `os/tests/ab-qemu` (`AMPLIPI_OS_AB_TEST=1 pytest tests/test_os_build.py`) boots the x86_64 host OS in QEMU and runs a good A/B OS update, a bad updater, a reset mid-trial and an initramfs hang against a stub container (not the AmpliPi app); `os/build` has test-only `OS_BUILD_TEST_*` aids for it and refuses them without `--extra-keys` or at an `os/*` release tag
+  * New opt-in `os/tests/updater-lxc` (`AMPLIPI_UPDATER_LXC_IMAGE=<container image> pytest tests/test_os_build.py`) runs the real `amplipi-updater` against real LXC and a local signed release server: first install, refusal of a tampered or untrusted-key image, install-time rollback and monitor rollback. It stands in for the unwritten QEMU test; the container is privileged and gets a static address
+* Developing
+  * Added the Go module `os/updater` with `amplipi-sign` (ML-DSA-87 key generation, signing, verification and key endorsement) and the trusted keys directory `os/keys`; a pull request that touches the app builds and smoke-tests the x86_64 container image
+  * Added `container/build`, which builds production and `--debug` AmpliPi container images (a Debian bookworm rootfs from a pinned `snapshot.debian.org` timestamp, set up by `container/setup` in an LXC build container, smoke-tested through `/healthcheck`); nothing installs them yet
+* API
+  * Added an unauthenticated `GET /healthcheck` that returns 200, or 503 when a critical check (controller, expected hardware, writable config) fails, with the checks' details as JSON
 
 # 2.3.0
 * Developing

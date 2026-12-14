@@ -43,6 +43,9 @@ Files outside `okf/` stay the **source of truth** for what they cover; this page
 
 * [`.github/pull_request_template.md`](../../.github/pull_request_template.md) - the PR checklist: tested, no duplicate PRs, manual updated, CHANGELOG updated, lint and tests pass, new tests, UI checked on desktop and mobile.[^pr-template]
 * [`docs/DEVELOPING.md`](../../docs/DEVELOPING.md) - contributor setup, including the commit-message preference (conventional commits).
+* [`container/README.md`](../../container/README.md) - how to build the AmpliPi container image (step 03 of [the OS plan](os-and-container-plan.md)); the details are in [development and testing](development-and-testing.md#container-image).
+
+* [`os/README.md`](../../os/README.md) and [`os/HARDWARE_TEST.md`](../../os/HARDWARE_TEST.md) - how to build the Alpine host OS images (step 05 of [the OS plan](os-and-container-plan.md); what exists is in [the host OS page](host-os.md)) and the Compute Module 3+ `os_prefix`/tryboot go/no-go procedure.
 
 # User manual (`docs/manual/`)
 

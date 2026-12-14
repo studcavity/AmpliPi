@@ -1,0 +1,2 @@
+# Port 22 is left for the container; -w: no root login (dropbear -h, v2026.94: -p port, -w disallow root logins)
+DROPBEAR_OPTS="-p 2222 -w"

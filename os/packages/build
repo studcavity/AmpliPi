@@ -1,0 +1,18 @@
+# Installed in the throwaway builder only, never in the image.
+bash
+squashfs-tools
+mtools
+dosfstools
+sfdisk
+busybox-static
+pax-utils
+lddtree
+e2fsprogs
+e2fsprogs-extra
+blkid
+kmod
+zstd
+gzip
+cpio
+tar
+xz

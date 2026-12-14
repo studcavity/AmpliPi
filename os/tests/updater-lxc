@@ -1,0 +1,390 @@
+#!/usr/bin/env python3
+"""Run the real amplipi-updater against real LXC on this machine, with a local signed release server.
+
+  os/tests/updater-lxc IMAGE [--keep]
+
+IMAGE is a container image made by `sudo CONTAINER_BUILD_PRIVILEGED=1 container/build` (amplipi-<version>-<arch>.tar.xz). Checks, in
+order: the first install (verify, unpack, lxc-start, container /healthcheck, the stored password hash applied); a request without a
+signature gets 401; an image whose bytes do not match the signed SHA256SUMS is refused and leaves nothing behind; an image signed by an
+untrusted key is only held, never installed; an image that never becomes healthy is rolled back to the previous instance and
+blacklisted; a healthy image that later breaks is restarted three times and then rolled back by the monitor.
+
+This is the stand-in for the spec's os/tests/updater-qemu on machines without /dev/kvm. It is NOT that test: the updater runs on this
+machine (not on the Alpine host OS in a VM), the container is privileged (AMPLIPI_UPDATER_PRIVILEGED=1, no user namespace, no idmapped
+mounts, no project quota), the container gets a static address (systemd-networkd fails inside a nested sandbox, so DHCP is not
+exercised, and dnsmasq is started only so br0 is a normal LAN), and reboot, SSH forwarding, USB hotplug and enrollment by pairing are not
+exercised.
+
+It makes a bridge br0 (10.77.0.1/24) with a dnsmasq DHCP server, writes /etc/amplipi-updater/keys/ and (if missing)
+/etc/amplipi-os-release, and removes all of it at the end. Takes about 25 minutes. Exit codes: 0 pass, 1 fail, 77 skipped.
+Refuses to run anywhere but inside a claude_sandbox container (it changes the host network and /etc as root).
+"""
+import base64
+import hashlib
+import http.server
+import json
+import lzma
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import time
+
+# Refuse to run anywhere but inside a claude_sandbox container.
+if not os.path.exists('/etc/claude-sandbox'):
+  print('refusing: not inside a claude_sandbox container', file=sys.stderr)
+  sys.exit(1)
+
+HERE = pathlib.Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+UPDATER = REPO / 'os' / 'updater'
+SUBNET = '10.77.0.'
+INDEX_PORT = 8099
+API_PORT = 5051
+
+
+def skip(why):
+  print('SKIP:', why)
+  sys.exit(77)
+
+
+def fail(why):
+  print('FAIL:', why)
+  raise SystemExit(1)
+
+
+def sh(*cmd, check=True, **kw):
+  p = subprocess.run([str(c) for c in cmd], text=True, capture_output=True, **kw)
+  if check and p.returncode != 0:
+    fail(f'{" ".join(str(c) for c in cmd)}: {p.stderr.strip() or p.stdout.strip()}')
+  return p
+
+
+def step(msg):
+  print(f'==> {msg}', flush=True)
+
+
+def wait(cond, timeout, what, every=3):
+  end = time.time() + timeout
+  while time.time() < end:
+    got = cond()
+    if got:
+      return got
+    time.sleep(every)
+  fail(f'timeout ({timeout}s): {what}')
+
+
+# ---- release server -------------------------------------------------------------------------------------------------------------
+
+
+def clone_image(src, dst, version, break_unit=False):
+  """Copy an image tarball under a new version; break_unit masks amplipi.service so the app never starts."""
+  xz = subprocess.Popen(['xz', '-0', '-T0', '-c'], stdin=subprocess.PIPE, stdout=open(dst, 'wb'))
+  with tarfile.open(src, 'r|xz') as tin, tarfile.open(fileobj=xz.stdin, mode='w|', format=tarfile.PAX_FORMAT) as tout:
+    for m in tin:
+      if m.name == 'metadata.json':
+        md = json.loads(tin.extractfile(m).read())
+        md['version'] = version
+        data = json.dumps(md).encode()
+        m.size = len(data)
+        import io
+        tout.addfile(m, io.BytesIO(data))
+      elif break_unit and m.name == 'rootfs/etc/systemd/system/amplipi.service':
+        m.type, m.linkname, m.size = tarfile.SYMTYPE, '/dev/null', 0
+        tout.addfile(m)
+      else:
+        tout.addfile(m, tin.extractfile(m) if m.isreg() else None)
+  xz.stdin.close()
+  if xz.wait() != 0:
+    fail('xz failed')
+
+
+class Releases:
+  """A directory served over HTTP: index.json and, per tag, the image, a manifest, SHA256SUMS and its signature."""
+
+  def __init__(self, root, sign_bin):
+    self.root, self.sign_bin, self.index = root, sign_bin, []
+    root.mkdir(parents=True, exist_ok=True)
+
+  def publish(self, tag, image, seed_file, corrupt=False):
+    asset = f'amplipi-{tag}-amd64.tar.xz'
+    manifest = f'amplipi-{tag}-container.json'
+    shutil.copy(image, self.root / asset)
+    (self.root / manifest).write_text(json.dumps({'version': tag, 'min_os_version': '0.0.0'}))
+    sums = ''.join(f'{hashlib.sha256((self.root / n).read_bytes()).hexdigest()}  {n}\n' for n in (asset, manifest))
+    if corrupt:  # the sums are signed over the real file, then the served file is changed
+      with open(self.root / asset, 'ab') as f:
+        f.write(b'tampered')
+    d = self.root / tag
+    d.mkdir(exist_ok=True)
+    (d / 'SHA256SUMS').write_text(sums)
+    sh(self.sign_bin, 'sign', '--seed-file', seed_file, d / 'SHA256SUMS')
+    url = f'http://127.0.0.1:{INDEX_PORT}/'
+    self.index = [r for r in self.index if r['tag'] != tag] + [{'tag': tag, 'assets': {
+      asset: url + asset, manifest: url + manifest, 'SHA256SUMS': url + f'{tag}/SHA256SUMS', 'SHA256SUMS.sig': url + f'{tag}/SHA256SUMS.sig'}}]
+    (self.root / 'index.json').write_text(json.dumps(self.index))
+
+  def serve(self):
+    root = str(self.root)
+
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+      def __init__(self, *a, **kw):
+        super().__init__(*a, directory=root, **kw)
+
+      def log_message(self, *a):
+        pass
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', INDEX_PORT), Quiet)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+# ---- signed API client (ML-DSA-87, RFC 9421, the profile of okf/architecture/network-security.md) --------------------------------
+
+
+class Client:
+  def __init__(self, updater_bin, env):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import mldsa
+    self.key = mldsa.MLDSA87PrivateKey.generate()
+    der = self.key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    self.pem = self.key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+    self.key_id = hashlib.sha256(der).hexdigest()[:16]
+    self.base = f'http://127.0.0.1:{API_PORT}'
+
+  def call(self, method, path, obj=None, signed=True):
+    import requests
+    import secrets
+    from http_message_signatures import HTTPMessageSigner, MappingKeyResolver, algorithms, ContentDigest
+
+    class D(ContentDigest):
+      algorithm = 'sha-512'
+
+    class S(HTTPMessageSigner):
+      content_digest_class = D
+    body = json.dumps(obj).encode() if obj is not None else b''
+    req = requests.Request(method, self.base + path, data=body).prepare()
+    if signed:
+      S(signature_algorithm=algorithms.ML_DSA_87, key_resolver=MappingKeyResolver(public_keys={}, private_keys={self.key_id: self.key})).sign(
+        req, key_id=self.key_id, tag='amplipi', nonce=secrets.token_urlsafe(18), include_alg=True,
+        covered_component_ids=('@method', '@target-uri', 'content-digest'), body=body)
+    r = requests.Session().send(req, timeout=30)
+    try:
+      return r.status_code, r.json()
+    except ValueError:
+      return r.status_code, {}
+
+
+# ---- the test ----------------------------------------------------------------------------------------------------------------------
+
+
+def main():
+  args = [a for a in sys.argv[1:] if not a.startswith('--')]
+  keep = '--keep' in sys.argv
+  if len(args) != 1 or not os.path.isfile(args[0]):
+    print(__doc__)
+    return 2
+  image = os.path.abspath(args[0])
+  if os.geteuid() != 0:
+    skip('needs root')
+  go = os.environ.get('GO') or shutil.which('go')
+  for tool in ('lxc-start', 'lxc-info', 'lxc-attach', 'xz', 'dnsmasq', 'ip'):
+    if shutil.which(tool) is None:
+      skip(f'{tool} is not installed')
+  if go is None:
+    skip('go is not installed (set GO=/path/to/go)')
+  python = pathlib.Path(sys.executable)
+  try:
+    import cryptography.hazmat.primitives.asymmetric.mldsa  # noqa: F401
+    import http_message_signatures  # noqa: F401
+    import requests  # noqa: F401
+  except ImportError as e:
+    skip(f'the python test client needs cryptography>=48, http-message-signatures and requests (the repo venv has them): {e}')
+  if os.path.exists('/etc/amplipi-updater') or os.path.exists('/sys/class/net/br0'):
+    skip('/etc/amplipi-updater or br0 already exists: not a machine to run this on')
+  with tarfile.open(image, 'r|xz') as t:
+    first = t.next()
+    meta = json.loads(t.extractfile(first).read())
+  v0 = meta['version']
+  major, minor, patch = (int(x) for x in v0.split('.'))
+  v_good, v_broken_install, v_corrupt, v_untrusted = (f'{major}.{minor}.{patch + i}' for i in (1, 2, 3, 4))
+
+  work = pathlib.Path(tempfile.mkdtemp(prefix='updater-lxc.'))
+  procs, made = [], []
+  stop_addr = threading.Event()
+  try:
+    step(f'work dir {work}')
+    env = {**os.environ, 'CGO_ENABLED': '0', 'GOFLAGS': '-trimpath'}
+    for name in ('amplipi-updater', 'amplipi-sign'):
+      sh(go, 'build', '-o', work / name, f'./cmd/{name}', cwd=UPDATER, env=env)
+    updater_bin, sign_bin = work / 'amplipi-updater', work / 'amplipi-sign'
+
+    step('keys: one trusted release key, one that nothing trusts')
+    for k in ('trusted', 'other'):
+      sh(sign_bin, 'keygen', '--out-dir', work / k)
+    keys = pathlib.Path('/etc/amplipi-updater/keys')
+    keys.mkdir(parents=True)
+    made.append(pathlib.Path('/etc/amplipi-updater'))
+    shutil.copy(next((work / 'trusted').glob('*.pub')), keys / 'test.pub')
+    if not os.path.exists('/etc/amplipi-os-release'):
+      pathlib.Path('/etc/amplipi-os-release').write_text('VERSION=1.0.0\n')
+      made.append(pathlib.Path('/etc/amplipi-os-release'))
+
+    step('network: br0 with a DHCP server for the container')
+    sh('ip', 'link', 'add', 'br0', 'type', 'bridge')
+    made.append('br0')
+    sh('ip', 'addr', 'add', SUBNET + '1/24', 'dev', 'br0')
+    sh('ip', 'link', 'set', 'br0', 'up')
+    procs.append(subprocess.Popen(['dnsmasq', '--keep-in-foreground', '--conf-file=/dev/null', '--interface=br0', '--bind-interfaces', '--port=0',
+                                   f'--dhcp-range={SUBNET}10,{SUBNET}50,12h', f'--dhcp-leasefile={work}/leases', f'--pid-file={work}/dnsmasq.pid'],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+
+    step('release server with the first image')
+    rel = Releases(work / 'www', sign_bin)
+    seed = next((work / 'trusted').glob('signing.seed'))
+    rel.publish(v0, image, seed)
+    srv = rel.serve()
+    (work / 'data').mkdir()
+    (work / 'data/settings.json').write_text(json.dumps({'source': {'type': 'index', 'url': f'http://127.0.0.1:{INDEX_PORT}'},
+                                                          'auto_update': {'container': 'apply', 'os': 'off'}, 'check_interval_hours': 1}))
+    uenv = {**os.environ, 'AMPLIPI_UPDATER_DATA': str(work / 'data'), 'AMPLIPI_UPDATER_RUN': str(work / 'run'), 'AMPLIPI_UPDATER_PRIVILEGED': '1'}
+    log = open(work / 'updater.log', 'w')
+    up = subprocess.Popen([updater_bin, 'serve', '--listen', f'127.0.0.1:{API_PORT}', '--ssh-listen', ''], env=uenv, stdout=log, stderr=log)
+    procs.append(up)
+    cli = Client(updater_bin, uenv)
+    wait(lambda: (work / 'data/auth.json').exists(), 30, 'the updater started')
+    (work / 'client.pem').write_bytes(cli.pem)
+    sh(updater_bin, 'keys', 'add', 'test', 'ml-dsa-87', work / 'client.pem', env=uenv)
+
+    def status():
+      try:
+        code, body = cli.call('GET', '/api/status')
+      except Exception:  # the updater is not listening yet
+        return {}
+      return body if code == 200 else {}
+
+    # systemd-networkd cannot start in a container of a nested sandbox (status 226/NAMESPACE), so the container gets its address
+    # from here: the same static one for every instance, which also shows that the address survives a rollback
+
+    def give_addresses():
+      lxc_path = work / 'run/lxc'
+      while not stop_addr.wait(2):
+        for d in (work / 'data/containers').glob('amplipi-*'):
+          q = ['-P', str(lxc_path), '-n', d.name]
+          if subprocess.run(['lxc-info', *q, '-sH'], capture_output=True, text=True).stdout.strip() == 'RUNNING' and \
+             not subprocess.run(['lxc-info', *q, '-iH'], capture_output=True, text=True).stdout.split():
+            subprocess.run(['lxc-attach', *q, '--', 'ip', 'addr', 'add', SUBNET + '20/24', 'dev', 'eth0'], capture_output=True)
+    threading.Thread(target=give_addresses, daemon=True).start()
+
+    def container_ip(version):
+      out = sh('lxc-info', '-P', work / 'run/lxc', '-n', 'amplipi-' + version.replace('.', '-'), '-iH', check=False).stdout.split()
+      return out[0] if out else ''
+
+    def healthy(version):
+      ip = container_ip(version)
+      if not ip:
+        return False
+      return sh('curl', '-fsS', '-m', '5', f'http://{ip}/healthcheck', check=False).returncode == 0
+
+    step(f'1. first install of {v0}: verify, unpack, lxc-start, container /healthcheck')
+    wait(lambda: status().get('container', {}).get('installed') == v0, 600, f'{v0} installed (see {work}/updater.log)')
+    wait(lambda: healthy(v0), 300, f'the container of {v0} answers /healthcheck')
+    ip0 = container_ip(v0)
+    stored = json.loads((work / 'data/auth.json').read_text())['hash']
+    shadow = (work / f'data/containers/amplipi-{v0.replace(".", "-")}/rootfs/etc/shadow').read_text()
+    if f'pi:{stored}:' not in shadow:
+      fail('the stored password hash was not applied to the container pi user')
+    if '"container":{"ok":true' not in json.dumps(json.loads(sh('curl', '-s', f'http://127.0.0.1:{API_PORT}/healthcheck', check=False).stdout)).replace(' ', ''):
+      fail('the updater /healthcheck does not report the running container')
+    print(f'   installed, healthy at {ip0}, password hash applied')
+
+    step('2. no signature: 401')
+    for method, path in (('POST', '/api/container/apply'), ('GET', '/api/status'), ('POST', '/api/host/reboot')):
+      code, _ = cli.call(method, path, {} if method == 'POST' else None, signed=False)
+      if code != 401:
+        fail(f'unsigned {method} {path} answered {code}')
+
+    def apply(version):
+      code, body = cli.call('POST', '/api/container/apply', {'version': version})
+      if code != 202:
+        fail(f'apply {version}: {code} {body}')
+      return wait(lambda: (status().get('operation') or {}).get('state') in ('done', 'failed') and status()['operation'], 1200, f'apply {version} ended')
+
+    def downloads():
+      return sorted(p.name for p in (work / 'data/downloads').rglob('*') if p.is_file())
+
+    step('3. an image that does not match the signed SHA256SUMS is refused')
+    rel.publish(v_corrupt, image, seed, corrupt=True)
+    op = apply(v_corrupt)
+    st = status()
+    if op['state'] != 'failed' or st['container']['installed'] != v0 or downloads():
+      fail(f'corrupt image: {op} installed={st["container"]["installed"]} downloads={downloads()}')
+    if (work / 'data/containers' / ('amplipi-' + v_corrupt.replace('.', '-'))).exists():
+      fail('the corrupt image was unpacked')
+    print('   refused:', op['error'])
+
+    step('4. an image signed by a key nothing trusts is only held')
+    rel.publish(v_untrusted, image, next((work / 'other').glob('signing.seed')))
+    op = apply(v_untrusted)
+    st = status()
+    if op['state'] != 'failed' or v_untrusted not in (st.get('unverified_available') or []) or st['container']['installed'] != v0:
+      fail(f'untrusted image: {op} {st.get("unverified_available")}')
+    if (work / 'data/containers' / ('amplipi-' + v_untrusted.replace('.', '-'))).exists():
+      fail('the untrusted image was unpacked')
+    print('   held, not installed:', op['error'])
+
+    step(f'5. {v_broken_install} never becomes healthy: rolled back to {v0}, blacklisted (about 7 minutes)')
+    broken = work / 'broken.tar.xz'
+    clone_image(image, broken, v_broken_install, break_unit=True)
+    rel.publish(v_broken_install, broken, seed)
+    apply(v_broken_install)
+    st = status()['container']
+    if st['installed'] != v0 or v_broken_install not in st['blacklisted']:
+      fail(f'no rollback: {st}')
+    wait(lambda: healthy(v0), 300, f'{v0} healthy again')
+    if container_ip(v0) != ip0:
+      fail(f'the container address changed from {ip0} to {container_ip(v0)}')
+    print('   rolled back:', st['blacklisted'][v_broken_install]['reason'][:100])
+
+    step(f'6. {v_good} installs healthy, then breaks: restart x3, then the monitor rolls back to {v0} (about 8 minutes)')
+    good = work / 'good.tar.xz'
+    clone_image(image, good, v_good)
+    rel.publish(v_good, good, seed)
+    apply(v_good)
+    wait(lambda: healthy(v_good), 300, f'{v_good} healthy')
+    inst = 'amplipi-' + v_good.replace('.', '-')
+    sh('lxc-attach', '-P', work / 'run/lxc', '-n', inst, '--', 'systemctl', 'mask', '--now', 'amplipi.service')
+    wait(lambda: status()['container']['installed'] == v0 and v_good in status()['container']['blacklisted'], 1500,
+         f'the monitor rolled {v_good} back (see {work}/updater.log)')
+    wait(lambda: healthy(v0), 300, f'{v0} healthy after the monitor rollback')
+    restarts = open(work / 'updater.log').read().count('health check failed')
+    print(f'   rolled back after {restarts} failed health checks; the instance of {v_good} is gone:', not os.path.exists(work / 'data/containers' / inst))
+    step('PASS')
+    return 0
+  finally:
+    if keep:
+      print('kept', work)
+    stop_addr.set()
+    for p in procs:
+      p.terminate()
+    for p in procs:
+      try:
+        p.wait(10)
+      except subprocess.TimeoutExpired:
+        p.kill()
+    for inst in (work / 'data/containers').glob('amplipi-*') if (work / 'data/containers').exists() else []:
+      subprocess.run(['lxc-stop', '-P', str(work / 'run/lxc'), '-n', inst.name, '-k'], capture_output=True)
+    for item in reversed(made):
+      if item == 'br0':
+        subprocess.run(['ip', 'link', 'del', 'br0'], capture_output=True)
+      else:
+        shutil.rmtree(item, ignore_errors=True) if item.is_dir() else item.unlink(missing_ok=True)
+    if not keep:
+      shutil.rmtree(work, ignore_errors=True)
+
+
+if __name__ == '__main__':
+  sys.exit(main())

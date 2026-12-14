@@ -1,0 +1,167 @@
+#!/bin/busybox sh
+# AmpliPi initramfs: find the boot disk, mount the slot's squashfs under a tmpfs overlay, persist an explicit list of paths from the
+# data partition, and switch_root. Every step is logged with the prefix "amplipi-init:" (console and /dev/kmsg).
+set -eu
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+
+log() { echo "amplipi-init: $*"; echo "amplipi-init: $*" > /dev/kmsg 2>/dev/null || true; }
+# step 10: any failure ends here; on a trial boot the reboot falls back to the committed slot
+fail() { trap - EXIT; log "ERROR: $*; rebooting in 10 s"; dmesg | tail -n 8; sleep 10; reboot -f; sleep 60; }
+trap 'fail "init stopped unexpectedly"' EXIT
+
+# step 1: command line
+slot=a; diskid=""
+for w in $(cat /proc/cmdline); do
+  case "$w" in
+    amplipi.slot=*) slot=${w#amplipi.slot=} ;;
+    amplipi.diskid=*) diskid=${w#amplipi.diskid=} ;;
+  esac
+done
+case "$slot" in a) rootpart=2 ;; b) rootpart=3 ;; *) fail "bad amplipi.slot=$slot" ;; esac
+log "slot $slot"
+
+mkdir -p /run /newroot
+mount -t tmpfs -o mode=755,nosuid,nodev tmpfs /run
+mkdir -p /run/amplipi /run/boot /run/lower /run/data /run/upper
+
+# kernel modules needed before root (list built by build-initramfs, in dependency order; built-in ones are absent)
+if [ -f /lib/modules.load ]; then
+  while read -r ko; do insmod "$ko" 2>/dev/null || log "module $ko did not load (built in?)"; done < /lib/modules.load
+fi
+
+# partition N of the boot disk
+part() {
+  local p n
+  for p in /sys/class/block/"$disk"/*/partition; do
+    [ -e "$p" ] || continue
+    n=$(cat "$p")
+    if [ "$n" = "$1" ]; then n=${p%/partition}; echo "/dev/${n##*/}"; return 0; fi
+  done
+  return 1
+}
+
+# step 2: the boot disk
+disk=""
+if [ -d /sys/firmware/efi ]; then
+  # x86_64: the systemd stub records the partition it was loaded from (partition 1 for both slots)
+  mount -t efivarfs efivarfs /sys/firmware/efi/efivars || fail "cannot mount efivarfs"
+  var=/sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+  [ -f "$var" ] || fail "no LoaderDevicePartUUID: not booted from an AmpliPi UKI"
+  uuid=$(tail -c +5 "$var" | tr -d '\0' | tr 'A-F' 'a-f')  # 4 bytes of attributes, then UTF-16 text
+  n=0
+  while :; do
+    dev=$(blkid -c /dev/null -t PARTUUID="$uuid" -o device 2>/dev/null || true)
+    [ -n "$dev" ] && break
+    n=$((n + 1)); [ $n -lt 20 ] || fail "no partition with PARTUUID $uuid"
+    sleep 0.5
+  done
+  [ "$(echo "$dev" | wc -l)" = 1 ] || fail "several partitions with PARTUUID $uuid"
+  d=$(readlink -f /sys/class/block/"${dev##*/}"/..)
+  disk=${d##*/}
+else
+  # arm64: the disk whose MBR identifier is on the command line (written when the slot was placed)
+  [ -n "$diskid" ] || fail "no amplipi.diskid on the command line"
+  want=$(echo "${diskid#0x}" | tr 'A-F' 'a-f')
+  n=0; matches=""
+  while [ -z "$matches" ] && [ $n -lt 20 ]; do
+    for b in /sys/class/block/*; do
+      [ -e "$b/partition" ] && continue
+      [ -b "/dev/${b##*/}" ] || continue
+      id=$(blkid -p -s PTUUID -o value "/dev/${b##*/}" 2>/dev/null || true)
+      [ "$id" = "$want" ] && matches="$matches ${b##*/}"
+    done
+    [ -n "$matches" ] || { n=$((n + 1)); sleep 0.5; }
+  done
+  set -- $matches
+  [ $# = 1 ] || fail "$# disks have identifier $diskid"
+  disk=$1
+fi
+log "boot disk $disk"
+
+# step 3: committed slot, from partition 1
+p1=$(part 1) || fail "no partition 1 on $disk"
+mount -t vfat -o ro "$p1" /run/boot || fail "cannot mount $p1"
+committed=a
+[ -f /run/boot/amplipi/committed ] && committed=$(tr -d ' \r\n' < /run/boot/amplipi/committed)
+case "$committed" in a|b) ;; *) committed=a ;; esac
+echo "$committed" > /run/amplipi/committed
+trial=0; [ "$slot" = "$committed" ] || trial=1
+echo "$trial" > /run/amplipi/trial
+echo "$slot" > /run/amplipi/slot
+echo "$disk" > /run/amplipi/disk  # the updater installs into this disk (kernel name, e.g. vda or mmcblk0)
+log "committed $committed, trial $trial"
+if [ "$trial" = 1 ] && [ -f /lib/amplipi/trial.sh ]; then . /lib/amplipi/trial.sh; fi
+umount /run/boot
+
+# step 4: first-boot partitioning (partition.sh): creates partitions 3 and 4 on a fresh image, refuses (exit 3) a layout it does not know
+partstatus=""
+if [ -f /lib/amplipi/partition.sh ]; then
+  . /lib/amplipi/partition.sh
+  if [ -d /sys/firmware/efi ]; then arch=x86_64; else arch=arm64; fi
+  rc=0; amplipi_partition "/dev/$disk" "$arch" || rc=$?
+  if [ $rc = 3 ]; then partstatus=PARTITION_REFUSED; elif [ $rc != 0 ]; then log "partitioning failed ($rc); the next boot resumes"; fi
+fi
+
+# step 5: the slot's root filesystem
+rootdev=$(part "$rootpart") || fail "slot $slot has no partition $rootpart"
+mount -t squashfs -o ro "$rootdev" /run/lower || fail "$rootdev is not a squashfs"
+status=OK
+
+# step 6: data partition (never formatted here)
+datadev=$(part 4 || true)
+if [ -n "$partstatus" ]; then
+  status=$partstatus; log "unknown disk layout, booting without the data partition"
+elif [ -z "$datadev" ]; then
+  status=DATA_MISSING
+else
+  dtype=$(blkid -p -s TYPE -o value "$datadev" 2>/dev/null || true)
+  dlabel=$(blkid -p -s LABEL -o value "$datadev" 2>/dev/null || true)
+  if [ "$dtype" = ext4 ] && [ "$dlabel" = amplipi-data ]; then
+    rc=0; e2fsck -p "$datadev" || rc=$?
+    if [ $((rc & 2)) != 0 ]; then fail "e2fsck repaired $datadev and asks for a reboot"; fi
+    if [ $rc -ge 4 ]; then status=DATA_FAILED; log "e2fsck exit code $rc"; fi
+    if [ "$status" = OK ] && ! mount -t ext4 -o noatime,prjquota "$datadev" /run/data; then status=DATA_FAILED; log "cannot mount $datadev"; fi
+  else
+    status=DATA_FAILED; log "$datadev is not ext4 labelled amplipi-data (type '$dtype', label '$dlabel')"
+  fi
+fi
+log "data: $status"
+
+# step 7: tmpfs upper layer, capped so a runaway host process gets ENOSPC instead of exhausting RAM
+mount -t tmpfs -o size=64m,mode=755 tmpfs /run/upper
+mkdir /run/upper/upper /run/upper/work
+mount -t overlay overlay -o lowerdir=/run/lower,upperdir=/run/upper/upper,workdir=/run/upper/work /newroot || fail "cannot mount the overlay"
+
+# step 8: move the virtual mounts (and with /run, lower, data and upper) into the new root, then bind the persisted paths
+echo "$status" > /run/amplipi/boot-status
+for m in dev proc sys run; do
+  mkdir -p /newroot/$m
+  mount --move /$m /newroot/$m || fail "cannot move /$m"
+done
+if [ "$status" = OK ]; then
+  h=/newroot/run/data/host
+  bind() { # dir|file source target
+    local kind=$1 src=$2 dst=$3
+    if [ "$kind" = dir ]; then mkdir -p "$src" "/newroot$dst"; else
+      mkdir -p "${src%/*}" "/newroot${dst%/*}"
+      [ -e "$src" ] || : > "$src"
+      [ -e "/newroot$dst" ] || : > "/newroot$dst"
+    fi
+    mount --bind "$src" "/newroot$dst" || log "cannot bind $src on $dst"
+  }
+  bind dir "$h/ssh/dropbear" /etc/dropbear
+  bind file "$h/ssh/pi_authorized_keys" /home/pi/.ssh/authorized_keys
+  bind file "$h/machine-id" /etc/machine-id
+  bind dir /newroot/run/data/updater /var/lib/amplipi-updater
+  [ -s "$h/ssh/pi_authorized_keys" ] || { chown 1000:1000 "$h/ssh/pi_authorized_keys"; chmod 600 "$h/ssh/pi_authorized_keys"; }
+fi
+
+# step 9
+log "switching root"
+trap - EXIT
+exec switch_root /newroot /sbin/init

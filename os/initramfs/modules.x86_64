@@ -1,0 +1,14 @@
+# x86_64: linux-lts has these as modules (checked in /boot/config-lts, Alpine 3.25); built-in ones are skipped
+ext4
+vfat
+nls_cp437
+nls_ascii
+efivarfs
+virtio_blk
+virtio_scsi
+virtio_pci
+nvme
+ahci
+sd_mod
+usb_storage
+xhci_pci

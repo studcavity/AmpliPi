@@ -276,6 +276,10 @@ func TestCommitFailureIsAFailedTrial(t *testing.T) {
 	if strings.Contains(e.logged(), "magic") || !e.st.Get().IsOSBlacklisted("1.1.0") {
 		t.Fatal(e.logged())
 	}
+	// the firmware write may have happened before the commit failed (BootOrder set, fallback loader copy failed): it is put back
+	if i, j := strings.Index(e.logged(), "firmware-commit a,b"), strings.Index(e.logged(), "reboot-normal"); i < 0 || j < i {
+		t.Fatalf("a failed commit must revert the firmware default before the reboot: %s", e.logged())
+	}
 }
 
 func TestTrialWithoutAWatchdogStillDecides(t *testing.T) {

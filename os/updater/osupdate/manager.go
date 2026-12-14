@@ -222,9 +222,11 @@ func (m *Manager) RunTrial(ctx context.Context) error {
 		}
 	}
 	feed()
-	fail := func(reason string) error {
+	// A commit that failed after its firmware write (BootOrder set, then the fallback loader copy hit ENOSPC) leaves the firmware booting
+	// this slot just like a power cut does, so it is reverted the same way.
+	fail := func(reason string, firmwareMayHaveMoved bool) error {
 		m.recordFailure(rec.Version, reason)
-		if half {
+		if half || firmwareMayHaveMoved {
 			m.revert(ctx, b)
 		}
 		log.Printf("os: rebooting into the committed slot")
@@ -239,10 +241,10 @@ func (m *Manager) RunTrial(ctx context.Context) error {
 		return errors.New(reason)
 	}
 	if rec.Slot != b.Slot {
-		return fail(fmt.Sprintf("the trial record is for slot %s, but slot %s booted", rec.Slot, b.Slot))
+		return fail(fmt.Sprintf("the trial record is for slot %s, but slot %s booted", rec.Slot, b.Slot), false)
 	}
 	if attempts > 1 {
-		return fail(fmt.Sprintf("attempt %d: the trial was already tried and the machine came back here", attempts))
+		return fail(fmt.Sprintf("attempt %d: the trial was already tried and the machine came back here", attempts), false)
 	}
 	deadline := now.Add(TrialDeadline)
 	last := errors.New("not checked yet")
@@ -253,7 +255,7 @@ func (m *Manager) RunTrial(ctx context.Context) error {
 			last = err
 		}
 		if !m.Clock.Now().Before(deadline) {
-			return fail(fmt.Sprintf("the commit checks did not pass within %v: %v", TrialDeadline, last))
+			return fail(fmt.Sprintf("the commit checks did not pass within %v: %v", TrialDeadline, last), false)
 		}
 		feed()
 		if err := m.Clock.Sleep(ctx, TrialTick); err != nil {
@@ -261,7 +263,7 @@ func (m *Manager) RunTrial(ctx context.Context) error {
 		}
 	}
 	if err := m.commit(ctx, rec); err != nil {
-		return fail(fmt.Sprintf("commit: %v", err))
+		return fail(fmt.Sprintf("commit: %v", err), true)
 	}
 	if dev != nil {
 		if err := dev.MagicClose(); err != nil {

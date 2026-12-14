@@ -40,6 +40,13 @@ import urllib.request  # For custom album art size
 from functools import lru_cache
 import asyncio
 import json
+import time
+import shutil
+import re
+import configparser
+import subprocess
+import threading
+from concurrent.futures import ThreadPoolExecutor, Future, TimeoutError as FutureTimeout
 import yaml
 import pathlib
 from subprocess import Popen
@@ -57,7 +64,8 @@ from sse_starlette.sse import EventSourceResponse
 # amplipi
 from amplipi import utils, models, defaults
 from amplipi.ctrl import Api, ApiResponse, ApiCode  # we don't import ctrl here to avoid naming ambiguity with a ctrl variable
-from amplipi.auth import CookieOrParamAPIKey, router as auth_router, NotAuthenticatedException, not_authenticated_exception_handler
+from amplipi.auth import CookieOrParamAPIKey, router as auth_router, NotAuthenticatedException, not_authenticated_exception_handler, \
+  set_password_hash, unset_password_hash, create_access_key
 
 # start in the web directory
 TEMPLATE_DIR = os.path.abspath('web/templates')
@@ -224,11 +232,17 @@ def shutdown():
   Popen('sleep 1 && sudo systemctl poweroff', shell=True)
 
 
+def lms_installed() -> bool:
+  """ Is the Lyrion Music Server systemd unit installed? """
+  return any(os.path.exists(f'{d}/lyrionmusicserver.service') for d in ('/lib/systemd/system', '/usr/lib/systemd/system', '/etc/systemd/system'))
+
+
 @api.post(
   '/api/lms_mode', tags=['config'],
   response_class=Response,
   responses={
-    200: {}
+    200: {},
+    409: {}
   }
 )
 def lms_mode(ctrl: Api = Depends(get_ctrl)):
@@ -244,6 +258,8 @@ def lms_mode(ctrl: Api = Depends(get_ctrl)):
     Popen('sudo systemctl disable lyrionmusicserver', shell=True)
     new_config = models.Status(**defaults.default_config(is_streamer=ctrl.is_streamer, lms_mode=False))
   else:
+    if not lms_installed():
+      raise HTTPException(409, 'Lyrion Music Server is not installed (container images leave it out unless built with --with-lms)')
     logging.info("turning LMS mode on...")
     pathlib.Path(defaults.USER_CONFIG_DIR, "lms_mode").touch()
     Popen('sudo systemctl start lyrionmusicserver', shell=True)
@@ -636,6 +652,205 @@ def get_info(ctrl: Api = Depends(get_ctrl)) -> models.Info:
   return code_response(ctrl, ctrl.get_info())
 
 
+# Admin settings, moved here from the old updater (amplipi/updater/asgi.py, deleted in step 10)
+
+LOGGING_INI = '/var/log/logging.ini'
+JOURNALD_CONF = '/etc/systemd/journald.conf'
+
+
+def validate_logging_ini():
+  """Fallback in case the ini file or any individual header doesn't exist, set to default settings. Only really comes up during tests."""
+  tmp = '/tmp/logging.ini.tmp'
+  ini = LOGGING_INI
+  conf = configparser.ConfigParser(strict=False, allow_no_value=True)
+
+  with open(tmp, "+w", encoding="utf-8") as file:
+    if os.path.exists(ini):
+      conf.read(ini)
+    else:
+      conf.read(file)
+
+    if not conf.has_section("logging"):
+      conf.add_section("logging")
+
+    if not conf.has_option("logging", "auto_off_delay"):
+      conf.set("logging", "auto_off_delay", "14")
+    auto_off_delay = conf.get("logging", "auto_off_delay", fallback="14")
+    if not auto_off_delay.isdigit() and bool(re.fullmatch(r'\d*\.\d+', auto_off_delay)):
+      # regex to check decimal state, this would lead to "123.45" and ".45" being true but not "123."
+      # Exclude anything that isdigit() as to not overwrite valid user settings
+      rounded = round(float(auto_off_delay)) if round(float(auto_off_delay)) > 0 else 1  # Avoid instances where it could be zero as to not set the "do not deactivate" setting
+      conf.set("logging", "auto_off_delay", str(rounded))
+    elif not auto_off_delay.isdigit():  # Cannot be merged with the first check in an OR case as valid regex catches would be intercepted by that
+      conf.set("logging", "auto_off_delay", "14")
+    conf.write(file)
+
+  subprocess.run(['sudo', 'mv', tmp, ini], check=True)
+
+
+def validate_journald_conf():
+  """Fallback in case the config file or any individual header doesn't exist, set to default settings"""
+  tmp = '/tmp/journald.conf.tmp'
+  conf = JOURNALD_CONF
+  confparse = configparser.ConfigParser(strict=False, allow_no_value=True)
+
+  with open(tmp, "+w", encoding="utf-8") as file:
+    if os.path.exists(conf):
+      confparse.read(conf)
+    else:
+      confparse.read(file)
+
+    if not confparse.has_section("Journal"):
+      confparse.add_section("Journal")
+
+    if not confparse.has_option("Journal", "Storage") or confparse.get("Journal", "Storage") not in ("volatile", "persistent"):
+      # While volatile is the system's default, having that value either not exist or be invalid points to there being a system error that caused it to get that way
+      # Set to persistent just in case
+      confparse.set("Journal", "Storage", "persistent")
+
+    # Set everything else to default while preserving user settings
+    if not confparse.has_option("Journal", "SyncIntervalSec"):
+      confparse.set('Journal', 'SyncIntervalSec', '30s')
+    if not confparse.has_option("Journal", "SystemMaxUse"):
+      confparse.set('Journal', 'SystemMaxUse', '64M')
+    if not confparse.has_option("Journal", "RuntimeMaxUse"):
+      confparse.set('Journal', 'RuntimeMaxUse', '64M')
+    if not confparse.has_option("Journal", "ForwardToConsole"):
+      confparse.set('Journal', 'ForwardToConsole', 'no')
+    if not confparse.has_option("Journal", "ForwardToWall"):
+      confparse.set('Journal', 'ForwardToWall', 'no')
+
+    confparse.write(file)
+  subprocess.run(['sudo', 'mv', tmp, conf], check=True)
+
+
+@api.get("/api/settings/persist_logs", tags=['config'])
+def get_log_persist_state() -> models.PersistLogs:
+  """
+  Checks /etc/systemd/journald.conf to find if the current storage setting is persistent and returns a bool
+  Note that returning false doesn't necessarily mean that logs are set to volatile, and could just mean that the config file is missing the line being read
+  """
+  validate_journald_conf()
+  journalconf = configparser.ConfigParser(strict=False, allow_no_value=True)
+  journalconf.read(JOURNALD_CONF)
+
+  validate_logging_ini()
+  logconf = configparser.ConfigParser(strict=False, allow_no_value=True)
+  logconf.read(LOGGING_INI)
+
+  # Fallback set is the default value of the Storage variable under the Journal header of the conf file
+  # Used when the variable cannot be read but the file itself can (implying that the variable is missing, and should be set to a default)
+  return models.PersistLogs(persist_logs=journalconf.get("Journal", "Storage", fallback="volatile") == "persistent",
+                            auto_off_delay=logconf.get("logging", "auto_off_delay", fallback="14"))
+
+
+@api.post("/api/settings/persist_logs", tags=['config'], response_class=Response, responses={200: {}})
+def toggle_persist_logs(data: models.PersistLogs):
+  """Toggles the option within journald to save logs to memory or storage, and sets the length of time before that setting is reset to volatile"""
+  try:
+    # Just in case
+    validate_logging_ini()
+    validate_journald_conf()
+
+    state = get_log_persist_state()
+
+    if state.persist_logs != data.persist_logs:
+      journaltmp = '/tmp/journald.conf.tmp'
+      journal = configparser.ConfigParser(strict=False, allow_no_value=True)
+      journal.read(JOURNALD_CONF)
+
+      if not journal.has_section("Journal"):
+        journal.add_section('Journal')
+
+      # goal_value is true if you wish to turn persistent logging on and false if you wish to turn it off
+      journal.set('Journal', 'Storage', 'persistent' if data.persist_logs else 'volatile')
+
+      with open(journaltmp, 'w', encoding="utf-8") as conf_file:
+        journal.write(conf_file)
+
+      subprocess.run(['sudo', 'mv', journaltmp, JOURNALD_CONF], check=True)
+      subprocess.run(['sudo', 'systemctl', 'restart', 'systemd-journald'], check=True)
+      logger.info(f"persist_logs set to {data.persist_logs}")
+    else:
+      logger.info("persist_logs unchanged")
+
+    if state.auto_off_delay != data.auto_off_delay:
+      logtmp = '/tmp/logging.ini.tmp'
+      log = configparser.ConfigParser(strict=False, allow_no_value=True)
+      log.read(LOGGING_INI)
+      log.set('logging', 'auto_off_delay', f"{data.auto_off_delay}")  # Accept auto_off_delay as an int for type checking, parse to str for configParser validity
+      with open(logtmp, 'w', encoding='utf-8') as file:
+        log.write(file)
+      subprocess.run(['sudo', 'mv', logtmp, LOGGING_INI], check=True)
+      logger.info(f"auto_off_delay set to {data.auto_off_delay}")
+    else:
+      logger.info("auto_off_delay unchanged")
+  except Exception as exc:
+    logger.exception(str(exc))
+    return Response(status_code=500)
+
+
+@api.post('/api/admin/password', tags=['config'], response_class=Response, responses={200: {}})
+def set_admin_password(input: models.PasswordInput):
+  """ Sets the admin password and (re)sets its access key. An empty password removes the password. """
+  # At present, we don't support multiple human users, just an "admin".
+  # This field is potentially still used with API keys though, so it's worthwhile to distinguish
+  # (and also permits us forward-looking flexibility.)
+  username = "admin"
+  if len(input.password) == 0:
+    unset_password_hash(username)
+  else:
+    set_password_hash(username, input.password)
+    create_access_key(username)
+
+
+def _settings_file() -> pathlib.Path:
+  return pathlib.Path(defaults.USER_CONFIG_DIR, 'settings.json')
+
+
+def get_support_endpoint() -> str:
+  """ The configured support tunnel API endpoint, '' when unset """
+  try:
+    return models.SupportEndpoint(**json.loads(_settings_file().read_text(encoding='utf-8'))).support_api_endpoint
+  except (OSError, ValueError):
+    return ''
+
+
+@api.get('/api/settings/support_endpoint', tags=['config'])
+def get_support_endpoint_setting() -> models.SupportEndpoint:
+  """ Get the support tunnel API endpoint ('' when support requests are disabled) """
+  return models.SupportEndpoint(support_api_endpoint=get_support_endpoint())
+
+
+@api.post('/api/settings/support_endpoint', tags=['config'])
+def set_support_endpoint_setting(data: models.SupportEndpoint) -> models.SupportEndpoint:
+  """ Set the support tunnel API endpoint (https:// URL, or empty to disable support requests) """
+  path = _settings_file()
+  path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+  path.write_text(data.model_dump_json(), encoding='utf-8')
+  return data
+
+
+@api.post('/api/support', tags=['config'], response_class=Response, responses={200: {}, 409: {}})
+def request_support():
+  """ Creates a support tunnel request. Needs a support endpoint (POST /api/settings/support_endpoint). """
+  endpoint = get_support_endpoint()
+  if not endpoint:
+    raise HTTPException(409, 'no support endpoint is configured; enter one in Settings > Admin')
+  try:
+    out = subprocess.run(
+      '/opt/support_tunnel/venv/bin/python3 -m invoke request'.split(),
+      capture_output=True,
+      cwd='/opt/support_tunnel',
+      timeout=120,
+      check=True,
+      env={**os.environ, 'SUPPORT_TUNNEL_API': endpoint},  # the tunnel tool reads its API URL from this variable
+    )
+    return Response(content=f"{out.stdout.decode('utf')}", media_type="text/html")
+  except Exception as e:
+    return Response(content=f"failed to request tunnel: {e}", media_type="text/html")
+
+
 @app.get('/debug', tags=['status'])
 def debug() -> models.DebugResponse:
   """ Returns debug status and configuration. """
@@ -648,6 +863,121 @@ def debug() -> models.DebugResponse:
   except Exception as e:
     logging.exception(f"couldn't load debug file: {e}")
     return models.DebugResponse()
+
+
+# /healthcheck: every check runs on its own single worker so a hung check holds one thread, never one per request
+_HC_TIMEOUT_S = 2.0
+_HC_MIN_FREE_BYTES = 1024 * 1024
+_HC_PREAMP_STALE_S = 120.0
+_HC_LOG_INTERVAL_S = 60.0
+_hc_workers: Dict[str, ThreadPoolExecutor] = {}
+_hc_pending: Dict[str, Future] = {}
+_hc_last_log: Dict[str, float] = {}
+_hc_lock = threading.Lock()
+
+
+def _hc_controller() -> models.HealthCheckItem:
+  get_ctrl().get_state()
+  return models.HealthCheckItem(ok=True, critical=True)
+
+
+def _hc_hardware() -> models.HealthCheckItem:
+  if os.environ.get('AMPLIPI_EXPECT_HW', '').lower() != 'true':
+    return models.HealthCheckItem(ok=True, critical=True, detail='not expected')
+  ctrl = get_ctrl()
+  bus = getattr(getattr(ctrl._rt, '_bus', None), 'bus', None)  # pylint: disable=protected-access
+  if ctrl._mock_hw or bus is None:  # pylint: disable=protected-access
+    return models.HealthCheckItem(ok=False, critical=True, detail='hardware expected but running in mock mode')
+  return models.HealthCheckItem(ok=True, critical=True)
+
+
+def _hc_preamps() -> models.HealthCheckItem:
+  # reads a timestamp only, no I2C traffic
+  preamps = getattr(get_ctrl()._rt, '_bus', None)  # pylint: disable=protected-access
+  if getattr(preamps, 'bus', None) is None:
+    return models.HealthCheckItem(ok=True, critical=False, detail='mock')
+  last_ok = getattr(preamps, 'last_ok', None)
+  if last_ok is None:
+    return models.HealthCheckItem(ok=False, critical=False, detail='no successful I2C transaction yet')
+  age = time.monotonic() - last_ok
+  return models.HealthCheckItem(ok=age <= _HC_PREAMP_STALE_S, critical=False, detail=f'last I2C success {age:.0f}s ago')
+
+
+def _hc_config() -> models.HealthCheckItem:
+  ctrl = get_ctrl()
+  cfg_dir = os.path.dirname(os.path.abspath(ctrl.config_file))
+  problems = []
+  if not os.path.isdir(cfg_dir) or not os.access(cfg_dir, os.W_OK):
+    problems.append('config directory not writable')
+  elif shutil.disk_usage(cfg_dir).free < _HC_MIN_FREE_BYTES:
+    problems.append('less than 1 MiB free')
+  if ctrl._last_save_error is not None:  # pylint: disable=protected-access
+    problems.append(f'last save failed: {ctrl._last_save_error}')  # pylint: disable=protected-access
+  return models.HealthCheckItem(ok=not problems, critical=True, detail='; '.join(problems))
+
+
+def _hc_streams() -> models.HealthCheckItem:
+  # shortcut: no stream sets an error state today ('error'/'failed' are the expected names), update when one does
+  bad = [f'{sid}:{state}' for sid, stream in list(get_ctrl().streams.items())
+         if (state := getattr(stream, 'state', None)) in ('error', 'failed')]
+  return models.HealthCheckItem(ok=not bad, critical=False, detail=','.join(bad))
+
+
+_HC_CHECKS: Dict[str, Callable[[], models.HealthCheckItem]] = {
+  'controller': _hc_controller,
+  'hardware': _hc_hardware,
+  'preamps': _hc_preamps,
+  'config': _hc_config,
+  'streams': _hc_streams,
+}
+_HC_CRITICAL = {'controller': True, 'hardware': True, 'preamps': False, 'config': True, 'streams': False}
+
+
+def _hc_failed(name: str, detail: str) -> models.HealthCheckItem:
+  now = time.monotonic()
+  if now - _hc_last_log.get(name, -_HC_LOG_INTERVAL_S) >= _HC_LOG_INTERVAL_S:
+    _hc_last_log[name] = now
+    logging.warning(f'healthcheck {name} failed: {detail}')
+  return models.HealthCheckItem(ok=False, critical=_HC_CRITICAL[name], detail=detail)
+
+
+def _run_health_checks() -> Dict[str, models.HealthCheckItem]:
+  """ Run all checks in parallel, each limited to _HC_TIMEOUT_S """
+  futures: Dict[str, Future] = {}
+  results: Dict[str, models.HealthCheckItem] = {}
+  with _hc_lock:
+    for name, fn in _HC_CHECKS.items():
+      pending = _hc_pending.get(name)
+      if pending is not None and not pending.done():
+        results[name] = _hc_failed(name, 'timeout (still running)')
+        continue
+      worker = _hc_workers.setdefault(name, ThreadPoolExecutor(max_workers=1, thread_name_prefix=f'hc-{name}'))
+      futures[name] = _hc_pending[name] = worker.submit(fn)
+  deadline = time.monotonic() + _HC_TIMEOUT_S
+  for name, fut in futures.items():
+    try:
+      item = fut.result(timeout=max(0.0, deadline - time.monotonic()))
+      results[name] = item if item.ok else _hc_failed(name, item.detail)
+    except FutureTimeout:
+      results[name] = _hc_failed(name, 'timeout')
+    except Exception as exc:
+      results[name] = _hc_failed(name, f'{type(exc).__name__}: {exc}')
+  return {name: results[name] for name in _HC_CHECKS}
+
+
+@app.get('/healthcheck', tags=['status'])
+def healthcheck(response: Response) -> models.HealthCheck:
+  """ Unauthenticated health report used by the host's updater: 200 when all critical checks pass, 503 otherwise. Writes nothing. """
+  checks = _run_health_checks()
+  failing = any(not c.ok and c.critical for c in checks.values())
+  degraded = any(not c.ok for c in checks.values())
+  if failing:
+    response.status_code = 503
+  return models.HealthCheck(
+    status='failing' if failing else 'degraded' if degraded else 'ok',
+    version=utils.detect_version(),
+    uptime_s=time.monotonic() - get_ctrl()._init_time,  # pylint: disable=protected-access
+    checks=checks)
 
 
 @api.patch("/api/info/alerts/hide", response_model=List[models.Alert])

@@ -15,7 +15,7 @@ touch web/dist/index.html
 
 # test_tasks.py needs redis-server 6.2 or newer (sudo apt install redis-server) or TEST_REDIS_URL, and skips itself without either.
 # The controller tests share global state with the REST tests, so they must run in separate processes.
-pytest tests/test_ctrl.py tests/test_auth.py tests/test_utils.py tests/test_zeroconf.py tests/test_configure.py tests/test_tasks.py -vvv -k 'not _live'
+pytest tests/test_ctrl.py tests/test_auth.py tests/test_utils.py tests/test_zeroconf.py tests/test_configure.py tests/test_tasks.py tests/test_container_setup.py tests/test_os_build.py -vvv -k 'not _live'
 pytest tests/test_rest.py -vvv -k 'not _live'
 
 

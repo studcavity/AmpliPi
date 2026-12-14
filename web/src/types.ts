@@ -117,6 +117,7 @@ export interface Info {
   extra_fields?: Record<string, unknown> | null;
   connected_drives: string[];
   global_alerts: Alert[];
+  updater_url?: string;
 }
 
 export interface Status {

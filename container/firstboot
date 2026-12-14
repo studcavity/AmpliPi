@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""AmpliPi container first-boot tasks, run on every start by amplipi-firstboot.service (cheap when nothing is needed).
+
+1. SSH host keys survive container updates in /var/lib/amplipi/ssh
+2. config backup when the installed version changed, and restore after a rollback (AMPLIPI_RESTORE_BACKUP)
+3. flash newer preamp firmware when /dev/i2c-1 exists
+Standard library only. The unit always exits 0 on firmware trouble: the app reports preamp problems in /healthcheck.
+"""
+import glob
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+STATE = pathlib.Path(os.environ.get('AMPLIPI_STATE_DIR', '/var/lib/amplipi'))
+INSTALL_DIR = pathlib.Path(os.environ.get('AMPLIPI_INSTALL_DIR', '/home/pi/amplipi'))
+CONFIG_DIR = pathlib.Path(os.environ.get('AMPLIPI_CONFIG_DIR', '/home/pi/.config/amplipi'))
+SSH_DIR = pathlib.Path(os.environ.get('AMPLIPI_SSH_DIR', '/etc/ssh'))
+KEEP_BACKUPS = 3
+
+
+def log(msg: str) -> None:
+  print(f'amplipi-firstboot: {msg}', flush=True)
+
+
+def ssh_host_keys(state: pathlib.Path = STATE, ssh_dir: pathlib.Path = SSH_DIR, keygen=None) -> None:
+  """ Copy saved host keys into ssh_dir; without saved keys generate them and save them """
+  saved = state / 'ssh'
+  if list(saved.glob('ssh_host_*')):
+    for key in saved.glob('ssh_host_*'):
+      shutil.copy2(key, ssh_dir / key.name)
+      if not key.name.endswith('.pub'):
+        os.chmod(ssh_dir / key.name, 0o600)
+    return
+  (keygen or (lambda: subprocess.run(['ssh-keygen', '-A'], check=True)))()
+  saved.mkdir(parents=True, exist_ok=True)
+  for key in ssh_dir.glob('ssh_host_*'):
+    shutil.copy2(key, saved / key.name)
+  os.chmod(saved, 0o700)
+
+
+def installed_version(install_dir: pathlib.Path = INSTALL_DIR) -> str:
+  m = re.search(r'^version\s*=\s*"([^"]+)"', (install_dir / 'pyproject.toml').read_text(encoding='utf-8'), re.MULTILINE)
+  return m.group(1) if m else 'unknown'
+
+
+def _version_key(name: str):
+  return [int(n) for n in re.findall(r'\d+', name)]
+
+
+def rotate_backups(backups: pathlib.Path, keep: int = KEEP_BACKUPS) -> list:
+  """ Delete all but the newest `keep` backups (ordered by the versions in their names, then mtime); returns what was deleted """
+  dirs = sorted((d for d in backups.iterdir() if d.is_dir()), key=lambda d: (d.stat().st_mtime, _version_key(d.name)))
+  old = dirs[:-keep] if keep > 0 else dirs
+  for d in old:
+    shutil.rmtree(d)
+  return [d.name for d in old]
+
+
+def backup_on_version_change(state: pathlib.Path, config: pathlib.Path, new: str) -> None:
+  """ Back the config directory up to backups/<old>-to-<new> when the version changed, then record the new version """
+  marker = state / 'last-version'
+  old = marker.read_text(encoding='utf-8').strip() if marker.exists() else None
+  if old == new:
+    return
+  if old is not None and config.is_dir():
+    dest = state / 'backups' / f'{old}-to-{new}'
+    if not dest.exists():
+      shutil.copytree(config, dest, symlinks=True)
+    rotate_backups(state / 'backups')
+    log(f'backed up config to {dest}')
+  state.mkdir(parents=True, exist_ok=True)
+  marker.write_text(new + '\n', encoding='utf-8')
+
+
+def chown_tree(path: pathlib.Path, user: str) -> None:
+  """ Give a restored tree back to the app's user (this unit runs as root); a no-op when not root or the user is missing """
+  if os.geteuid() != 0:
+    return
+  try:
+    shutil.chown(path, user, user)
+    for p in path.rglob('*'):
+      shutil.chown(p, user, user)
+  except LookupError:
+    pass
+
+
+def empty_dir(d: pathlib.Path) -> None:
+  """ Delete everything under d but keep d, and every mount point below it (srcs/ and web/generated/ are tmpfs mounts, rmdir fails with EBUSY) """
+  if not d.is_dir():
+    return
+  for child in d.iterdir():
+    if child.is_dir() and not child.is_symlink():
+      empty_dir(child)
+      if not os.path.ismount(child) and not any(child.iterdir()):  # a kept mount point below keeps its parents
+        child.rmdir()
+    else:
+      child.unlink()
+
+
+def restore_backup(state: pathlib.Path, config: pathlib.Path, name) -> bool:
+  """ After a rollback the updater names the backup to restore in AMPLIPI_RESTORE_BACKUP. Restore it once: replace the
+      config directory's contents and record the name so a restart does not restore again. Returns True when restored. """
+  if not name or name == 'none' or '/' in name or name.startswith('.'):
+    return False
+  src = state / 'backups' / name
+  done = state / 'restored'
+  if not src.is_dir() or (done.exists() and done.read_text(encoding='utf-8').strip() == name):
+    return False
+  empty_dir(config)
+  config.mkdir(parents=True, exist_ok=True)
+  for child in src.iterdir():
+    if child.is_dir() and not child.is_symlink():
+      shutil.copytree(child, config / child.name, symlinks=True, dirs_exist_ok=True)
+    else:
+      shutil.copy2(child, config / child.name, follow_symlinks=False)
+  chown_tree(config, 'pi')
+  done.write_text(name + '\n', encoding='utf-8')
+  log(f'restored config backup {name}')
+  return True
+
+
+def fw_version_from_name(name: str) -> int:
+  """ 'preamp_X.Y.bin' -> 256*X + Y, 0 when it does not match (as scripts/configure.py did) """
+  m = re.search(r'preamp_(\d+)\.(\d+)', name)
+  return (int(m[1]) << 8) + int(m[2]) if m else 0
+
+
+def reported_fw_version(output: str) -> int:
+  """ Version in the output of `python -m amplipi.hw --version` ('... firmware version: X.Y-HASH'); 0 when none is reported """
+  found = re.findall(r'firmware version: (\d+)\.(\d+)', output)
+  return min((int(a) << 8) + int(b) for a, b in found) if found else 0
+
+
+def newest_firmware(files) -> tuple:
+  best = max(files, key=fw_version_from_name, default=None)
+  return (best, fw_version_from_name(best)) if best else (None, 0)
+
+
+def flash_firmware(install_dir: pathlib.Path = INSTALL_DIR) -> None:
+  """ Same tool and arguments as scripts/program_firmware: python -m amplipi.hw --flash FILE --retries 2 (flashes the main unit and
+      detected expanders). Skipped without /dev/i2c-1 or with a streamer marker. Never raises. """
+  if not os.path.exists('/dev/i2c-1') or (CONFIG_DIR / 'is_streamer').exists():
+    return
+  try:
+    fw, fw_ver = newest_firmware(glob.glob(str(install_dir / 'fw/bin/preamp_*.bin')))
+    if fw is None:
+      log('no firmware found in fw/bin')
+      return
+    py = str(install_dir / 'venv/bin/python')
+    ver = subprocess.run([py, '-m', 'amplipi.hw', '--version'], cwd=install_dir, capture_output=True, text=True, timeout=60, check=False)
+    if fw_ver <= reported_fw_version(ver.stdout + ver.stderr):
+      log('preamp firmware is up to date')
+      return
+    out = subprocess.run([py, '-m', 'amplipi.hw', '--baud', '115200', '--flash', fw, '--retries', '2'], cwd=install_dir,
+                         capture_output=True, text=True, timeout=600, check=False)
+    log(f'flashed {fw}' if out.returncode == 0 else f'firmware flash failed ({out.returncode}): {out.stdout}{out.stderr}')
+  except Exception as exc:  # the app reports preamp problems; a flash failure must not stop the boot
+    log(f'firmware flash error: {exc}')
+
+
+def main() -> int:
+  ssh_host_keys()
+  backup_on_version_change(STATE, CONFIG_DIR, installed_version())
+  restore_backup(STATE, CONFIG_DIR, os.environ.get('AMPLIPI_RESTORE_BACKUP'))
+  flash_firmware()
+  return 0
+
+
+if __name__ == '__main__':
+  sys.exit(main())

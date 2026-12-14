@@ -1,0 +1,24 @@
+# Checks the Go module in os/updater (the release signing tool, later the updater).
+
+name: Go
+on:
+  pull_request:
+    paths: [os/updater/**, .github/workflows/go.yml]
+permissions:
+  contents: read
+jobs:
+  test:
+    name: Vet and test the Go module
+    runs-on: ubuntu-latest # OpenSSL 3.5+ here also runs the signing interop test
+    defaults:
+      run:
+        working-directory: os/updater
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-go@v5
+      with:
+        go-version-file: os/updater/go.mod
+    - run: go vet ./...
+    - run: go test ./...
+    - name: gofmt
+      run: test -z "$(gofmt -l .)"

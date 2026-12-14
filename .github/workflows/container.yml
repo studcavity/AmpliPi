@@ -1,0 +1,103 @@
+# Builds and smoke-tests the production AmpliPi container image (container/build, which boots it under LXC and checks /healthcheck).
+# On a PR that touches the app, the amd64 image is built. The release workflow calls this with the release tarball and ships both
+# architectures (the arm64 image is built natively on an arm64 runner); it signs them in its publish job.
+
+name: Container image
+on:
+  pull_request:
+    paths: [amplipi/**, container/**, requirements*.txt, web/**, bin/**, .github/workflows/container.yml]
+  workflow_call:
+    inputs:
+      source-artifact:
+        description: Name of an artifact holding amplipi.tar.gz, the release tarball to build from (default is this checkout)
+        type: string
+        default: ''
+permissions:
+  contents: read
+jobs:
+  # the PR build has no release tarball: it needs the binaries built too
+  bins:
+    name: Build the binaries for the image
+    if: inputs.source-artifact == ''
+    uses: ./.github/workflows/bins.yml
+
+  build:
+    name: Build the ${{ matrix.arch }} container image
+    needs: bins
+    # the bins job is skipped when the release workflow passes its tarball
+    if: ${{ !cancelled() && (needs.bins.result == 'success' || needs.bins.result == 'skipped') }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - {arch: amd64, runner: ubuntu-latest, bins: x64}
+        - {arch: arm64, runner: ubuntu-24.04-arm, bins: arm64}
+    steps:
+    # a PR builds amd64 only (a conditional step list rather than a conditional matrix: a skipped job is not a failed one)
+    - name: Skip arm64 on pull requests
+      id: gate
+      run: echo "run=${{ matrix.arch == 'amd64' || github.event_name != 'pull_request' }}" >> "$GITHUB_OUTPUT"
+    - uses: actions/checkout@v4
+      if: steps.gate.outputs.run == 'true'
+    - name: Install the build tools and allow container ids
+      if: steps.gate.outputs.run == 'true'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y lxc mmdebstrap debian-archive-keyring xz-utils
+        # container/build needs LXC 5.0 or newer (Ubuntu 24.04 ships 5.0.3)
+        v="$(lxc-start --version)"
+        echo "lxc $v"
+        [ "$(printf '5.0\n%s\n' "$v" | sort -V | head -1)" = 5.0 ]
+        # root may start unprivileged containers; AppArmor's user namespace restriction is for unprivileged users
+        grep -q '^root:100000:65536$' /etc/subuid || echo 'root:100000:65536' | sudo tee -a /etc/subuid
+        grep -q '^root:100000:65536$' /etc/subgid || echo 'root:100000:65536' | sudo tee -a /etc/subgid
+    - name: Get the release source
+      if: steps.gate.outputs.run == 'true' && inputs.source-artifact != ''
+      uses: actions/download-artifact@v4
+      with:
+        name: ${{ inputs.source-artifact }}
+        path: /tmp/tarball
+    - name: Unpack the release source
+      if: steps.gate.outputs.run == 'true' && inputs.source-artifact != ''
+      run: |
+        mkdir /tmp/src
+        tar -xzf /tmp/tarball/amplipi.tar.gz -C /tmp/src --strip-components=1
+        echo "SRC=/tmp/src" >> "$GITHUB_ENV"
+    - uses: pnpm/action-setup@v4
+      if: steps.gate.outputs.run == 'true' && inputs.source-artifact == ''
+      with:
+        package_json_file: web/package.json
+    - uses: actions/setup-node@v4
+      if: steps.gate.outputs.run == 'true' && inputs.source-artifact == ''
+      with:
+        node-version: 22
+        cache: pnpm
+        cache-dependency-path: web/pnpm-lock.yaml
+    - name: Build the web app
+      if: steps.gate.outputs.run == 'true' && inputs.source-artifact == ''
+      working-directory: web
+      env:
+        CYPRESS_INSTALL_BINARY: 0
+      run: |
+        pnpm install --frozen-lockfile
+        pnpm run build
+    - uses: actions/download-artifact@v4
+      if: steps.gate.outputs.run == 'true' && inputs.source-artifact == ''
+      with:
+        name: bins-${{ matrix.bins }}
+        path: bin/${{ matrix.bins }}
+    - name: Use this checkout as the source
+      if: steps.gate.outputs.run == 'true' && inputs.source-artifact == ''
+      run: |
+        chmod +x bin/${{ matrix.bins }}/* # artifacts lose the executable bit
+        echo "SRC=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+    - name: Build and smoke-test the image
+      if: steps.gate.outputs.run == 'true'
+      run: sudo "$SRC/container/build" --arch ${{ matrix.arch }} --source "$SRC" --out /tmp/container-out
+    - uses: actions/upload-artifact@v4
+      if: steps.gate.outputs.run == 'true'
+      with:
+        name: container-${{ matrix.arch }}
+        path: /tmp/container-out/amplipi-*-${{ matrix.arch }}.tar.xz
+        if-no-files-found: error

@@ -4,7 +4,11 @@
 #   bins, firmware - build the binaries in bin/ and the preamp firmware (the same workflows CI runs on PRs)
 #   prepare  - fills the version into CHANGELOG.md and pyproject.toml, builds the web app and adds the binaries
 #              to a release commit, tags it and packages the tarball and release assets (nothing is pushed yet)
-#   publish  - commits the changelog directly to main, pushes the tag, attests the release assets and creates
+#   containers - build the arm64 and x86_64 production container images from the release tarball (container.yml)
+#   publish  - adds the images, the container manifest and any key endorsements to the assets, writes SHA256SUMS and signs it
+#              with ML-DSA-87 (secret RELEASE_SIGNING_KEY of the protected environment release-signing; no secret, no release),
+#              checks the signature against os/keys, then commits the changelog directly to main, pushes the tag, attests the
+#              release assets and creates
 #              the GitHub release (a full release, with the changelog section as its notes) with them attached.
 #              The release is created as a draft, filled with the assets and only then published, so with the repo
 #              setting "Immutable releases" on, the assets and the tag can never change afterwards.
@@ -157,13 +161,22 @@ jobs:
             /tmp/release/release.bundle
             /tmp/release/notes.md
 
+  containers:
+    name: Build the container images
+    needs: [plan, prepare]
+    if: needs.plan.outputs.release == 'true'
+    uses: ./.github/workflows/container.yml
+    with:
+      source-artifact: release-tarball
+
   publish:
     name: Publish the release
-    needs: [plan, prepare]
+    needs: [plan, prepare, containers]
     if: >-
       needs.plan.outputs.release == 'true' && github.ref == 'refs/heads/main' &&
       !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
     runs-on: ubuntu-26.04
+    environment: release-signing # the only job that can read RELEASE_SIGNING_KEY
     permissions:
       contents: write
       id-token: write # attestations are signed with the workflow's identity
@@ -181,6 +194,52 @@ jobs:
         with:
           name: release-assets
           path: /tmp/release/assets
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: container-*
+          path: /tmp/release/assets
+          merge-multiple: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: os/updater/go.mod
+      - name: build the signing tool
+        run: go -C os/updater build -o /tmp/amplipi-sign ./cmd/amplipi-sign
+      - name: write the container manifest, the key endorsements and SHA256SUMS
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          cd /tmp/release/assets
+          for a in amd64 arm64; do
+            test -s "amplipi-$VERSION-$a.tar.xz"
+            # metadata.json is the first member of the image
+            tar -xJOf "amplipi-$VERSION-$a.tar.xz" --occurrence=1 metadata.json > "/tmp/metadata-$a.json"
+          done
+          # the manifest is what the updater reads before it downloads an image: both images must agree
+          for a in amd64 arm64; do
+            jq -c --arg v "$VERSION" '{version, min_os_version, base_snapshot} | select(.version == $v)' "/tmp/metadata-$a.json" > "/tmp/manifest-$a.json"
+            test -s "/tmp/manifest-$a.json"
+          done
+          cmp /tmp/manifest-amd64.json /tmp/manifest-arm64.json
+          cp /tmp/manifest-amd64.json "amplipi-$VERSION-container.json"
+          # during a key rotation: the new public keys and their endorsements by the old key (os/keys/README.md)
+          if [ -d "$GITHUB_WORKSPACE/os/keys/endorsements" ]; then
+            find "$GITHUB_WORKSPACE/os/keys/endorsements" -maxdepth 1 -type f \( -name '*.pub' -o -name '*.pub.sig' \) -exec cp -t . {} +
+          fi
+          rm -f SHA256SUMS SHA256SUMS.sig
+          for f in *; do [ "$f" = SHA256SUMS ] || sha256sum -- "$f"; done > SHA256SUMS
+      - name: sign SHA256SUMS and check the signature against os/keys
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -z "$RELEASE_SIGNING_KEY" ]; then
+            echo "::error::RELEASE_SIGNING_KEY is empty: create it in the release-signing environment (os/keys/README.md). Refusing to publish an unsigned release."
+            exit 1
+          fi
+          cd /tmp/release/assets
+          # the seed goes in on stdin (printf is a shell builtin), never as an argument
+          printf '%s\n' "$RELEASE_SIGNING_KEY" | /tmp/amplipi-sign sign --seed-file - SHA256SUMS
+          /tmp/amplipi-sign verify --keys "$GITHUB_WORKSPACE/os/keys" SHA256SUMS
+          sha256sum -c SHA256SUMS
       - name: push the changelog commit to main and the tag
         env:
           VERSION: ${{ needs.plan.outputs.version }}

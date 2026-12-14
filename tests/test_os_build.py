@@ -1,0 +1,150 @@
+""" Tests for the host OS build: os/build argument checks, the pinned inputs and scripts, and (opt in, needs root, LXC, network and
+QEMU) a real build of this machine's architecture with os/tests/check-image and os/tests/qemu-boot on the result """
+import os
+import pathlib
+import platform
+import re
+import shutil
+import subprocess
+
+import pytest
+
+OS = pathlib.Path(__file__).resolve().parent.parent / 'os'
+ARCH = {'x86_64': 'x86_64', 'aarch64': 'arm64'}.get(platform.machine(), 'unsupported')
+
+
+def run(*args, **kw):
+  return subprocess.run([str(a) for a in args], capture_output=True, text=True, check=False, **kw)
+
+
+# os/build argument checks that need no root and no LXC
+
+
+def test_build_help():
+  p = run(OS / 'build', '--help')
+  assert p.returncode == 0 and '--arch' in p.stdout and '--extra-keys' in p.stdout
+
+
+def test_build_rejects_unknown_option_arch_and_alpine():
+  assert run(OS / 'build', '--bogus').returncode == 2
+  other = 'arm64' if ARCH == 'x86_64' else 'x86_64'
+  p = run(OS / 'build', '--arch', other)
+  assert p.returncode == 1 and 'does not match this machine' in p.stderr
+  assert run(OS / 'build', '--arch', 'riscv').returncode == 1
+  p = run(OS / 'build', '--alpine', 'edge')
+  assert p.returncode == 1 and 'bad --alpine' in p.stderr
+
+
+def test_build_needs_root():
+  if os.geteuid() == 0:
+    pytest.skip('already root')
+  p = run(OS / 'build')
+  assert p.returncode == 1 and 'must run as root' in p.stderr
+
+
+def test_build_refuses_foreign_out_directory(tmp_path):
+  # the root-run cleanup must never touch a directory os/build did not create
+  sudo = [] if os.geteuid() == 0 else ['sudo', '-n']
+  if (sudo and subprocess.run([*sudo, 'true'], check=False).returncode != 0) or shutil.which('lxc-start') is None:
+    pytest.skip('needs root or passwordless sudo, and lxc')
+  (tmp_path / 'precious').write_text('x', encoding='utf-8')
+  for out in (tmp_path, pathlib.Path('/')):
+    p = run(*sudo, 'env', 'OS_BUILD_PRIVILEGED=1', OS / 'build', '--out', out)
+    assert p.returncode == 1 and ('not empty' in p.stderr or 'refusing --out /' in p.stderr), p.stderr
+  assert (tmp_path / 'precious').exists() and not (tmp_path / '.amplipi-os-build').exists()
+
+
+# pinned inputs
+
+
+def test_pins_and_package_lists():
+  assert re.fullmatch(r'3\.\d+', (OS / 'ALPINE_VERSION').read_text(encoding='utf-8').strip())
+  for name in ('common', 'arm64', 'x86_64', 'build', 'build-x86_64'):
+    pk = [ln for ln in (OS / 'packages' / name).read_text(encoding='utf-8').splitlines() if ln and not ln.startswith('#')]
+    assert pk and all(re.fullmatch(r'[a-z0-9][a-z0-9._+-]*', p) for p in pk), name
+  common = (OS / 'packages/common').read_text(encoding='utf-8').split()
+  assert 'eudev' in common and 'lxc' in common and 'lxcfs' in common and 'python3' not in common and 'dropbear' in common
+  # nothing may be installed in the image that the spec keeps out of it
+  assert not {'python3', 'gcc', 'incus', 'podman', 'docker'} & set(common)
+
+
+def test_alpine_keys_are_present():
+  keys = OS / 'keys/alpine'
+  assert len(list(keys.glob('*.rsa.pub'))) >= 5 and (keys / 'alpine-release-ncopa.asc').exists()
+  assert 'BEGIN PGP PUBLIC KEY BLOCK' in (keys / 'alpine-release-ncopa.asc').read_text(encoding='utf-8')
+
+
+def test_initramfs_module_lists():
+  for name in ('common', 'x86_64', 'arm64'):
+    assert (OS / 'initramfs' / f'modules.{name}').exists()
+  common = (OS / 'initramfs/modules.common').read_text(encoding='utf-8').split()
+  assert {'squashfs', 'overlay'} <= set(common)
+  x86 = (OS / 'initramfs/modules.x86_64').read_text(encoding='utf-8').split()
+  assert {'virtio_blk', 'nvme', 'ahci', 'sd_mod', 'usb_storage', 'xhci_pci', 'ext4', 'vfat'} <= set(x86)
+
+
+def test_rootfs_services_are_executable_and_openrc():
+  for f in (OS / 'rootfs/etc/init.d').iterdir():
+    assert os.access(f, os.X_OK) and f.read_text(encoding='utf-8').startswith('#!/sbin/openrc-run'), f
+  assert not (OS / 'rootfs/etc/init.d/amplipi-updater').exists(), 'the updater service arrives with its binary in step 07'
+  assert (OS / 'rootfs/etc/doas.d/amplipi.conf').read_text(encoding='utf-8').strip() == 'permit persist :wheel'
+  assert '-p 2222 -w' in (OS / 'rootfs/etc/conf.d/dropbear').read_text(encoding='utf-8')
+  assert (OS / 'rootfs/etc/subuid').read_text(encoding='utf-8').strip() == 'root:100000:65536'
+
+
+def test_init_is_valid_shell_and_logs_every_step():
+  init = OS / 'initramfs/init'
+  assert subprocess.run(['sh', '-n', str(init)], check=False).returncode == 0
+  text = init.read_text(encoding='utf-8')
+  assert 'amplipi-init:' in text and '/dev/kmsg' in text and 'exec switch_root /newroot /sbin/init' in text
+  assert 'size=64m' in text and 'mkfs' not in text, 'the overlay upper is capped at 64 MiB and init never formats'
+
+
+@pytest.mark.skipif(shutil.which('shellcheck') is None, reason='shellcheck not installed')
+@pytest.mark.parametrize('script', ['build', 'assemble', 'initramfs/build-initramfs', 'tests/qemu-boot', 'tests/check-image'])
+def test_shellcheck(script):
+  assert subprocess.run(['shellcheck', '-S', 'warning', str(OS / script)], check=False).returncode == 0
+
+
+# a real build: opt in with AMPLIPI_OS_BUILD_TEST=1 (root or passwordless sudo, lxc, network, about 5 minutes); on hosts that cannot
+# start unprivileged LXC containers also set OS_BUILD_PRIVILEGED=1 (see os/README.md)
+
+
+@pytest.fixture(scope='module')
+def built(tmp_path_factory):
+  if os.environ.get('AMPLIPI_OS_BUILD_TEST') != '1':
+    pytest.skip('set AMPLIPI_OS_BUILD_TEST=1 to build an image (needs root, LXC and network)')
+  if ARCH == 'unsupported' or shutil.which('lxc-start') is None:
+    pytest.skip('needs an x86_64 or arm64 machine with lxc installed')
+  sudo = [] if os.geteuid() == 0 else ['sudo', '-n']
+  if sudo and subprocess.run([*sudo, 'true'], check=False).returncode != 0:
+    pytest.skip('needs root or passwordless sudo')
+  out = tmp_path_factory.mktemp('os-build')
+  env = ['env', *(f'{k}={os.environ[k]}' for k in ('OS_BUILD_PRIVILEGED',) if k in os.environ)]
+  (out / 'keys').mkdir()
+  (out / 'keys/test-key.pub').write_text('dGhyb3dhd2F5\n', encoding='utf-8')  # stands in for a release public key
+  p = run(*sudo, *env, OS / 'build', '--version', '0.0.0-test', '--out', out / 'out', '--extra-keys', out / 'keys')
+  assert p.returncode == 0, p.stdout[-3000:] + p.stderr[-3000:]
+  return out / 'out'
+
+
+def test_built_image_passes_check_image(built):
+  base = f'amplipi-os-0.0.0-test-{ARCH}'
+  p = run(OS / 'tests/check-image', built / f'{base}.img', built / f'{base}-slot.tar')
+  assert p.returncode == 0 and p.stdout.rstrip().endswith('PASS'), p.stdout
+  assert 'test-key.pub' in p.stdout, '--extra-keys did not reach /etc/amplipi-updater/keys'
+  sums = (built / 'SHA256SUMS').read_text(encoding='utf-8')
+  assert f'{base}.img' in sums and f'{base}.img.zst' in sums and f'{base}-slot.tar' in sums
+  p = run('sha256sum', '-c', 'SHA256SUMS', cwd=built)
+  assert p.returncode == 0, p.stdout + p.stderr
+
+
+@pytest.mark.parametrize('with_data', [False, True])
+def test_built_image_boots_in_qemu(built, with_data):
+  if ARCH != 'x86_64':
+    pytest.skip('only the x86_64 image boots in QEMU; arm64 needs a Compute Module 3+ (os/HARDWARE_TEST.md)')
+  args = ['--with-data'] if with_data else []
+  p = run(OS / 'tests/qemu-boot', built / 'amplipi-os-0.0.0-test-x86_64.img', '--timeout', '600', *args)
+  if p.returncode == 77:
+    pytest.skip(p.stdout.strip())
+  assert p.returncode == 0 and p.stdout.rstrip().endswith('PASS'), p.stdout

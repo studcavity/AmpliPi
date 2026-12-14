@@ -1,0 +1,4 @@
+# Modules needed before the root filesystem is mounted (all architectures); names are resolved with their dependencies by build-initramfs
+squashfs
+overlay
+quota_v2

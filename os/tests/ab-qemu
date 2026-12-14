@@ -383,7 +383,7 @@ def main():
       files = {}
       for line in subprocess.run(['mdir', '-/', '-b', '-i', f'{disk}@@1M', '::'], capture_output=True, text=True, env=mt).stdout.splitlines():
         path = line.strip().removeprefix('::/')
-        b = p1_file(path)
+        b = None if path.endswith('/') else p1_file(path)  # directories are not files
         if b is not None and path:
           files[path] = sha(b)
       return files
@@ -486,8 +486,11 @@ def main():
     print(f'   committed: {mgr()}')
     if not container_healthy():
       fail('the known-good container is not healthy after the commit')
-    out = host('efibootmgr')
-    order = re.search(r'BootOrder: (\S+)', out).group(1).split(',')
+    out = host('/usr/sbin/efibootmgr 2>&1')
+    m_ = re.search(r'BootOrder: (\S+)', out)
+    if m_ is None:
+      fail(f'efibootmgr printed no BootOrder: {out!r}')
+    order = m_.group(1).split(',')
     labels = dict(re.findall(r'Boot([0-9A-F]{4})\*? ([^\t\n]*)', out))
     if labels.get(order[0]) != 'AmpliPi B' or labels.get(order[1]) != 'AmpliPi A':
       fail(f'BootOrder after the commit is {order} with {labels}')

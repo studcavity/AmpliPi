@@ -365,13 +365,13 @@ def main():
       'source': {'type': 'index', 'url': rel.url}, 'auto_update': {'container': 'apply', 'os': 'off'}, 'check_interval_hours': 1}))
     (data / 'updater/clients.json').write_text(json.dumps([{'id': cli.key_id, 'name': 'ab-qemu', 'alg': 'ml-dsa-87', 'public_key': cli.pem,
                                                             'added': '2026-12-13T00:00:00Z', 'via': 'ssh'}]))
-    sh('mkfs.ext4', '-q', '-L', 'amplipi-data', '-O', 'quota,project', '-E', 'quotatype=prjquota', '-d', data, work / 'data.ext4', '256M')
+    sh('mkfs.ext4', '-q', '-L', 'amplipi-data', '-O', 'quota,project', '-E', 'quotatype=prjquota', '-d', data, work / 'data.ext4', '2700M')  # the updater wants 2x the image plus 512 MiB free
     table = sh('sfdisk', '-d', disk).stdout
     table = '\n'.join(ln for ln in table.splitlines() if not ln.startswith(('device:', 'last-lba:')))
     table += f'\n{disk}3 : start=1574912, size=1048576, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="amplipi-slot-b"'
     table += f'\n{disk}4 : start=2623488, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="amplipi-data"\n'
     sh('sfdisk', '--quiet', disk, input=table)
-    sh('dd', f'if={work / "data.ext4"}', f'of={disk}', 'bs=512', 'seek=2623488', 'conv=notrunc', 'status=none')
+    sh('dd', f'if={work / "data.ext4"}', f'of={disk}', 'bs=512', 'seek=2623488', 'conv=notrunc,sparse', 'status=none')
     shutil.copy(vars_src, work / 'vars.fd')
     mt = {**os.environ, 'MTOOLS_SKIP_CHECK': '1'}
 

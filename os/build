@@ -161,6 +161,7 @@ say "3/4 assemble the root filesystem, slot and image (as root in the builder)"
 test_args=()
 [ "${OS_BUILD_TEST_BAD_UPDATER:-0}" != 1 ] || test_args+=(--test-bad-updater)
 [ "${OS_BUILD_TEST_TRIAL_HANG:-0}" != 1 ] || test_args+=(--test-trial-hang)
+[ "${OS_BUILD_TEST_PRIVILEGED_LXC:-0}" != 1 ] || test_args+=(--test-privileged-lxc)
 in_container bash /work/src/os/assemble --arch "$arch" --alpine "$alpine" --version "$version" --git-commit "$git_commit" --build-time "$build_time" "${test_args[@]}"
 lxc-stop -P "$lxcpath" -n builder -k
 

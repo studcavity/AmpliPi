@@ -6,11 +6,12 @@
 The images are built by tests/test_os_build.py (or by hand) with `os/build --extra-keys DIR/pub`, DIR holding the release key made by
 `amplipi-sign keygen --out-dir DIR`: V1 is the flashable image (slot A, committed); --good is a normal newer OS; --bad was built with
 OS_BUILD_TEST_BAD_UPDATER=1 (its amplipi-updater exits at once, so it can never commit); --cut is another good OS (the VM is reset in
-the middle of its trial); --hang was built with OS_BUILD_TEST_TRIAL_HANG=1 (the initramfs trial hook sleeps forever after arming the
+the middle of its trial); every image is built with OS_BUILD_TEST_PRIVILEGED_LXC=1 (the guest kernel in QEMU cannot open /dev/null in an
+unprivileged container); --hang was built with OS_BUILD_TEST_TRIAL_HANG=1 (the initramfs trial hook sleeps forever after arming the
 watchdog). Versions are read from the archives and must increase.
 
 What it does, in one VM disk that is never recreated (so UEFI variables, the data partition and both slots persist):
- 0. boot V1; the updater installs a stub container image (a minimal Alpine system container with an httpd that answers /healthcheck;
+ 0. boot V1; the updater installs a stub container image (a minimal Alpine system container with a listener that answers /healthcheck;
     real LXC on the host OS, NOT the AmpliPi application) and marks it known good.
  1. apply --good: the VM reboots into slot B (a trial), the updater's checks and the known-good container pass, BootOrder and
     amplipi/committed are written; after a reboot it still runs the new OS from B. The disk is then inspected from outside: slot A's
@@ -98,7 +99,7 @@ def sha(b):
 
 def stub_container(work, version):
   """An AmpliPi-shaped container image tarball (metadata.json first, rootfs/...) made from Alpine's minirootfs: its init gets an address
-  by DHCP on eth0 and serves /healthcheck with httpd; usermod and a pi user exist because the updater applies the system password with
+  by DHCP on eth0 and answers every request with a 200 JSON body from an nc loop (the minirootfs busybox has no httpd); usermod and a pi user exist because the updater applies the system password with
   `lxc-attach -- usermod -p HASH pi`."""
   cache = work / 'cache'
   cache.mkdir(exist_ok=True)
@@ -115,11 +116,10 @@ def stub_container(work, version):
 mount -t proc proc /proc 2>/dev/null
 ip link set lo up
 ip link set eth0 up
-udhcpc -i eth0 -n -q -s /usr/share/udhcpc/default.script >/dev/null 2>&1
-mkdir -p /www /home/pi/.config/amplipi
-echo '{"status":"ok"}' > /www/healthcheck
+udhcpc -i eth0 -n -q -s /usr/share/udhcpc/default.script
+mkdir -p /home/pi/.config/amplipi
 date >> /home/pi/.config/amplipi/starts
-exec httpd -f -p 80 -h /www
+while true; do printf 'HTTP/1.0 200 OK\\r\\nContent-Type: application/json\\r\\nContent-Length: 16\\r\\n\\r\\n{"status":"ok"}\\n' | nc -l -p 80; done
 '''
   usermod = b'''#!/bin/sh
 # usermod -p HASH USER, enough for the updater

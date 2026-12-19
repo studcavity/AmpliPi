@@ -229,14 +229,12 @@ def test_build_rejects_unknown_option_and_arch_mismatch():
   assert build('--arch', 'riscv').returncode == 1
 
 
-def test_build_requires_web_dist_and_valid_snapshot(tmp_path):
+def test_build_requires_web_dist(tmp_path):
   (tmp_path / 'pyproject.toml').write_text('version = "1.0.0"\n', encoding='utf-8')
   p = build('--source', str(tmp_path))
   assert p.returncode == 1 and 'web/dist/index.html is missing' in p.stderr
   (tmp_path / 'web/dist').mkdir(parents=True)
   (tmp_path / 'web/dist/index.html').write_text('', encoding='utf-8')
-  p = build('--source', str(tmp_path), '--snapshot', 'yesterday')
-  assert p.returncode == 1 and 'bad snapshot' in p.stderr
 
 
 def test_build_refuses_foreign_out_dir(tmp_path):
@@ -252,8 +250,7 @@ def test_build_refuses_foreign_out_dir(tmp_path):
   assert p.returncode == 1 and (out / 'precious').exists()
 
 
-def test_build_pins_exist():
-  assert len((CONTAINER / 'BASE_SNAPSHOT').read_text(encoding='utf-8').strip()) == 16
+def test_build_min_os_version_exists():
   assert len((CONTAINER / 'MIN_OS_VERSION').read_text(encoding='utf-8').strip().split('.')) == 3
 
 

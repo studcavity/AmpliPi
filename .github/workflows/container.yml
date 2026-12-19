@@ -27,14 +27,14 @@ jobs:
     needs: bins
     # the bins job is skipped when the release workflow passes its tarball
     if: ${{ !cancelled() && (needs.bins.result == 'success' || needs.bins.result == 'skipped') }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ fromJSON(matrix.runner) }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-        - {arch: amd64, runner: ubuntu-latest, bins: x64}
-        - {arch: arm64, runner: ubuntu-24.04-arm, bins: arm64}
+        - {arch: amd64, runner: '"amplipi"', bins: x64}
+        - {arch: arm64, runner: '["amplipi", "ARM64"]', bins: arm64}
     steps:
     # a PR builds amd64 only (a conditional step list rather than a conditional matrix: a skipped job is not a failed one)
     - name: Skip arm64 on pull requests

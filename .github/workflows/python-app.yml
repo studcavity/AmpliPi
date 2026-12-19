@@ -26,7 +26,7 @@ jobs:
   # Each check is its own job so they run in parallel and the quickest feedback (style) doesn't wait on installs.
   pycodestyle:
     name: Lint with pycodestyle
-    runs-on: ubuntu-22.04
+    runs-on: amplipi
     steps:
     - uses: actions/checkout@v4
     - uses: actions/setup-python@v4
@@ -45,7 +45,7 @@ jobs:
 
   ruff:
     name: Lint with ruff
-    runs-on: ubuntu-22.04
+    runs-on: amplipi
     steps:
     - uses: actions/checkout@v4
     - uses: actions/setup-python@v4
@@ -58,7 +58,7 @@ jobs:
 
   mypy:
     name: Lint with mypy, static type checker
-    runs-on: ubuntu-22.04
+    runs-on: amplipi
     steps:
     - uses: actions/checkout@v4
     - uses: ./.github/actions/python-deps
@@ -71,7 +71,7 @@ jobs:
   # Known-vulnerable installed packages fail the build; fix by bumping the pin (or the parent package).
   pip-audit:
     name: Audit dependencies with pip-audit
-    runs-on: ubuntu-22.04
+    runs-on: amplipi
     steps:
     - uses: actions/checkout@v4
     - uses: ./.github/actions/python-deps
@@ -88,7 +88,7 @@ jobs:
 
   test-rest:
     name: Test REST API with pytest
-    runs-on: ubuntu-22.04
+    runs-on: amplipi
     steps:
     - name: Checkout
       uses: actions/checkout@v4
@@ -117,7 +117,7 @@ jobs:
 
   test-other:
     name: Test controller, auth, zeroconf and utils with pytest
-    runs-on: ubuntu-22.04
+    runs-on: amplipi
     services:
       redis: # kombu needs redis >= 6.2, which is newer than the runner's apt package
         image: redis:7

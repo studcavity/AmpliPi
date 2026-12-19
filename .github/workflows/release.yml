@@ -40,7 +40,7 @@ jobs:
     name: Plan the release
     # the changelog commit this workflow pushes must not release again
     if: github.event_name == 'workflow_dispatch' || !startsWith(github.event.head_commit.message, 'chore(release)')
-    runs-on: ubuntu-26.04
+    runs-on: amplipi
     outputs:
       release: ${{ steps.plan.outputs.release }}
       version: ${{ steps.plan.outputs.version }}
@@ -69,7 +69,7 @@ jobs:
   prepare:
     name: Build the release
     needs: [plan, bins, firmware]
-    runs-on: ubuntu-26.04
+    runs-on: amplipi
     steps:
       - uses: actions/checkout@v4
         with:
@@ -175,7 +175,7 @@ jobs:
     if: >-
       needs.plan.outputs.release == 'true' && github.ref == 'refs/heads/main' &&
       !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
-    runs-on: ubuntu-26.04
+    runs-on: amplipi
     environment: release-signing # the only job that can read RELEASE_SIGNING_KEY
     permissions:
       contents: write

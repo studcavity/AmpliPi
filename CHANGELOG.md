@@ -8,7 +8,7 @@
 * Web App
   * New Settings > Admin page to set or clear the web password, enter the support service URL, request a support tunnel and toggle persistent logs; the "Admin Panel" item is now called "Update"
 * Developing
-  * Added `container/build`, which builds production and `--debug` AmpliPi container images (an OCI image built from `debian:bookworm-slim` with buildah, set up by `container/setup` in an LXC build container, smoke-tested through `/healthcheck`); nothing installs them yet
+  * Added `container/build`, which builds production and `--debug` AmpliPi container images (an OCI image built from `debian:bookworm-slim` with buildah, set up by `container/setup` in an LXC build container, smoke-tested through `/healthcheck`); nothing installs them yet; `tests/test_container_image.py` starts a built image under LXC
 
 # 2.4.0
 * API

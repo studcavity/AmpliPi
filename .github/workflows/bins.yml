@@ -9,6 +9,8 @@ on:
 jobs:
   build:
     name: Build ${{ matrix.arch }} binaries
+    # TEMPORARY: no arm64 runner yet, so the arm64 leg is off; remove the arch test when one is registered
+    if: ${{ matrix.arch != 'arm64' }}
     runs-on: ${{ fromJSON(matrix.runner) }}
     strategy:
       fail-fast: false

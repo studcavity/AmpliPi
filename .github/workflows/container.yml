@@ -26,7 +26,8 @@ jobs:
     name: Build the ${{ matrix.arch }} container image
     needs: bins
     # the bins job is skipped when the release workflow passes its tarball
-    if: ${{ !cancelled() && (needs.bins.result == 'success' || needs.bins.result == 'skipped') }}
+    # TEMPORARY: no arm64 runner yet, so the arm64 leg is off; remove the arch test when one is registered
+    if: ${{ !cancelled() && matrix.arch != 'arm64' && (needs.bins.result == 'success' || needs.bins.result == 'skipped') }}
     runs-on: ${{ fromJSON(matrix.runner) }}
     timeout-minutes: 60
     strategy:

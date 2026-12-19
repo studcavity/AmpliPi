@@ -377,7 +377,9 @@ def main():
     apply(v_good)
     wait(lambda: healthy(v_good), 300, f'{v_good} healthy')
     inst = 'amplipi-' + v_good.replace('.', '-')
-    sh('lxc-attach', '-P', work / 'run/lxc', '-n', inst, '--', 'systemctl', 'mask', '--now', 'amplipi.service')
+    # the real image ships the unit as a file in /etc, which `systemctl mask` refuses to replace
+    sh('lxc-attach', '-P', work / 'run/lxc', '-n', inst, '--', 'sh', '-c',
+       'ln -sf /dev/null /etc/systemd/system/amplipi.service && systemctl daemon-reload && systemctl stop amplipi.service')
     wait(lambda: status()['container']['installed'] == v0 and v_good in status()['container']['blacklisted'], 1500,
          f'the monitor rolled {v_good} back (see {work}/updater.log)')
     wait(lambda: healthy(v0), 300, f'{v0} healthy after the monitor rollback')

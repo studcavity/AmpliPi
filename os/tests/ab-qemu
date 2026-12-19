@@ -31,7 +31,6 @@ import hashlib
 import http.server
 import io
 import json
-import lzma
 import os
 import pathlib
 import re
@@ -98,7 +97,7 @@ def sha(b):
 
 
 def stub_container(work, version):
-  """An AmpliPi-shaped container image tarball (metadata.json first, rootfs/...) made from Alpine's minirootfs: its init gets an address
+  """An AmpliPi-shaped OCI image archive (one layer, labels os and version) made from Alpine's minirootfs: its init gets an address
   by DHCP on eth0 and answers every request with a 200 JSON body from an nc loop (the minirootfs busybox has no httpd); usermod and a pi user exist because the updater applies the system password with
   `lxc-attach -- usermod -p HASH pi`."""
   cache = work / 'cache'
@@ -128,13 +127,6 @@ sed -i "s|^$3:[^:]*:|$3:$2:|" /etc/shadow
 '''
   out = io.BytesIO()
   with tarfile.open(mini, 'r:gz') as tin, tarfile.open(fileobj=out, mode='w', format=tarfile.PAX_FORMAT) as tout:
-    md = json.dumps({'os': 'amplipi', 'version': version, 'architecture': 'amd64'}).encode()
-    ti = tarfile.TarInfo('metadata.json')
-    ti.size = len(md)
-    tout.addfile(ti, io.BytesIO(md))
-    ti = tarfile.TarInfo('rootfs')
-    ti.type, ti.mode = tarfile.DIRTYPE, 0o755
-    tout.addfile(ti)
     shadow = passwd = None
     for m in tin:
       data = tin.extractfile(m).read() if m.isreg() else None
@@ -146,22 +138,43 @@ sed -i "s|^$3:[^:]*:|$3:$2:|" /etc/shadow
         continue
       if m.name in ('./sbin/init', 'sbin/init'):
         continue
-      m.name = 'rootfs/' + m.name.lstrip('./') if m.name not in ('.', './') else 'rootfs'
-      if m.name == 'rootfs':
+      m.name = m.name.removeprefix('./')
+      if m.name in ('', '.'):
         continue
       if m.islnk():
-        m.linkname = 'rootfs/' + m.linkname.lstrip('./')
+        m.linkname = m.linkname.removeprefix('./')
       tout.addfile(m, io.BytesIO(data) if data is not None else None)
 
     def add(path, data, mode):
-      ti = tarfile.TarInfo('rootfs/' + path)
+      ti = tarfile.TarInfo(path)
       ti.size, ti.mode = len(data), mode
       tout.addfile(ti, io.BytesIO(data))
     add('etc/shadow', shadow + b'pi:!:20000:0:99999:7:::\n', 0o640)
     add('etc/passwd', passwd + b'pi:x:1000:1000:pi:/home/pi:/bin/sh\n', 0o644)
     add('sbin/init', init, 0o755)
     add('usr/sbin/usermod', usermod, 0o755)
-  return lzma.compress(out.getvalue(), preset=1)
+  layer = out.getvalue()
+  blobs = {}
+
+  def put(data):
+    digest = sha(data)
+    blobs['blobs/sha256/' + digest] = data
+    return 'sha256:' + digest
+
+  layer_digest = put(layer)
+  config = json.dumps({'architecture': 'amd64', 'os': 'linux', 'config': {'Labels': {'os': 'amplipi', 'version': version}},
+                       'rootfs': {'type': 'layers', 'diff_ids': [layer_digest]}}).encode()
+  manifest = json.dumps({'schemaVersion': 2, 'config': {'mediaType': 'application/vnd.oci.image.config.v1+json', 'digest': put(config), 'size': len(config)},
+                         'layers': [{'mediaType': 'application/vnd.oci.image.layer.v1.tar', 'digest': layer_digest, 'size': len(layer)}]}).encode()
+  blobs['index.json'] = json.dumps({'schemaVersion': 2, 'manifests': [{'mediaType': 'application/vnd.oci.image.manifest.v1+json', 'digest': put(manifest),
+                                                                        'size': len(manifest)}]}).encode()
+  oci = io.BytesIO()
+  with tarfile.open(fileobj=oci, mode='w', format=tarfile.PAX_FORMAT) as t:
+    for n, data in blobs.items():
+      ti = tarfile.TarInfo(n)
+      ti.size = len(data)
+      t.addfile(ti, io.BytesIO(data))
+  return oci.getvalue()
 
 
 class Releases:
@@ -190,7 +203,7 @@ class Releases:
 
   def publish_container(self, version, image):
     manifest = json.dumps({'version': version, 'min_os_version': '0.0.0'}).encode()
-    self._add(version, 'c-' + version, {f'amplipi-{version}-amd64.tar.xz': image, f'amplipi-{version}-container.json': manifest})
+    self._add(version, 'c-' + version, {f'amplipi-{version}-amd64.oci.tar': image, f'amplipi-{version}-container.json': manifest})
 
   def publish_os(self, slot_tar):
     with tarfile.open(slot_tar) as t:
@@ -479,8 +492,7 @@ def main():
     apply(v2)
     wait(lambda: boots(mark, 'b', 'a', 1), 900, f'the VM boots slot B as a trial (serial log {vm.log})')
     print('   trial boot of slot b seen')
-    if 'trial: watchdog armed for 300 s' not in vm.text(mark):
-      fail('the initramfs did not arm the watchdog on the trial boot')
+    wait(lambda: 'trial: watchdog armed for 300 s' in vm.text(mark), 120, 'the initramfs to arm the watchdog on the trial boot')
     up()
     wait(lambda: mgr().get('committed') == 'b' and mgr().get('trial') is False, 720, 'the trial commits')
     print(f'   committed: {mgr()}')

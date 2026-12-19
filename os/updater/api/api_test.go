@@ -3,6 +3,7 @@ package api
 import (
 	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -25,8 +26,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/ulikunitz/xz"
 
 	"github.com/studcavity/AmpliPi/os/updater/auth"
 	"github.com/studcavity/AmpliPi/os/updater/container"
@@ -101,23 +100,33 @@ type relServer struct {
 	signer struct{ seed, pub []byte }
 }
 
-func tarxz(t *testing.T, version string) []byte {
-	var buf bytes.Buffer
-	xw, _ := xz.NewWriter(&buf)
-	tw := tar.NewWriter(xw)
-	add := func(h tar.Header, body string) {
-		h.Size = int64(len(body))
-		tw.WriteHeader(&h)
-		tw.Write([]byte(body))
+// ociImage is a one-layer OCI image archive (what container/build makes) for amd64 at a version.
+func ociImage(t *testing.T, version string) []byte {
+	var out bytes.Buffer
+	outer := tar.NewWriter(&out)
+	put := func(name string, b []byte) string {
+		d := sha(b)
+		outer.WriteHeader(&tar.Header{Name: "blobs/sha256/" + d, Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(b))})
+		outer.Write(b)
+		return "sha256:" + d
 	}
-	md, _ := json.Marshal(map[string]string{"os": "amplipi", "version": version, "architecture": "amd64"})
-	add(tar.Header{Name: "metadata.json", Mode: 0o644, Typeflag: tar.TypeReg}, string(md))
-	tw.WriteHeader(&tar.Header{Name: "rootfs", Typeflag: tar.TypeDir, Mode: 0o755})
-	tw.WriteHeader(&tar.Header{Name: "rootfs/etc", Typeflag: tar.TypeDir, Mode: 0o755})
-	add(tar.Header{Name: "rootfs/etc/version", Mode: 0o644, Typeflag: tar.TypeReg}, version)
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	tw := tar.NewWriter(zw)
+	tw.WriteHeader(&tar.Header{Name: "./", Typeflag: tar.TypeDir, Mode: 0o755})
+	tw.WriteHeader(&tar.Header{Name: "etc/", Typeflag: tar.TypeDir, Mode: 0o755})
+	tw.WriteHeader(&tar.Header{Name: "etc/version", Mode: 0o644, Typeflag: tar.TypeReg, Size: int64(len(version))})
+	tw.Write([]byte(version))
 	tw.Close()
-	xw.Close()
-	return buf.Bytes()
+	zw.Close()
+	cfg, _ := json.Marshal(map[string]any{"architecture": "amd64", "config": map[string]any{"Labels": map[string]string{"os": "amplipi", "version": version}}})
+	man, _ := json.Marshal(map[string]any{"config": map[string]string{"digest": put("c", cfg)},
+		"layers": []map[string]string{{"mediaType": "application/vnd.oci.image.layer.v1.tar+gzip", "digest": put("l", gz.Bytes())}}})
+	idx, _ := json.Marshal(map[string]any{"manifests": []map[string]string{{"digest": put("m", man)}}})
+	outer.WriteHeader(&tar.Header{Name: "index.json", Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(idx))})
+	outer.Write(idx)
+	outer.Close()
+	return out.Bytes()
 }
 
 func sha(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
@@ -142,8 +151,8 @@ func newRelServer(t *testing.T) *relServer {
 
 // publish adds a release signed with the given seed.
 func (r *relServer) publish(tag, minOS string, seed []byte) {
-	img := tarxz(r.t, tag)
-	asset := "amplipi-" + tag + "-amd64.tar.xz"
+	img := ociImage(r.t, tag)
+	asset := "amplipi-" + tag + "-amd64.oci.tar"
 	manifest, _ := json.Marshal(map[string]string{"version": tag, "min_os_version": minOS})
 	sums := fmt.Sprintf("%s  %s\n%s  amplipi-%s-container.json\n", sha(img), asset, sha(manifest), tag)
 	sg, _ := sig.Sign(seed, []byte(sums))
@@ -369,7 +378,7 @@ func TestFirstInstallAndAutoUpdateModes(t *testing.T) {
 	if err := r.d.Check(context.Background(), state.Download); err != nil || r.d.State.Get().Installed != "1.0.0" {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(r.d.Cfg.Paths.Downloads(), "amplipi-1.1.0-amd64.tar.xz")); err != nil {
+	if _, err := os.Stat(filepath.Join(r.d.Cfg.Paths.Downloads(), "amplipi-1.1.0-amd64.oci.tar")); err != nil {
 		t.Fatal("download mode did not download")
 	}
 	// the user applies it

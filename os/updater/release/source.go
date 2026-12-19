@@ -167,7 +167,7 @@ func CompareVersions(a, b string) int {
 }
 
 // AssetName is the image asset of a tag for an architecture ("amd64" or "arm64").
-func AssetName(tag, arch string) string { return "amplipi-" + tag + "-" + arch + ".tar.xz" }
+func AssetName(tag, arch string) string { return "amplipi-" + tag + "-" + arch + ".oci.tar" }
 
 // ManifestName is the small signed manifest with min_os_version.
 func ManifestName(tag string) string { return "amplipi-" + tag + "-container.json" }

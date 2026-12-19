@@ -3,7 +3,7 @@
 
   os/tests/updater-lxc IMAGE [--keep]
 
-IMAGE is a container image made by `sudo CONTAINER_BUILD_PRIVILEGED=1 container/build` (amplipi-<version>-<arch>.tar.xz). Checks, in
+IMAGE is a container image made by `sudo CONTAINER_BUILD_PRIVILEGED=1 container/build` (amplipi-<version>-<arch>.oci.tar). Checks, in
 order: the first install (verify, unpack, lxc-start, container /healthcheck, the stored password hash applied); a request without a
 signature gets 401; an image whose bytes do not match the signed SHA256SUMS is refused and leaves nothing behind; an image signed by an
 untrusted key is only held, never installed; an image that never becomes healthy is rolled back to the previous instance and
@@ -23,7 +23,6 @@ import base64
 import hashlib
 import http.server
 import json
-import lzma
 import os
 import pathlib
 import shutil
@@ -82,25 +81,46 @@ def wait(cond, timeout, what, every=3):
 
 
 def clone_image(src, dst, version, break_unit=False):
-  """Copy an image tarball under a new version; break_unit masks amplipi.service so the app never starts."""
-  xz = subprocess.Popen(['xz', '-0', '-T0', '-c'], stdin=subprocess.PIPE, stdout=open(dst, 'wb'))
-  with tarfile.open(src, 'r|xz') as tin, tarfile.open(fileobj=xz.stdin, mode='w|', format=tarfile.PAX_FORMAT) as tout:
-    for m in tin:
-      if m.name == 'metadata.json':
-        md = json.loads(tin.extractfile(m).read())
-        md['version'] = version
-        data = json.dumps(md).encode()
-        m.size = len(data)
-        import io
-        tout.addfile(m, io.BytesIO(data))
-      elif break_unit and m.name == 'rootfs/etc/systemd/system/amplipi.service':
-        m.type, m.linkname, m.size = tarfile.SYMTYPE, '/dev/null', 0
-        tout.addfile(m)
-      else:
-        tout.addfile(m, tin.extractfile(m) if m.isreg() else None)
-  xz.stdin.close()
-  if xz.wait() != 0:
-    fail('xz failed')
+  """Copy an OCI image archive under a new version; break_unit adds a layer that masks amplipi.service so the app never starts."""
+  import io
+  blobs = {}
+  with tarfile.open(src) as t:
+    for m in t:
+      if m.isreg():
+        blobs[m.name] = t.extractfile(m).read()
+
+  def name(digest):
+    return 'blobs/sha256/' + digest.removeprefix('sha256:')
+
+  def put(data):
+    digest = hashlib.sha256(data).hexdigest()
+    blobs['blobs/sha256/' + digest] = data
+    return 'sha256:' + digest
+
+  index = json.loads(blobs.pop('index.json'))
+  manifest = json.loads(blobs.pop(name(index['manifests'][0]['digest'])))
+  config = json.loads(blobs.pop(name(manifest['config']['digest'])))
+  config['config']['Labels']['version'] = version
+  if break_unit:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode='w', format=tarfile.PAX_FORMAT) as lt:
+      ti = tarfile.TarInfo('etc/systemd/system/amplipi.service')
+      ti.type, ti.linkname, ti.mode = tarfile.SYMTYPE, '/dev/null', 0o777
+      lt.addfile(ti)
+    layer = buf.getvalue()
+    digest = put(layer)
+    manifest['layers'].append({'mediaType': 'application/vnd.oci.image.layer.v1.tar', 'digest': digest, 'size': len(layer)})
+    config.setdefault('rootfs', {'type': 'layers', 'diff_ids': []})['diff_ids'].append(digest)
+  data = json.dumps(config).encode()
+  manifest['config'].update(digest=put(data), size=len(data))
+  data = json.dumps(manifest).encode()
+  index['manifests'][0].update(digest=put(data), size=len(data))
+  blobs['index.json'] = json.dumps(index).encode()
+  with tarfile.open(dst, 'w', format=tarfile.PAX_FORMAT) as out:
+    for n, data in blobs.items():
+      ti = tarfile.TarInfo(n)
+      ti.size = len(data)
+      out.addfile(ti, io.BytesIO(data))
 
 
 class Releases:
@@ -111,7 +131,7 @@ class Releases:
     root.mkdir(parents=True, exist_ok=True)
 
   def publish(self, tag, image, seed_file, corrupt=False):
-    asset = f'amplipi-{tag}-amd64.tar.xz'
+    asset = f'amplipi-{tag}-amd64.oci.tar'
     manifest = f'amplipi-{tag}-container.json'
     shutil.copy(image, self.root / asset)
     (self.root / manifest).write_text(json.dumps({'version': tag, 'min_os_version': '0.0.0'}))
@@ -191,7 +211,7 @@ def main():
   if os.geteuid() != 0:
     skip('needs root')
   go = os.environ.get('GO') or shutil.which('go')
-  for tool in ('lxc-start', 'lxc-info', 'lxc-attach', 'xz', 'dnsmasq', 'ip'):
+  for tool in ('lxc-start', 'lxc-info', 'lxc-attach', 'dnsmasq', 'ip'):
     if shutil.which(tool) is None:
       skip(f'{tool} is not installed')
   if go is None:
@@ -205,10 +225,11 @@ def main():
     skip(f'the python test client needs cryptography>=48, http-message-signatures and requests (the repo venv has them): {e}')
   if os.path.exists('/etc/amplipi-updater') or os.path.exists('/sys/class/net/br0'):
     skip('/etc/amplipi-updater or br0 already exists: not a machine to run this on')
-  with tarfile.open(image, 'r|xz') as t:
-    first = t.next()
-    meta = json.loads(t.extractfile(first).read())
-  v0 = meta['version']
+  with tarfile.open(image) as t:  # the version label is in the image config, which the manifest in index.json names
+    def blob(digest):
+      return json.loads(t.extractfile('blobs/sha256/' + digest.removeprefix('sha256:')).read())
+    config = blob(blob(json.loads(t.extractfile('index.json').read())['manifests'][0]['digest'])['config']['digest'])
+  v0 = config['config']['Labels']['version']
   major, minor, patch = (int(x) for x in v0.split('.'))
   v_good, v_broken_install, v_corrupt, v_untrusted = (f'{major}.{minor}.{patch + i}' for i in (1, 2, 3, 4))
 
@@ -337,7 +358,7 @@ def main():
     print('   held, not installed:', op['error'])
 
     step(f'5. {v_broken_install} never becomes healthy: rolled back to {v0}, blacklisted (about 7 minutes)')
-    broken = work / 'broken.tar.xz'
+    broken = work / 'broken.oci.tar'
     clone_image(image, broken, v_broken_install, break_unit=True)
     rel.publish(v_broken_install, broken, seed)
     apply(v_broken_install)
@@ -350,7 +371,7 @@ def main():
     print('   rolled back:', st['blacklisted'][v_broken_install]['reason'][:100])
 
     step(f'6. {v_good} installs healthy, then breaks: restart x3, then the monitor rolls back to {v0} (about 8 minutes)')
-    good = work / 'good.tar.xz'
+    good = work / 'good.oci.tar'
     clone_image(image, good, v_good)
     rel.publish(v_good, good, seed)
     apply(v_good)

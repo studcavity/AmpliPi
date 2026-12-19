@@ -85,7 +85,7 @@ func TestInstallFlowAndTwoVersionsKept(t *testing.T) {
 	if m, _ := filepath.Glob(filepath.Join(r.m.P.Downloads(), "unverified", "*")); len(m) != 1 {
 		t.Logf("downloads: %v", m) // the info file of the test helper may remain; the image must not
 	}
-	if _, err := os.Stat(filepath.Join(r.m.P.Downloads(), "unverified", "container.tar.xz")); err == nil {
+	if _, err := os.Stat(filepath.Join(r.m.P.Downloads(), "unverified", "container.oci.tar")); err == nil {
 		t.Fatal("tarball not deleted")
 	}
 	// default password file written once, because the default password is in use
@@ -303,8 +303,8 @@ func TestInstallRefusesZeroVerifiedFile(t *testing.T) {
 func TestInstallRefusesWrongMetadata(t *testing.T) {
 	r := newRig(t)
 	for name, img := range map[string][]byte{
-		"arch":    makeTarXZ(t, meta("1.0.0", "arm64"), dir("rootfs", 0o755)),
-		"version": makeTarXZ(t, meta("9.9.9", "amd64"), dir("rootfs", 0o755)),
+		"arch":    makeOCI(t, meta("1.0.0", "arm64"), dir("rootfs", 0o755)),
+		"version": makeOCI(t, meta("9.9.9", "amd64"), dir("rootfs", 0o755)),
 	} {
 		vf := verified(t, r.m.P.Downloads(), "1.0.0", img)
 		if err := r.m.Install(context.Background(), vf); err == nil {

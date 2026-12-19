@@ -7,7 +7,7 @@
   * New Settings > Restart AmpliPi button (`POST /api/restart`); Reboot and Shutdown act on the host when the host updater is present
 * Updates
   * New host updater (`os/updater`, `amplipi-updater`), built up over several commits: release discovery and ML-DSA-87 signature checks with key rotation by endorsement, held unverified downloads, the system password, container lifecycle with rollback and config restore, and a signed HTTP API on port 5001
-  * Each release now carries `amplipi-<version>-amd64.tar.xz` and `-arm64.tar.xz` production container images, an `amplipi-<version>-container.json` manifest and a `SHA256SUMS` signed with ML-DSA-87 (`SHA256SUMS.sig`); a release without the signing key fails instead of publishing unsigned
+  * Each release now carries `amplipi-<version>-amd64.oci.tar` and `-arm64.oci.tar` production container images (OCI archives; the host updater unpacks them), an `amplipi-<version>-container.json` manifest and a `SHA256SUMS` signed with ML-DSA-87 (`SHA256SUMS.sig`); a release without the signing key fails instead of publishing unsigned
 * Security
   * `/api/reboot`, `/api/shutdown` and `/api/restart` reach the host updater with RFC 9421 signatures (ML-DSA-87, SHA-512 content digest, nonce); the updater's other endpoints need signatures from enrolled keys; new pins `cryptography` and `http-message-signatures`
 * Testing

@@ -3,7 +3,6 @@ module github.com/studcavity/AmpliPi/os/updater
 go 1.27.0
 
 require (
-	github.com/ulikunitz/xz v0.5.18
 	github.com/yaronf/httpsign v0.7.0
 	golang.org/x/sys v0.51.0
 )

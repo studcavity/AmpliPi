@@ -75,7 +75,7 @@ func (fx *fixture) serve(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if strings.HasSuffix(r.URL.Path, ".tar.xz") {
+	if strings.HasSuffix(r.URL.Path, ".oci.tar") {
 		fx.mu.Lock()
 		fx.imgHits++
 		if r.Header.Get("Range") != "" {

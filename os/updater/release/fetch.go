@@ -82,7 +82,7 @@ type Fetcher struct {
 const (
 	maxSmall      = 4 << 20
 	spaceMargin   = 512 << 20
-	heldImageName = "container.tar.xz"
+	heldImageName = "container.oci.tar"
 	heldInfoName  = "container.json"
 )
 

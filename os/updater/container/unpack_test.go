@@ -15,7 +15,7 @@ import (
 func unpackTo(t *testing.T, opts UnpackOptions, entries ...entry) (string, error) {
 	t.Helper()
 	root := t.TempDir()
-	vf := verified(t, filepath.Join(root, "dl"), "1.2.3", makeTarXZ(t, entries...))
+	vf := verified(t, filepath.Join(root, "dl"), "1.2.3", makeOCI(t, entries...))
 	dest := filepath.Join(root, "out", "rootfs.tmp")
 	os.MkdirAll(filepath.Dir(dest), 0o755)
 	return dest, Unpack(vf, dest, opts)
@@ -32,8 +32,7 @@ func TestUnpackKeepsWhatItShould(t *testing.T) {
 		meta("1.2.3", "amd64"), dir("rootfs", 0o755), dir("rootfs/usr", 0o755), dir("rootfs/usr/bin", 0o755), cap,
 		file("rootfs/etc/shadow", "x", 0o640), link("rootfs/bin", "usr/bin"), hard("rootfs/usr/bin/ping6", "rootfs/usr/bin/ping"),
 		dir("rootfs/ro", 0o555), file("rootfs/ro/f", "in a read-only dir", 0o444),
-		entry{h: tar.Header{Name: "rootfs/dev/null", Typeflag: tar.TypeChar, Mode: 0o666}},
-		file("other/ignored", "not under rootfs", 0o644), file("README", "ignored", 0o644))
+		entry{h: tar.Header{Name: "rootfs/dev/null", Typeflag: tar.TypeChar, Mode: 0o666}})
 	must(t, err)
 	t.Cleanup(func() { os.Chmod(filepath.Join(dest, "ro"), 0o755) })
 	if fi, err := os.Stat(filepath.Join(dest, "usr/bin/ping")); err != nil || fi.Mode()&os.ModeSetuid == 0 || fi.Mode().Perm() != 0o755 {
@@ -60,7 +59,7 @@ func TestUnpackKeepsWhatItShould(t *testing.T) {
 	if fi, _ := os.Stat(filepath.Join(dest, "etc/shadow")); fi.ModTime().Unix() != 1_700_000_000 {
 		t.Errorf("mtime not kept: %v", fi.ModTime())
 	}
-	for _, p := range []string{"dev/null", "other", "README", "../README"} {
+	for _, p := range []string{"dev/null", "../README"} {
 		if _, err := os.Lstat(filepath.Join(dest, p)); err == nil {
 			t.Errorf("%s was unpacked", p)
 		}
@@ -78,7 +77,6 @@ func TestUnpackRefusesUnsafeEntries(t *testing.T) {
 		"hardlink out":         {meta("1.2.3", "amd64"), hard("rootfs/x", "/etc/passwd")},
 		"hardlink dotdot":      {meta("1.2.3", "amd64"), hard("rootfs/x", "rootfs/../../etc/passwd")},
 		"hardlink via symlink": {meta("1.2.3", "amd64"), dir("rootfs", 0o755), link("rootfs/a", "/etc"), hard("rootfs/x", "rootfs/a/passwd")},
-		"no metadata first":    {file("rootfs/x", "x", 0o644)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dest, err := unpackTo(t, UnpackOptions{}, entries...)
@@ -95,28 +93,65 @@ func TestUnpackRefusesUnsafeEntries(t *testing.T) {
 	}
 }
 
-func TestUnpackSymlinkNotFollowedForFiles(t *testing.T) {
-	// rootfs/a -> /tmp/target-dir; a later file "rootfs/a" must not write through the link (O_EXCL|O_NOFOLLOW)
+func TestUnpackReplacesASymlinkInsteadOfFollowingIt(t *testing.T) {
+	// rootfs/a -> victim/f; a later file "rootfs/a" must replace the link, not write through it
 	victim := t.TempDir()
-	_, err := unpackTo(t, UnpackOptions{}, meta("1.2.3", "amd64"), dir("rootfs", 0o755), link("rootfs/a", victim+"/f"), file("rootfs/a", "x", 0o644))
-	if err == nil {
-		t.Fatal("accepted")
-	}
+	dest, err := unpackTo(t, UnpackOptions{}, meta("1.2.3", "amd64"), dir("rootfs", 0o755), link("rootfs/a", victim+"/f"), file("rootfs/a", "x", 0o644))
+	must(t, err)
 	if _, err := os.Stat(victim + "/f"); err == nil {
 		t.Fatal("wrote through a symlink")
 	}
+	if fi, err := os.Lstat(filepath.Join(dest, "a")); err != nil || !fi.Mode().IsRegular() {
+		t.Fatalf("a is %v, %v", fi, err)
+	}
 }
 
-func TestUnpackDirectoryOverSymlinkIsRefused(t *testing.T) {
-	// a directory entry for a name that is already a symlink must not chmod the link's target
+func TestUnpackDirectoryOverSymlinkLeavesTheTargetAlone(t *testing.T) {
+	// a directory entry for a name that is already a symlink replaces the link and must not chmod the link's target
 	victim := t.TempDir()
 	os.Chmod(victim, 0o700)
-	_, err := unpackTo(t, UnpackOptions{}, meta("1.2.3", "amd64"), dir("rootfs", 0o755), link("rootfs/a", victim), dir("rootfs/a", 0o777))
-	if err == nil {
-		t.Fatal("accepted")
-	}
+	dest, err := unpackTo(t, UnpackOptions{}, meta("1.2.3", "amd64"), dir("rootfs", 0o755), link("rootfs/a", victim), dir("rootfs/a", 0o777))
+	must(t, err)
 	if fi, _ := os.Stat(victim); fi.Mode().Perm() != 0o700 {
 		t.Fatalf("the target of the symlink was chmodded to %v", fi.Mode().Perm())
+	}
+	if fi, err := os.Lstat(filepath.Join(dest, "a")); err != nil || !fi.IsDir() {
+		t.Fatalf("a is %v, %v", fi, err)
+	}
+}
+
+func TestUnpackLayersWhiteoutsAndOpaqueDirs(t *testing.T) {
+	base := []entry{meta("1.2.3", "amd64"), dir("rootfs", 0o755), dir("rootfs/etc", 0o755), file("rootfs/etc/a", "old", 0o644), file("rootfs/etc/b", "b", 0o644),
+		dir("rootfs/opt", 0o755), file("rootfs/opt/x", "x", 0o644), dir("rootfs/gone", 0o755), file("rootfs/gone/y", "y", 0o644), file("rootfs/swap", "file", 0o644),
+		dir("rootfs/ro", 0o555), file("rootfs/ro/f", "f", 0o444)}
+	top := []entry{file("rootfs/etc/a", "new", 0o600), file("rootfs/etc/.wh.b", "", 0o644), file("rootfs/opt/.wh..wh..opq", "", 0o644), file("rootfs/opt/z", "z", 0o644),
+		file("rootfs/.wh.gone", "", 0o644), dir("rootfs/swap", 0o755), file("rootfs/swap/in", "in", 0o644), file("rootfs/.wh.nothing", "", 0o644)}
+	root := t.TempDir()
+	vf := verified(t, filepath.Join(root, "dl"), "1.2.3", makeOCILayers(t, base, top))
+	dest := filepath.Join(root, "out")
+	must(t, Unpack(vf, dest, UnpackOptions{}))
+	t.Cleanup(func() { os.Chmod(filepath.Join(dest, "ro"), 0o755) })
+	read := func(p string) string { b, _ := os.ReadFile(filepath.Join(dest, p)); return string(b) }
+	if read("etc/a") != "new" || read("opt/z") != "z" || read("swap/in") != "in" || read("ro/f") != "f" {
+		t.Fatal("upper layer files missing or wrong")
+	}
+	if fi, _ := os.Stat(filepath.Join(dest, "etc/a")); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v", fi.Mode())
+	}
+	for _, p := range []string{"etc/b", "opt/x", "gone", ".wh.gone", "etc/.wh.b", "opt/.wh..wh..opq"} {
+		if _, err := os.Lstat(filepath.Join(dest, p)); err == nil {
+			t.Errorf("%s survived", p)
+		}
+	}
+}
+
+func TestUnpackRefusesBrokenImages(t *testing.T) {
+	root := t.TempDir()
+	for name, img := range map[string][]byte{"not an archive": []byte("junk junk junk"), "no layers": makeOCILayers(t)} {
+		vf := verified(t, filepath.Join(root, name), "1.2.3", img)
+		if err := Unpack(vf, filepath.Join(root, name, "out"), UnpackOptions{}); err == nil {
+			t.Errorf("%s accepted", name)
+		}
 	}
 }
 

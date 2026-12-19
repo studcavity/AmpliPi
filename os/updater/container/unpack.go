@@ -3,6 +3,8 @@ package container
 import (
 	"archive/tar"
 	"bufio"
+	"compress/gzip"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -12,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ulikunitz/xz"
 	"golang.org/x/sys/unix"
 
 	"github.com/studcavity/AmpliPi/os/updater/release"
@@ -22,12 +23,9 @@ import (
 type UnpackOptions struct {
 	// Chown applies the tar owners (needs root). The updater always sets it; tests as an ordinary user clear it.
 	Chown bool
-	// Metadata is called with the content of metadata.json, which must be the first member; it checks it against the release.
+	// Metadata is called with {"os","version","architecture"} from the image config before anything is unpacked; it checks them against the release.
 	Metadata func(raw []byte) error
 }
-
-// openImage opens the image file (a variable so a test can count the reads).
-var openImage = func(path string) (io.ReadCloser, error) { return os.Open(path) }
 
 // ErrUnsafe marks a tar entry that was refused.
 var ErrUnsafe = errors.New("unsafe tar entry")
@@ -37,22 +35,117 @@ const (
 	maxMeta      = 1 << 20
 )
 
-// Unpack streams the verified image through xz and tar into dest (created, must not exist), taking only entries under rootfs/.
-// It keeps owners, modes, symlinks, hard links, mtimes and xattrs, skips device nodes (LXC populates /dev), and refuses entries
-// whose path is absolute or contains "..". It never follows a symlink: every parent directory is opened with openat2
-// RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS. The tarball is signed, but this is a trust boundary.
+type blob struct{ off, size int64 }
+
+// indexBlobs lists the regular members of the (uncompressed) OCI archive tar with the offset of their data.
+func indexBlobs(f *os.File) (map[string]blob, error) {
+	m := map[string]blob{}
+	tr := tar.NewReader(f)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return m, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if h.Typeflag != tar.TypeReg {
+			continue
+		}
+		off, err := f.Seek(0, io.SeekCurrent) // tar.Reader does not buffer: this is where the member's data starts
+		if err != nil {
+			return nil, err
+		}
+		m[path.Clean(h.Name)] = blob{off, h.Size}
+	}
+}
+
+type ociDoc struct {
+	Manifests []struct {
+		MediaType string `json:"mediaType"`
+		Digest    string `json:"digest"`
+	} `json:"manifests"`
+	Config struct {
+		Digest string `json:"digest"`
+	} `json:"config"`
+	Layers []struct {
+		MediaType string `json:"mediaType"`
+		Digest    string `json:"digest"`
+	} `json:"layers"`
+}
+
+// readDoc reads a small JSON member (index.json or a blob named by a "sha256:<hex>" digest) into v.
+func readDoc(f *os.File, blobs map[string]blob, name string, v any) error {
+	b, ok := blobs[name]
+	if !ok {
+		return fmt.Errorf("the image has no %s", name)
+	}
+	if b.size > maxMeta {
+		return fmt.Errorf("%s is %d bytes", name, b.size)
+	}
+	return json.NewDecoder(io.NewSectionReader(f, b.off, b.size)).Decode(v)
+}
+
+func blobName(digest string) (string, error) {
+	hex, ok := strings.CutPrefix(digest, "sha256:")
+	if !ok || hex == "" || strings.Trim(hex, "0123456789abcdef") != "" {
+		return "", fmt.Errorf("unsupported digest %q", digest)
+	}
+	return "blobs/sha256/" + hex, nil
+}
+
+// Unpack applies the layers of the verified OCI image archive (the .oci.tar that container/build makes) in order into dest (created,
+// must not exist), with whiteouts, after checking the image's os, version and architecture through opts.Metadata. It keeps owners,
+// modes, symlinks, hard links, mtimes and xattrs, skips device nodes (LXC populates /dev), and refuses entries whose path is
+// absolute or contains "..". It never follows a symlink: every parent directory is opened with openat2
+// RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS. The archive is signed, but this is a trust boundary.
 func Unpack(v release.VerifiedFile, dest string, opts UnpackOptions) error {
 	if v.Path() == "" {
 		return errors.New("refusing to unpack: not a verified file")
 	}
-	f, err := openImage(v.Path())
+	f, err := os.Open(v.Path())
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	xr, err := xz.NewReader(bufio.NewReaderSize(f, 1<<20)) // the xz reader reads its input a byte at a time: unbuffered, that is one syscall per byte
+	blobs, err := indexBlobs(f)
 	if err != nil {
 		return err
+	}
+	var index, manifest ociDoc
+	if err := readDoc(f, blobs, "index.json", &index); err != nil {
+		return err
+	}
+	if len(index.Manifests) != 1 {
+		return fmt.Errorf("the image index lists %d manifests, not 1", len(index.Manifests))
+	}
+	name, err := blobName(index.Manifests[0].Digest)
+	if err != nil {
+		return err
+	}
+	if err := readDoc(f, blobs, name, &manifest); err != nil {
+		return err
+	}
+	if name, err = blobName(manifest.Config.Digest); err != nil {
+		return err
+	}
+	var cfg struct {
+		Architecture string `json:"architecture"`
+		Config       struct {
+			Labels map[string]string `json:"Labels"`
+		} `json:"config"`
+	}
+	if err := readDoc(f, blobs, name, &cfg); err != nil {
+		return err
+	}
+	if opts.Metadata != nil {
+		raw, _ := json.Marshal(map[string]string{"os": cfg.Config.Labels["os"], "version": cfg.Config.Labels["version"], "architecture": cfg.Architecture})
+		if err := opts.Metadata(raw); err != nil {
+			return err
+		}
+	}
+	if len(manifest.Layers) == 0 {
+		return errors.New("the image has no layers")
 	}
 	if err := os.Mkdir(dest, 0o755); err != nil {
 		return err
@@ -63,67 +156,158 @@ func Unpack(v release.VerifiedFile, dest string, opts UnpackOptions) error {
 	}
 	defer unix.Close(base)
 	u := &unpacker{base: base, chown: opts.Chown, dirs: map[string]*tar.Header{}}
-	tr := tar.NewReader(xr)
-	first := true
-	for {
-		hdr, err := tr.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
+	for _, l := range manifest.Layers {
+		if name, err = blobName(l.Digest); err != nil {
 			return err
 		}
-		if first {
-			first = false
-			if hdr.Name != "metadata.json" {
-				return fmt.Errorf("%w: the first member is %q, not metadata.json", ErrUnsafe, hdr.Name)
-			}
-			raw, err := io.ReadAll(io.LimitReader(tr, maxMeta))
-			if err != nil {
+		b, ok := blobs[name]
+		if !ok {
+			return fmt.Errorf("the image has no layer %s", l.Digest)
+		}
+		var r io.Reader = bufio.NewReaderSize(io.NewSectionReader(f, b.off, b.size), 1<<20)
+		switch {
+		case strings.HasSuffix(l.MediaType, "+gzip") || strings.HasSuffix(l.MediaType, ".gzip"):
+			if r, err = gzip.NewReader(r); err != nil {
 				return err
 			}
-			if opts.Metadata != nil {
-				if err := opts.Metadata(raw); err != nil {
-					return err
-				}
-			}
-			continue
+		case strings.HasSuffix(l.MediaType, ".tar"):
+		default:
+			return fmt.Errorf("unsupported layer type %q", l.MediaType)
 		}
-		rel, ok, err := rootfsPath(hdr.Name)
-		if err != nil {
+		if err := u.layer(tar.NewReader(r)); err != nil {
 			return err
 		}
-		if !ok {
-			continue // not under rootfs/
-		}
-		if err := u.entry(hdr, rel, tr); err != nil {
-			return fmt.Errorf("%s: %w", hdr.Name, err)
-		}
-	}
-	if first {
-		return errors.New("empty image")
 	}
 	return u.finishDirs()
 }
 
-// rootfsPath maps a tar name to a clean path relative to rootfs/ ("" for rootfs itself); ok is false for names outside rootfs/.
-func rootfsPath(name string) (rel string, ok bool, err error) {
+// layer applies one layer's entries on top of what is already in the destination.
+func (u *unpacker) layer(tr *tar.Reader) error {
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		rel, err := layerPath(hdr.Name)
+		if err != nil {
+			return err
+		}
+		dir, base := path.Split(rel)
+		dir = strings.TrimSuffix(dir, "/")
+		switch {
+		case base == ".wh..wh..opq": // the directory keeps nothing from the layers below
+			err = u.clearDir(dir)
+		case strings.HasPrefix(base, ".wh."):
+			err = u.remove(path.Join(dir, strings.TrimPrefix(base, ".wh.")))
+		default:
+			err = u.entry(hdr, rel, tr)
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", hdr.Name, err)
+		}
+	}
+}
+
+// layerPath cleans a layer's entry name into a path relative to the root ("" for the root itself).
+func layerPath(name string) (string, error) {
 	if strings.HasPrefix(name, "/") {
-		return "", false, fmt.Errorf("%w: absolute path %q", ErrUnsafe, name)
+		return "", fmt.Errorf("%w: absolute path %q", ErrUnsafe, name)
 	}
 	for _, part := range strings.Split(name, "/") {
 		if part == ".." {
-			return "", false, fmt.Errorf("%w: %q contains ..", ErrUnsafe, name)
+			return "", fmt.Errorf("%w: %q contains ..", ErrUnsafe, name)
 		}
 	}
-	clean := path.Clean(name)
-	switch {
-	case clean == "rootfs":
-		return "", true, nil
-	case strings.HasPrefix(clean, "rootfs/"):
-		return strings.TrimPrefix(clean, "rootfs/"), true, nil
+	if clean := path.Clean(name); clean != "." {
+		return clean, nil
 	}
-	return "", false, nil
+	return "", nil
+}
+
+// forget drops the pending directory attributes of rel and everything below it.
+func (u *unpacker) forget(rel string) {
+	for k := range u.dirs {
+		if k == rel || strings.HasPrefix(k, rel+"/") {
+			delete(u.dirs, k)
+		}
+	}
+}
+
+// remove deletes rel (and what is below it) if it exists.
+func (u *unpacker) remove(rel string) error {
+	pfd, name, err := u.parentOf(rel)
+	if err == unix.ENOENT {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer unix.Close(pfd)
+	u.forget(rel)
+	return removeAt(pfd, name)
+}
+
+// clearDir deletes everything inside rel but keeps rel.
+func (u *unpacker) clearDir(rel string) error {
+	fd, err := unix.Openat2(u.base, orDot(rel), &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: resolveFlags})
+	if err == unix.ENOENT {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	d := os.NewFile(uintptr(fd), rel)
+	defer d.Close()
+	names, err := d.Readdirnames(-1)
+	if err != nil {
+		return err
+	}
+	for _, n := range names {
+		u.forget(path.Join(rel, n))
+		if err := removeAt(fd, n); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func orDot(rel string) string {
+	if rel == "" {
+		return "."
+	}
+	return rel
+}
+
+// removeAt unlinks name under pfd without following symlinks, emptying a directory first.
+func removeAt(pfd int, name string) error {
+	err := unix.Unlinkat(pfd, name, 0)
+	if err == nil || err == unix.ENOENT {
+		return nil
+	}
+	if err != unix.EISDIR && err != unix.EPERM {
+		return err
+	}
+	fd, err := unix.Openat(pfd, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	d := os.NewFile(uintptr(fd), name)
+	names, err := d.Readdirnames(-1)
+	if err == nil {
+		for _, n := range names {
+			if err = removeAt(fd, n); err != nil {
+				break
+			}
+		}
+	}
+	d.Close()
+	if err != nil {
+		return err
+	}
+	return unix.Unlinkat(pfd, name, unix.AT_REMOVEDIR)
 }
 
 type unpacker struct {
@@ -179,7 +363,7 @@ func (u *unpacker) parentOf(rel string) (int, string, error) {
 }
 
 func (u *unpacker) entry(h *tar.Header, rel string, r io.Reader) error {
-	if rel == "" { // rootfs/ itself: its attributes apply to the destination
+	if rel == "" { // the root itself: its attributes apply to the destination
 		if h.Typeflag == tar.TypeDir {
 			u.dirs[""] = h
 		}
@@ -192,13 +376,19 @@ func (u *unpacker) entry(h *tar.Header, rel string, r io.Reader) error {
 		}
 		defer unix.Close(pfd)
 		if err := unix.Mkdirat(pfd, name, 0o700); err == unix.EEXIST {
-			// an earlier entry made this a symlink or file: chmod in finishDirs would follow the link out of the tree
+			// an earlier entry or layer made this a symlink or file: replace it, never chmod through it
 			var st unix.Stat_t
 			if err := unix.Fstatat(pfd, name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 				return err
 			}
 			if st.Mode&unix.S_IFMT != unix.S_IFDIR {
-				return fmt.Errorf("%w: directory over a non-directory", ErrUnsafe)
+				u.forget(rel)
+				if err := removeAt(pfd, name); err != nil {
+					return err
+				}
+				if err := unix.Mkdirat(pfd, name, 0o700); err != nil {
+					return err
+				}
 			}
 		} else if err != nil {
 			return err
@@ -211,6 +401,12 @@ func (u *unpacker) entry(h *tar.Header, rel string, r io.Reader) error {
 		return err
 	}
 	defer unix.Close(pfd)
+	if h.Typeflag != tar.TypeChar && h.Typeflag != tar.TypeBlock && h.Typeflag != tar.TypeFifo { // a later layer or entry replaces what is there
+		u.forget(rel)
+		if err := removeAt(pfd, name); err != nil {
+			return err
+		}
+	}
 	switch h.Typeflag {
 	case tar.TypeReg:
 		fd, err := unix.Openat(pfd, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
@@ -231,8 +427,8 @@ func (u *unpacker) entry(h *tar.Header, rel string, r io.Reader) error {
 			return err
 		}
 	case tar.TypeLink:
-		trel, ok, err := rootfsPath(h.Linkname)
-		if err != nil || !ok || trel == "" {
+		trel, err := layerPath(h.Linkname)
+		if err != nil || trel == "" {
 			return fmt.Errorf("%w: hard link to %q", ErrUnsafe, h.Linkname)
 		}
 		tfd, tname, err := u.parentOf(trel)

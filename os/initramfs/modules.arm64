@@ -1,0 +1,1 @@
+# arm64: linux-rpi builds mmc, ext4, vfat, nls_cp437/nls_ascii (the FAT defaults) and usb-storage in (checked in /boot/config-rpi, Alpine 3.25)

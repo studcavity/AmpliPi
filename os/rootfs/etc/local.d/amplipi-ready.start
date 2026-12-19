@@ -1,0 +1,4 @@
+#!/bin/sh
+# `local` starts last in the default runlevel: a marker for the boot tests and for people watching the console
+# (OpenRC discards a local.d script's stdout, and the kernel log level of `quiet` hides /dev/kmsg lines).
+echo "amplipi: default runlevel reached" > /dev/console

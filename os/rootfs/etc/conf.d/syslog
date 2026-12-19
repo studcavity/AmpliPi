@@ -1,0 +1,2 @@
+# in-memory ring buffer only (readable with logread), never a log file
+SYSLOGD_OPTS="-C512"

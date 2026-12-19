@@ -1,0 +1,192 @@
+#!/usr/bin/env bash
+# Boot an x86_64 host image in QEMU with OVMF (UEFI) and check that it reaches the default runlevel.
+#   os/tests/qemu-boot IMAGE [--timeout SEC] [--with-data] [--log FILE]
+# Plain mode boots the image twice on the same 8 GiB disk. The first boot must partition it (state FRESH: partitions 3 and 4 created,
+# partition 4 formatted) and mount the data partition (data: OK); the second must change nothing (state DONE, data: OK again). Then the
+# disk is inspected from outside: partition 3 has no signature, partition 4 is ext4 amplipi-data, partitions 1 and 2 are byte-for-byte as
+# built. Each boot must reach OpenRC's default runlevel and start lxcfs. --with-data instead gives the disk partitions 3 and 4 up front
+# (partition 4 holding a throwaway ssh key and password hash), boots once (state DONE), logs in over ssh (host port forwarded to dropbear)
+# and checks mounts, the read-only root, partition write counters and lxc-checkconfig. --refused changes the label of partition 1, so
+# the initramfs must refuse the layout: the disk stays byte-for-byte as it was, boot-status is PARTITION_REFUSED and the host still boots.
+# Exit codes: 0 pass, 1 fail, 77 skipped (QEMU, OVMF or a tool is missing).
+set -euo pipefail
+
+image=""; timeout=180; with_data=false; refused=false; log=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --timeout) timeout="${2:?}"; shift ;;
+    --with-data) with_data=true ;;
+    --refused) refused=true ;;
+    --log) log="${2:?}"; shift ;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+    -*) echo "unknown option: $1" >&2; exit 2 ;;
+    *) image="$1" ;;
+  esac
+  shift
+done
+[ -f "$image" ] || { echo "usage: qemu-boot IMAGE [--timeout SEC] [--with-data|--refused] [--log FILE]" >&2; exit 2; }
+
+skip() { echo "SKIP: $*"; exit 77; }
+fail() { echo "FAIL: $*"; [ -z "$log" ] || echo "(serial log: $log)"; exit 1; }
+command -v qemu-system-x86_64 >/dev/null || skip "qemu-system-x86_64 is not installed"
+code=""; vars=""
+for d in /usr/share/OVMF /usr/share/edk2/ovmf /usr/share/edk2/x64; do
+  for c in "$d/OVMF_CODE_4M.fd" "$d/OVMF_CODE.fd"; do [ -f "$c" ] && code="$c" && vars="${c/CODE/VARS}"; done
+done
+[ -n "$code" ] && [ -f "$vars" ] || skip "OVMF firmware is not installed (apt install ovmf)"
+if [ "$refused" = true ]; then for t in mlabel sha256sum; do command -v "$t" >/dev/null || skip "$t is needed for --refused"; done; fi
+if [ "$with_data" = true ]; then
+  for t in ssh ssh-keygen openssl sfdisk mkfs.ext4; do command -v "$t" >/dev/null || skip "$t is needed for --with-data"; done
+fi
+
+tmp="$(mktemp -d)"
+[ -n "$log" ] || log="$tmp/serial.log"
+qpid=""; : > "$log"
+cleanup() { [ -z "$qpid" ] || kill "$qpid" 2>/dev/null || true; rm -rf "$tmp"; }
+trap cleanup EXIT
+
+cp "$image" "$tmp/disk.img"
+truncate -s 8G "$tmp/disk.img"  # room for the partitions 3 and 4
+cp "$vars" "$tmp/vars.fd"
+port="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+
+if [ "$with_data" = true ]; then
+  ssh-keygen -q -t ed25519 -N '' -f "$tmp/key"
+  mkdir -p "$tmp/data/host/ssh" "$tmp/data/updater"
+  cp "$tmp/key.pub" "$tmp/data/host/ssh/pi_authorized_keys"
+  openssl passwd -6 amplipi-test > "$tmp/data/updater/pi.hash"
+  # the same features step 06 gives the real data partition (the initramfs mounts it with prjquota)
+  mkfs.ext4 -q -L amplipi-data -O quota,project -E quotatype=prjquota -d "$tmp/data" "$tmp/data.ext4" 256M
+  # partitions 1 and 2 stay as built; 3 (slot B, empty) and 4 (the data, the rest of the disk) are what partition.sh would create, so
+  # the table is rewritten with them (and its backup moves to the end of the 8 GiB disk)
+  { sfdisk -d "$tmp/disk.img" | grep -v -e '^device:' -e '^last-lba:'
+    echo "$tmp/disk.img3 : start=1574912, size=1048576, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=\"amplipi-slot-b\""
+    echo "$tmp/disk.img4 : start=2623488, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=\"amplipi-data\""
+  } | sfdisk --quiet "$tmp/disk.img"
+  dd if="$tmp/data.ext4" of="$tmp/disk.img" bs=512 seek=2623488 conv=notrunc status=none
+fi
+
+accel=tcg; [ -w /dev/kvm ] && accel=kvm
+plain() { tr -d '\033' < "$log" | tr -d '\r'; }
+boot() { # boot the disk, wait for the default runlevel (the serial log is truncated first)
+  : > "$log"
+  qemu-system-x86_64 -machine q35 -m 1024 -smp 2 -accel "$accel" -display none -serial "file:$log" \
+    -drive if=pflash,format=raw,readonly=on,file="$code" -drive if=pflash,format=raw,file="$tmp/vars.fd" \
+    -drive file="$tmp/disk.img",format=raw,if=virtio \
+    -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:$port-:2222" -device virtio-net-pci,netdev=n0 &
+  qpid=$!
+  echo "qemu $accel, ssh forwarded to 127.0.0.1:$port, serial log $log"
+  deadline=$((SECONDS + timeout))
+  until plain | grep -q 'amplipi: default runlevel reached'; do
+    kill -0 "$qpid" 2>/dev/null || fail "QEMU exited early"
+    [ $SECONDS -lt $deadline ] || fail "the default runlevel was not reached within ${timeout} s"
+    sleep 2
+  done
+  echo "default runlevel reached after $((SECONDS - deadline + timeout)) s"
+  plain | grep -q 'Starting lxcfs .*\[ ok \]' || fail "lxcfs did not start"
+  plain | grep -q 'amplipi-init: slot a' || fail "no initramfs log lines"
+  plain | grep -E 'amplipi-init|amplipi-partition|Starting (lxcfs|dropbear|networking)|udhcpc: lease' | sed 's/^/  /'
+}
+stop_qemu() { kill "$qpid" 2>/dev/null || true; wait "$qpid" 2>/dev/null || true; qpid=""; }
+
+if [ "$refused" = true ]; then
+  MTOOLS_SKIP_CHECK=1 mlabel -i "$tmp/disk.img@@1M" ::OTHER
+  want=$(sha256sum < "$tmp/disk.img")
+  boot
+  plain | grep -q 'amplipi-partition: state UNKNOWN' || fail "expected the initramfs to refuse a disk whose partition 1 has another label"
+  plain | grep -q 'amplipi-init: data: PARTITION_REFUSED' || fail "expected boot-status PARTITION_REFUSED"
+  stop_qemu
+  [ "$(sha256sum < "$tmp/disk.img")" = "$want" ] || fail "the refused disk was written to"
+  echo "the unknown layout was refused, the host booted without data and the disk is unchanged"
+  echo "PASS"
+  exit 0
+fi
+if [ "$with_data" = true ]; then
+  boot
+  plain | grep -q 'amplipi-partition: state DONE' || fail "partitions 3 and 4 exist, so the initramfs must find the disk DONE"
+  plain | grep -q 'amplipi-init: data: OK' || fail "the data partition was not mounted"
+else
+  # the partitions of the image as built (1 and 2) must survive both boots unchanged, as must the empty slot B (3) after the first
+  want12=$(dd if="$tmp/disk.img" bs=1M skip=1 count=768 status=none | sha256sum)
+  boot
+  plain | grep -q 'amplipi-partition: state FRESH' || fail "first boot: expected the initramfs to find a fresh disk"
+  plain | grep -q 'amplipi-init: data: OK' || fail "first boot: the data partition was not created and mounted"
+  stop_qemu
+  p3=$(dd if="$tmp/disk.img" bs=1M skip=769 count=512 status=none | sha256sum)
+  boot
+  plain | grep -q 'amplipi-partition: state DONE' || fail "second boot: expected state DONE (no re-partitioning)"
+  ! plain | grep -q 'amplipi-partition: step' || fail "second boot: partitioning ran again"
+  plain | grep -q 'amplipi-init: data: OK' || fail "second boot: the data partition was not mounted"
+  stop_qemu
+  # inspect the disk from outside
+  table="$(sfdisk -d "$tmp/disk.img")"
+  [ "$(grep -c ' : start=' <<< "$table")" = 4 ] || fail "the disk does not have four partitions"
+  grep -q 'img3 : start= *1574912, size= *1048576, type=0FC63DAF' <<< "$table" || fail "partition 3 is not 512 MiB after partition 2"
+  [ -z "$(blkid -p -O $((1574912 * 512)) -S $((1048576 * 512)) "$tmp/disk.img" 2>/dev/null || true)" ] || fail "partition 3 has a signature (it must stay unformatted)"
+  blkid -p -O $((2623488 * 512)) "$tmp/disk.img" | grep -q 'LABEL="amplipi-data" .*TYPE="ext4"' || fail "partition 4 is not ext4 amplipi-data"
+  [ "$(dd if="$tmp/disk.img" bs=1M skip=1 count=768 status=none | sha256sum)" = "$want12" ] || fail "partition 1 or 2 changed"
+  [ "$(dd if="$tmp/disk.img" bs=1M skip=769 count=512 status=none | sha256sum)" = "$p3" ] || fail "partition 3 changed on the second boot"
+  echo "first boot partitioned the disk and mounted the data, second boot changed nothing; p3 unformatted, p4 ext4 amplipi-data, p1/p2 unchanged"
+  echo "PASS"
+  exit 0
+fi
+if [ "$with_data" = true ]; then
+  ssh_opts=(-p "$port" -i "$tmp/key" -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10)
+  host() { ssh "${ssh_opts[@]}" pi@127.0.0.1 "$@"; }
+  until host true 2>/dev/null; do
+    kill -0 "$qpid" 2>/dev/null || fail "QEMU exited early"
+    [ $SECONDS -lt $((deadline + 120)) ] || fail "ssh to the host (pi, key from the data partition) did not work"
+    sleep 3
+  done
+  echo "ssh as pi works (key persisted on the data partition)"
+  report="$(host sh -s <<'REMOTE'
+PATH=$PATH:/sbin:/usr/sbin
+echo "boot-status $(cat /run/amplipi/boot-status) slot $(cat /run/amplipi/slot) committed $(cat /run/amplipi/committed) trial $(cat /run/amplipi/trial)"
+echo "== mounts"; cat /proc/mounts
+echo "== writes to partition 1 and 2 (completed write I/Os)"
+for p in vda1 vda2; do echo "$p $(awk '{print $5}' /sys/class/block/$p/stat)"; done
+sleep 20
+for p in vda1 vda2; do echo "$p-later $(awk '{print $5}' /sys/class/block/$p/stat)"; done
+echo "== network"; ip -br addr show br0; ls /sys/class/net/br0/brif
+echo "== udev"; udevadm test --action=add /sys/class/net/lo 2>&1 | grep -i -e 85-amplipi || echo "rule file not read"
+echo "== lxc-checkconfig"; lxc-checkconfig 2>&1 | sed 's/\x1b\[[0-9;]*m//g'
+REMOTE
+)"
+  echo "$report" | sed -n '1p'
+  echo "$report" | grep -q 'boot-status OK slot a committed a trial 0' || fail "unexpected boot status"
+  mounts="$(echo "$report" | sed -n '/^== mounts/,/^== writes/p')"
+  # disk-backed mounts: the squashfs (ro), the data partition and only the listed binds of it
+  echo "$mounts" | grep '^/dev/vd' | sed 's/^/  /'
+  echo "$mounts" | grep -q '^/dev/vda2 /run/lower squashfs ro' || fail "root is not the read-only squashfs on /run/lower"
+  echo "$mounts" | grep -q '^overlay / overlay ' || fail "root is not an overlay"
+  echo "$mounts" | grep -q '^/dev/vda4 /run/data ext4 rw' || fail "data partition is not mounted rw on /run/data"
+  [ -z "$(echo "$mounts" | grep -E '^/dev/vda[12] ' | grep -v ' /run/lower ')" ] || fail "partition 1 or 2 is mounted"
+  extra="$(echo "$mounts" | grep '^/dev/vda4 ' | grep -v -E ' (/run/data|/etc/dropbear|/home/pi/.ssh/authorized_keys|/etc/machine-id|/var/lib/amplipi-updater) ' || true)"
+  [ -z "$extra" ] || fail "unexpected writable mounts of the data partition: $extra"
+  echo "$mounts" | grep -q '^tmpfs /run/upper tmpfs .*size=65536k' || fail "the overlay upper layer is not a 64 MiB tmpfs"
+  for p in vda1 vda2; do
+    a="$(echo "$report" | sed -n "s/^$p //p")"; b="$(echo "$report" | sed -n "s/^$p-later //p")"
+    [ "$a" = 0 ] && [ "$b" = 0 ] || fail "$p was written ($a, then $b write I/Os)"
+  done
+  echo "partitions 1 and 2: no writes after boot"
+  echo "$report" | sed -n '/^== network/,/^== udev/p' | sed -n 2p | grep -q -E '^br0 +UP +[0-9.]+/[0-9]+' || fail "br0 has no address"
+  [ -n "$(echo "$report" | sed -n '/^== network/,/^== udev/p' | sed '1,2d;$d')" ] || fail "br0 has no port"
+  echo "br0 is up with an address and a port"
+  udev="$(echo "$report" | sed -n '/^== udev/,/^== lxc/p')"
+  echo "$udev" | grep -q '85-amplipi-usb-audio.rules' || fail "eudev did not read 85-amplipi-usb-audio.rules"
+  ! echo "$udev" | grep -i -q -e invalid -e unknown -e ignoring || fail "eudev reported a problem with the rule file: $udev"
+  echo "eudev reads the USB audio rule unchanged"
+  # the password hash from the data partition (amplipi-users) must let pi log in with a password
+  printf '#!/bin/sh\necho amplipi-test\n' > "$tmp/askpass"; chmod +x "$tmp/askpass"
+  SSH_ASKPASS="$tmp/askpass" SSH_ASKPASS_REQUIRE=force ssh "${ssh_opts[@]/BatchMode=yes/BatchMode=no}" -o PreferredAuthentications=password -o PubkeyAuthentication=no \
+    -o NumberOfPasswordPrompts=1 pi@127.0.0.1 true || fail "pi cannot log in with the password from the data partition"
+  echo "pi logs in with the password hash from the data partition"
+  # lxc-checkconfig must report nothing missing except what a bridged, cgroup v2, no-NAT, no-CRIU host does not need:
+  # cgroup v1 controllers, iptables MASQUERADE (LXC's own NAT bridge) and PACKET_DIAG/NETLINK_DIAG (CRIU)
+  checks="$(echo "$report" | sed -n '/^== lxc-checkconfig/,$p')"
+  bad="$(echo "$checks" | grep -i -e 'missing' -e 'not installed' -e 'not found' | grep -v -e 'Cgroup v1' -e 'IP_NF_TARGET_MASQUERADE' -e 'IP6_NF_TARGET_MASQUERADE' -e 'PACKET_DIAG' -e 'NETLINK_DIAG' || true)"
+  [ -z "$bad" ] || fail "lxc-checkconfig reports: $bad"
+  echo "lxc-checkconfig (nothing missing that LXC needs here):"
+  echo "$checks" | grep -v -e '^lsmod' -e '^==' | grep -v '^ *$' | sed 's/^/  /'
+fi
+echo "PASS"

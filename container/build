@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build an AmpliPi container image: mmdebstrap a pinned Debian base, set it up inside an LXC build container
-# (container/setup), smoke-test it under LXC, and pack rootfs/ + metadata.json into a tarball.
+# Build an AmpliPi container image: start from debian:bookworm-slim (buildah), set it up inside an LXC build container
+# (container/setup), smoke-test it under LXC, and bake the result into an OCI image archive.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -9,31 +9,27 @@ marker=.amplipi-container-build
 
 usage() {
   cat <<USAGE
-Usage: sudo container/build [--arch amd64|arm64] [--debug] [--with-lms] [--snapshot TIMESTAMP]
-                            [--mirror URL] [--source DIR] [--out DIR] [--keep] [--shift-ids]
+Usage: sudo container/build [--arch amd64|arm64] [--debug] [--with-lms] [--source DIR]
+                            [--out DIR] [--keep] [--shift-ids]
 
-Builds amplipi-<version>-<arch>[-debug].tar.xz (+ .sha256) in --out (default ./build/container).
+Builds amplipi-<version>-<arch>[-debug].oci.tar (+ .sha256) (image amplipi[-debug]:<version>), in --out (default ./build/container).
   --arch        must match this machine (no emulation); default: this machine's architecture
   --debug       keep everything and add requirements-dev.txt
   --with-lms    also install Lyrion Music Server (published images leave it out)
-  --snapshot    snapshot.debian.org timestamp for the base (default: container/BASE_SNAPSHOT)
-  --mirror      use this Debian mirror instead (fast local builds; recorded as base_snapshot "unpinned")
   --source      AmpliPi tree to install (default: this repository)
   --out         output directory; it must be empty, new, or a previous --out of this script
   --keep        keep the work directory (also on failure)
   --shift-ids   shift file owners by hand instead of idmapped mounts (for hosts that cannot idmap)
-Needs root, lxc >= 5.0, mmdebstrap, debian-archive-keyring, xz, and root:100000:65536 in /etc/subuid and /etc/subgid.
+Needs root, lxc >= 5.0, buildah, and root:100000:65536 in /etc/subuid and /etc/subgid.
 USAGE
 }
 
-arch=""; variant=production; lms=false; snapshot=""; mirror=""; source_dir="$repo"; out=./build/container; keep=false; shift_ids=false
+arch=""; variant=production; lms=false; source_dir="$repo"; out=./build/container; keep=false; shift_ids=false
 while [ $# -gt 0 ]; do
   case "$1" in
     --arch) arch="${2:?--arch needs a value}"; shift ;;
     --debug) variant=debug ;;
     --with-lms) lms=true ;;
-    --snapshot) snapshot="${2:?--snapshot needs a value}"; shift ;;
-    --mirror) mirror="${2:?--mirror needs a value}"; shift ;;
     --source) source_dir="${2:?--source needs a value}"; shift ;;
     --out) out="${2:?--out needs a value}"; shift ;;
     --keep) keep=true ;;
@@ -59,10 +55,6 @@ case "$arch" in amd64|arm64) ;; *) die "unsupported architecture '$arch' (use am
 version="$(sed -n 's/^version *= *"\([0-9][0-9.]*\)".*/\1/p' "$source_dir/pyproject.toml" | head -1)"
 [ -n "$version" ] || die "cannot read the version from $source_dir/pyproject.toml"
 min_os_version="$(tr -d '[:space:]' < "$here/MIN_OS_VERSION")"
-if [ -n "$mirror" ]; then base_snapshot=unpinned; else
-  base_snapshot="${snapshot:-$(tr -d '[:space:]' < "$here/BASE_SNAPSHOT")}"
-  [[ "$base_snapshot" =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || die "bad snapshot timestamp '$base_snapshot' (want YYYYMMDDTHHMMSSZ)"
-fi
 
 [ "$(id -u)" = 0 ] || die "must run as root (sudo container/build ...)"
 
@@ -70,10 +62,9 @@ fi
 # start unprivileged LXC containers. Never used for published images.
 privileged="${CONTAINER_BUILD_PRIVILEGED:-0}"
 
-for tool in lxc-start lxc-attach lxc-stop lxc-wait mmdebstrap xz tar python3 curl; do
-  command -v "$tool" >/dev/null || die "missing '$tool' (apt install lxc mmdebstrap debian-archive-keyring xz-utils)"
+for tool in lxc-start lxc-attach lxc-stop lxc-wait buildah tar python3 curl; do
+  command -v "$tool" >/dev/null || die "missing '$tool' (apt install lxc buildah)"
 done
-[ -f /usr/share/keyrings/debian-archive-keyring.gpg ] || die "missing debian-archive-keyring"
 lxc_version="$(lxc-start --version)"
 [ "${lxc_version%%.*}" -ge 5 ] || die "lxc $lxc_version is too old, need 5.0 or newer"
 if [ "$privileged" != 1 ]; then
@@ -89,6 +80,7 @@ out="$(cd "$out" && pwd)"
 if [ ! -e "$out/$marker" ] && [ -n "$(ls -A "$out")" ]; then die "--out $out is not empty and not a previous build directory"; fi
 touch "$out/$marker"
 
+base_image=docker.io/library/debian:bookworm-slim
 name="amplipi-$version-$arch"
 [ "$variant" = debug ] && name="$name-debug"
 work="$(mktemp -d "$out/work.XXXXXX")"
@@ -96,6 +88,7 @@ lxcpath="$work/lxc"
 
 cleanup() {
   local status=$?
+  for c in ${base_ctr:-} ${img_ctr:-}; do buildah rm "$c" >/dev/null 2>&1 || true; done
   for c in build smoke; do lxc-stop -P "$lxcpath" -n "$c" -k >/dev/null 2>&1 || true; done
   if [ "$keep" = true ]; then say "kept $work"; else rm -rf --one-file-system "$work"; fi
   [ $status -eq 0 ] || echo "container/build: failed (see above)" >&2
@@ -124,18 +117,13 @@ in_container() { local c=$1; shift; lxc-attach -P "$lxcpath" -n "$c" --clear-env
 start_container() { lxc-start -P "$lxcpath" -n "$1" -d && lxc-wait -P "$lxcpath" -n "$1" -s RUNNING -t 60; }
 shift_owners() { if [ "$privileged" != 1 ] && [ "$shift_ids" = true ]; then "$here/shift-ids" "$1" "$work/rootfs" 100000; fi; }
 
-say "1/4 base: mmdebstrap bookworm ($base_snapshot)"
-if [ -n "$mirror" ]; then
-  mirror_security="${mirror%/debian}/debian-security"
-  sources="deb $mirror bookworm main"$'\n'"deb $mirror bookworm-updates main"$'\n'"deb $mirror_security bookworm-security main"
-else
-  s="https://snapshot.debian.org/archive"
-  sources="deb $s/debian/$base_snapshot/ bookworm main"$'\n'"deb $s/debian/$base_snapshot/ bookworm-updates main"$'\n'"deb $s/debian-security/$base_snapshot/ bookworm-security main"
-fi
-mmdebstrap --variant=minbase --arch="$arch" --keyring=/usr/share/keyrings/debian-archive-keyring.gpg \
-  --aptopt='Acquire::Check-Valid-Until "false"' \
-  --include=systemd-sysv,systemd-resolved,dbus,ca-certificates,python3 \
-  bookworm "$work/rootfs" - <<< "$sources"
+say "1/4 base: $base_image"
+base_ctr="$(buildah from --pull=always --arch "$arch" "$base_image")"
+buildah run "$base_ctr" -- sh -c 'export DEBIAN_FRONTEND=noninteractive; apt-get update && apt-get -y --no-install-recommends dist-upgrade &&
+  apt-get -y --no-install-recommends install systemd-sysv systemd-resolved dbus ca-certificates python3 && apt-get clean && rm -rf /var/lib/apt/lists/*'
+base_digest="$(buildah inspect --format '{{.FromImageDigest}}' "$base_ctr")"
+mkdir "$work/rootfs"
+tar --numeric-owner --xattrs --xattrs-include='*' -C "$(buildah mount "$base_ctr")" -cf - . | tar --numeric-owner --xattrs --xattrs-include='*' -C "$work/rootfs" -xpf -
 rm -f "$work/rootfs/etc/resolv.conf"  # a dangling systemd-resolved symlink
 cat /etc/resolv.conf > "$work/rootfs/etc/resolv.conf"  # the build container shares this machine's network
 
@@ -180,19 +168,14 @@ rm -f "$rootfs"/var/lib/redis/dump.rdb
 
 say "4/4 pack"
 shift_owners unshift
-cat > "$work/metadata.json" <<JSON
-{
-  "os": "amplipi",
-  "version": "$version",
-  "architecture": "$arch",
-  "variant": "$variant",
-  "base_snapshot": "$base_snapshot",
-  "min_os_version": "$min_os_version",
-  "lms": $lms,
-  "description": "AmpliPi $version ($variant, $arch)"
-}
-JSON
-tar --numeric-owner --xattrs --xattrs-include='*' -C "$work" -cf - metadata.json rootfs | XZ_OPT=-T0 xz -c > "$out/$name.tar.xz"
-(cd "$out" && sha256sum "$name.tar.xz" > "$name.tar.xz.sha256")
+img_ctr="$(buildah from scratch)"
+tar --numeric-owner --xattrs --xattrs-include='*' -C "$work/rootfs" -cf - . | tar --numeric-owner --xattrs --xattrs-include='*' -C "$(buildah mount "$img_ctr")" -xpf -
+buildah config --entrypoint '["/sbin/init"]' --stop-signal SIGRTMIN+3 --arch "$arch" \
+  --label os=amplipi --label version="$version" --label variant="$variant" --label base_image="$base_image@$base_digest" \
+  --label min_os_version="$min_os_version" --label lms="$lms" --label description="AmpliPi $version ($variant, $arch)" "$img_ctr"
+tag="amplipi"; [ "$variant" = debug ] && tag="amplipi-debug"
+buildah commit --format oci "$img_ctr" "localhost/$tag:$version" >/dev/null
+buildah push "localhost/$tag:$version" "oci-archive:$out/$name.oci.tar:localhost/$tag:$version"
+(cd "$out" && sha256sum "$name.oci.tar" > "$name.oci.tar.sha256")
 
-say "done: $out/$name.tar.xz ($(du -h "$out/$name.tar.xz" | cut -f1) compressed, $(du -sh --one-file-system "$work/rootfs" | cut -f1) unpacked)"
+say "done: $out/$name.oci.tar ($(du -h "$out/$name.oci.tar" | cut -f1) compressed, $(du -sh --one-file-system "$work/rootfs" | cut -f1) unpacked)"

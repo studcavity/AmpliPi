@@ -26,5 +26,5 @@ jobs:
         sudo CONTAINER_BUILD_PRIVILEGED=1 container/build --out /tmp/image
     - name: Start the image
       run: |
-        pip install pytest
-        sudo AMPLIPI_TEST_IMAGE="$(ls /tmp/image/*.oci.tar)" "$(which python)" -m pytest tests/test_container_image.py -v -rs
+        python3 -m venv /tmp/venv && /tmp/venv/bin/pip install pytest
+        sudo AMPLIPI_TEST_IMAGE="$(ls /tmp/image/*.oci.tar)" /tmp/venv/bin/python -m pytest tests/test_container_image.py -v -rs

@@ -630,7 +630,7 @@ def main():
     if not a.keep and not a.work:
       shutil.rmtree(work, ignore_errors=True)
     else:
-      print(f'(work dir kept: {work})')
+      print(f'(work dir kept: {work})', file=sys.stderr)
 
 
 if __name__ == '__main__':

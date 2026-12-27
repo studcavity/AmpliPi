@@ -6,7 +6,7 @@ host (step 05 of [the OS and container plan](../okf/operations/os-and-container-
 
 * Outputs in `--out` (default `./build/os/<arch>`): `slot/` and `amplipi-os-<version>-<arch>-slot.tar` (the slot's `boot/`, `rootfs.squashfs`,
   `VERSION`, `MANIFEST.sha256`), `amplipi-os-<version>-<arch>.img` (+ `.zst`; partitions 1 and 2 only, the initramfs adds 3 and 4 on the first boot, MBR on arm64, GPT on x86_64) and `SHA256SUMS`.
-* Native only: `--arch` must match the build machine. Needs root, `lxc` >= 5.0, `curl`, `gpg`, and `root:100000:65536` in `/etc/subuid` and
+* Native only: `--arch` must match the build machine. Needs root, `go` (compiles `os/updater` into `/usr/sbin/amplipi-updater`; it must be on root's PATH), `lxc` >= 5.0, `curl`, `gpg`, and `root:100000:65536` in `/etc/subuid` and
   `/etc/subgid`. Nothing else: the root filesystem and the image are assembled as root in a throwaway LXC container made from Alpine's
   minirootfs (checked against its SHA-256 and the signature in `keys/alpine/`), with the same unprivileged and idmapped settings as
   `container/build`, so every file keeps its real owner. No loop devices, no container daemon, no Incus.

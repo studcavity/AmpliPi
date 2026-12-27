@@ -33,6 +33,7 @@ cp -a "$src/os/rootfs/." "$rootfs/"
 cp "$src/config/modules.conf" "$rootfs/etc/modules"
 # bridge and veth: br0 and the container's network; configs: /proc/config.gz on linux-lts (built in on linux-rpi), which lxc-checkconfig reads
 { echo bridge; echo veth; if [ "$arch" = arm64 ]; then echo raspberrypi-gpiomem; else echo configs; fi; } >> "$rootfs/etc/modules"
+install -D -m 755 /work/amplipi-updater "$rootfs/usr/sbin/amplipi-updater"
 install -D -m 644 "$src/config/sound.conf" "$rootfs/etc/modprobe.d/sound.conf"
 install -D -m 644 "$src/config/85-amplipi-usb-audio.rules" "$rootfs/etc/udev/rules.d/85-amplipi-usb-audio.rules"
 # cgroup v2 only: step 07's LXC configuration uses v2 device rules
@@ -50,7 +51,7 @@ enable() { # runlevel services...
 rm -f "$rootfs"/etc/runlevels/*/*
 enable sysinit devfs dmesg udev udev-trigger hwdrivers modules
 enable boot localmount hostname sysctl bootmisc syslog cgroups seedrng amplipi-clock
-enable default networking amplipi-bridge chronyd amplipi-users dropbear lxcfs local
+enable default networking amplipi-bridge chronyd amplipi-users dropbear lxcfs amplipi-updater local
 enable shutdown killprocs
 
 # the pi user: appended (not a shipped passwd file) so the users the packages created keep their ids; locked until the updater sets a hash

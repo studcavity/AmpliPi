@@ -115,6 +115,9 @@ cat /etc/resolv.conf > "$work/builder/etc/resolv.conf"  # the builder shares thi
 mkdir -p "$work/src/os" "$work/out" "$work/extra-keys"
 tar -C "$repo" --owner=0 --group=0 --numeric-owner -cf - os config | tar -C "$work/src" -xf -
 rm -rf "$work/src/os/updater"
+command -v go >/dev/null || die "go is needed to compile the updater (go.mod says which version)"
+(cd "$repo/os/updater" && CGO_ENABLED=0 GOOS=linux GOARCH="$([ "$arch" = arm64 ] && echo arm64 || echo amd64)" \
+  go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$work/amplipi-updater" ./cmd/amplipi-updater) || die "compiling the updater failed"
 [ -z "$extra_keys" ] || cp "$extra_keys"/*.pub "$work/extra-keys/"
 
 lxc_config() {

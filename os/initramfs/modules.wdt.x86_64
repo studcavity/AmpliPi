@@ -1,0 +1,3 @@
+# Watchdog drivers for trial boots, in order of preference (trial.sh stops at the first that gives /dev/watchdog).
+iTCO_wdt
+softdog

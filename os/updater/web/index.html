@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AmpliPi host updater</title>
+<style>
+body{font-family:sans-serif;max-width:46rem;margin:1rem auto;padding:0 1rem;background:#111;color:#eee}
+section{border:1px solid #444;border-radius:6px;padding:.6rem 1rem;margin:1rem 0} h2{font-size:1.1rem;margin:.2rem 0}
+button,input,select,textarea{font:inherit;margin:.2rem 0} pre{white-space:pre-wrap;word-break:break-all;background:#222;padding:.5rem}
+#msg{min-height:1.5rem;color:#fc6}
+</style></head><body>
+<h1>AmpliPi host updater</h1>
+<p id="msg"></p>
+<section id="login" hidden>
+  <h2>Sign in</h2>
+  <p>This browser has no key yet. Enter the system password to enroll it (the password is sent once, then never again; later
+  requests are signed with a key kept in this browser).</p>
+  <input id="name" placeholder="name for this browser" value="browser">
+  <input id="pw" type="password" placeholder="system password" autocomplete="current-password">
+  <button id="do-login">Sign in</button>
+</section>
+<main id="main" hidden>
+  <section><h2>Status</h2><pre id="status">...</pre>
+    <button id="check">Check for updates</button>
+    <input id="ver" placeholder="version, e.g. 0.4.14"><button id="apply">Install this version</button>
+    <button id="rollback">Roll back (keep data)</button><button id="rollback-restore">Roll back and restore the old config</button>
+  </section>
+  <section><h2>Settings</h2><textarea id="settings" rows="10" style="width:100%"></textarea><button id="save-settings">Save</button></section>
+  <section><h2>System password</h2>
+    <input id="cur" type="password" placeholder="current"><input id="new" type="password" placeholder="new (at least 8 characters)">
+    <button id="chpw">Change</button></section>
+  <section><h2>SSH keys (port 22 reaches the container)</h2><textarea id="ssh" rows="5" style="width:100%"></textarea><button id="save-ssh">Save</button></section>
+  <section><h2>Enrolled keys</h2><pre id="keys"></pre>
+    <input id="rmkey" placeholder="key id"><button id="rm">Remove</button></section>
+</main>
+<script type="module" src="/static/app.js"></script>
+</body></html>

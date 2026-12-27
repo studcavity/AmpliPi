@@ -93,6 +93,7 @@ echo "$committed" > /run/amplipi/committed
 trial=0; [ "$slot" = "$committed" ] || trial=1
 echo "$trial" > /run/amplipi/trial
 echo "$slot" > /run/amplipi/slot
+echo "$disk" > /run/amplipi/disk  # the updater installs into this disk (kernel name, e.g. vda or mmcblk0)
 log "committed $committed, trial $trial"
 if [ "$trial" = 1 ] && [ -f /lib/amplipi/trial.sh ]; then . /lib/amplipi/trial.sh; fi
 umount /run/boot

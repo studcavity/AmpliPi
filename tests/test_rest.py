@@ -2050,3 +2050,114 @@ def test_lms_mode_needs_lms(client, monkeypatch):
   import amplipi.app as app_mod
   monkeypatch.setattr(app_mod, 'lms_installed', lambda: False)
   assert client.post('/api/lms_mode').status_code == 409
+
+
+# ---- reboot, shutdown and restart go to the host updater when there is one ----
+
+def _updater_fixture(monkeypatch, tmp_path, status=200):
+  """ A fake host updater on localhost that verifies the app's signatures with the same libraries; returns (server, requests seen) """
+  import base64
+  import http.server
+  import datetime
+  import requests as rq
+  from cryptography.hazmat.primitives.asymmetric import mldsa
+  from http_message_signatures import HTTPMessageVerifier, MappingKeyResolver, algorithms, ContentDigest
+
+  seed = bytes(range(100, 132))
+  public = mldsa.MLDSA87PrivateKey.from_seed_bytes(seed).public_key()
+  seen: list = []
+
+  class Sha512(ContentDigest):
+    algorithm = 'sha-512'
+
+  class Verifier(HTTPMessageVerifier):
+    content_digest_class = Sha512
+
+  class Handler(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):  # pylint: disable=invalid-name
+      body = self.rfile.read(int(self.headers.get('Content-Length', 0) or 0))
+      req = rq.Request(self.command, f'http://{self.headers["Host"]}{self.path}', headers=dict(self.headers), data=body).prepare()
+      try:
+        Verifier(signature_algorithm=algorithms.ML_DSA_87, key_resolver=MappingKeyResolver(public_keys={'container': public}, private_keys={})).verify(
+          req, max_age=datetime.timedelta(minutes=5), expect_tag='amplipi', require_components=('@method', '@target-uri', 'content-digest'), body=body)
+        ok = self.headers['Content-Digest'].startswith('sha-512=') and 'nonce="' in self.headers['Signature-Input']
+      except Exception as e:  # pylint: disable=broad-except
+        ok = False
+        seen.append(('invalid', repr(e)))
+      if ok:
+        seen.append((self.command, self.path))
+      self.send_response(status if ok else 401)
+      self.end_headers()
+
+    def log_message(self, *args):  # keep the test output clean
+      pass
+
+  server = http.server.HTTPServer(('127.0.0.1', 0), Handler)
+  threading.Thread(target=server.serve_forever, daemon=True).start()
+  host_json = tmp_path / 'host.json'
+  host_json.write_text(json.dumps({'updater_url': f'http://127.0.0.1:{server.server_port}'}), encoding='utf-8')
+  monkeypatch.setattr(amplipi.utils, 'HOST_JSON', str(host_json))
+  monkeypatch.setenv('AMPLIPI_HOST_KEY', base64.b64encode(seed).decode())
+  return server, seen, base64.b64encode(seed).decode()
+
+
+def _forbid_local_power(monkeypatch):
+  """ Record the local fallback commands instead of running them """
+  ran: list = []
+  monkeypatch.setattr(amplipi.app, 'Popen', lambda cmd, *a, **k: ran.append(cmd))
+  return ran
+
+
+def test_reboot_shutdown_restart_call_the_host_updater_signed(client, monkeypatch, tmp_path, caplog):
+  """ A valid signature over method, target URI and a SHA-512 digest; the local systemctl is not used; the seed never leaks """
+  server, seen, seed = _updater_fixture(monkeypatch, tmp_path)
+  ran = _forbid_local_power(monkeypatch)
+  try:
+    with caplog.at_level('DEBUG'):
+      responses = [client.post(p) for p in ('/api/reboot', '/api/shutdown', '/api/restart')]
+  finally:
+    server.shutdown()
+  assert [r.status_code for r in responses] == [200, 200, 200], [r.text for r in responses]
+  assert seen == [('POST', '/api/host/reboot'), ('POST', '/api/host/poweroff'), ('POST', '/api/container/restart')]
+  assert not ran
+  assert all(seed not in r.text for r in responses) and seed not in caplog.text
+
+
+def test_reboot_shutdown_restart_without_the_updater_act_locally(client, monkeypatch, tmp_path):
+  """ No key (or no host.json): behave as before """
+  ran = _forbid_local_power(monkeypatch)
+  monkeypatch.delenv('AMPLIPI_HOST_KEY', raising=False)
+  monkeypatch.setattr(amplipi.utils, 'HOST_JSON', str(tmp_path / 'missing.json'))
+  assert [client.post(p).status_code for p in ('/api/reboot', '/api/shutdown', '/api/restart')] == [200, 200, 200]
+  assert ran == ['sleep 1 && sudo systemctl reboot', 'sleep 1 && sudo systemctl poweroff', 'sleep 1 && sudo systemctl reboot']
+  # a key without a URL, and a URL without a key, are not enough
+  monkeypatch.setenv('AMPLIPI_HOST_KEY', 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=')
+  assert not amplipi.host_updater.available()
+
+
+def test_updater_refusal_is_a_502_not_a_local_action(client, monkeypatch, tmp_path):
+  """ If the host updater does not accept the request the app must not pretend the host rebooted """
+  server, _, seed = _updater_fixture(monkeypatch, tmp_path)
+  ran = _forbid_local_power(monkeypatch)
+  # a different key than the fake updater knows: its answer is 401
+  monkeypatch.setenv('AMPLIPI_HOST_KEY', 'ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=')
+  try:
+    r = client.post('/api/reboot')
+  finally:
+    server.shutdown()
+  assert r.status_code == 502 and 'answered 401' in r.text and not ran
+  assert 'ICEiIyQl' not in r.text
+  # an unreachable updater is a 502 too
+  r = client.post('/api/shutdown')
+  assert r.status_code == 502 and not ran
+
+
+def test_bad_host_key_is_ignored_and_never_logged(client, monkeypatch, tmp_path, caplog):
+  """ A malformed seed gives the local behaviour and an error log without the value """
+  ran = _forbid_local_power(monkeypatch)
+  host_json = tmp_path / 'host.json'
+  host_json.write_text('{"updater_url": "http://127.0.0.1:1"}', encoding='utf-8')
+  monkeypatch.setattr(amplipi.utils, 'HOST_JSON', str(host_json))
+  monkeypatch.setenv('AMPLIPI_HOST_KEY', 'not-a-seed-SECRET')
+  assert client.post('/api/reboot').status_code == 200
+  assert ran == ['sleep 1 && sudo systemctl reboot'] and 'SECRET' not in caplog.text

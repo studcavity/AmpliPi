@@ -57,6 +57,13 @@ if [ -n "$extra_keys" ]; then
   [ -d "$extra_keys" ] || die "--extra-keys $extra_keys is not a directory"
   extra_keys="$(cd "$extra_keys" && pwd)"
 fi
+# The OS_BUILD_TEST_* aids (a broken updater, a trial that hangs, LXC without a user namespace) are for os/tests/ab-qemu only. They
+# never go into a release: refuse unless the image also trusts a throwaway --extra-keys key (a release never does, so its updates
+# could not be signed by the release key anyway) and the checkout is not exactly at an os/* release tag.
+if [ "${OS_BUILD_TEST_BAD_UPDATER:-0}" = 1 ] || [ "${OS_BUILD_TEST_TRIAL_HANG:-0}" = 1 ] || [ "${OS_BUILD_TEST_PRIVILEGED_LXC:-0}" = 1 ]; then
+  [ -n "$extra_keys" ] || die "OS_BUILD_TEST_* aids make a test image: they need --extra-keys and are refused for a release build (version $version)"
+  ! git -C "$repo" describe --exact-match --match 'os/*' HEAD >/dev/null 2>&1 || die "OS_BUILD_TEST_* aids are set on a checkout at an os/* release tag"
+fi
 git_commit="$(git -C "$repo" rev-parse HEAD 2>/dev/null || echo unknown)"
 build_time="${SOURCE_DATE_EPOCH:-$(date +%s)}"
 
@@ -115,6 +122,11 @@ cat /etc/resolv.conf > "$work/builder/etc/resolv.conf"  # the builder shares thi
 mkdir -p "$work/src/os" "$work/out" "$work/extra-keys"
 tar -C "$repo" --owner=0 --group=0 --numeric-owner -cf - os config | tar -C "$work/src" -xf -
 rm -rf "$work/src/os/updater"
+command -v go >/dev/null || die "go is needed to compile the updater (go.mod says which version)"
+(cd "$repo/os/updater" && CGO_ENABLED=0 GOOS=linux GOARCH="$([ "$arch" = arm64 ] && echo arm64 || echo amd64)" \
+  go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$work/amplipi-updater" ./cmd/amplipi-updater &&
+  CGO_ENABLED=0 GOOS=linux GOARCH="$([ "$arch" = arm64 ] && echo arm64 || echo amd64)" \
+  go build -trimpath -ldflags "-s -w" -o "$work/amplipi-wdarm" ./cmd/amplipi-wdarm) || die "compiling the updater failed"
 [ -z "$extra_keys" ] || cp "$extra_keys"/*.pub "$work/extra-keys/"
 
 lxc_config() {
@@ -152,7 +164,12 @@ pkg_files=(/work/src/os/packages/build)
 in_container sh -c 'apk add --no-cache $(grep -hv -e "^#" -e "^$" "$@")' sh "${pkg_files[@]}" || die "installing the build tools failed"
 
 say "3/4 assemble the root filesystem, slot and image (as root in the builder)"
-in_container bash /work/src/os/assemble --arch "$arch" --alpine "$alpine" --version "$version" --git-commit "$git_commit" --build-time "$build_time"
+# test aids for os/tests/ab-qemu (a broken updater, a trial that hangs in the initramfs); never set for a release
+test_args=()
+[ "${OS_BUILD_TEST_BAD_UPDATER:-0}" != 1 ] || test_args+=(--test-bad-updater)
+[ "${OS_BUILD_TEST_TRIAL_HANG:-0}" != 1 ] || test_args+=(--test-trial-hang)
+[ "${OS_BUILD_TEST_PRIVILEGED_LXC:-0}" != 1 ] || test_args+=(--test-privileged-lxc)
+in_container bash /work/src/os/assemble --arch "$arch" --alpine "$alpine" --version "$version" --git-commit "$git_commit" --build-time "$build_time" "${test_args[@]}"
 lxc-stop -P "$lxcpath" -n builder -k
 
 say "4/4 collect outputs"

@@ -26,15 +26,16 @@ jobs:
     name: Build the ${{ matrix.arch }} container image
     needs: bins
     # the bins job is skipped when the release workflow passes its tarball
-    if: ${{ !cancelled() && (needs.bins.result == 'success' || needs.bins.result == 'skipped') }}
-    runs-on: ${{ matrix.runner }}
+    # TEMPORARY: no arm64 runner yet, so the arm64 leg is off; remove the arch test when one is registered
+    if: ${{ !cancelled() && matrix.arch != 'arm64' && (needs.bins.result == 'success' || needs.bins.result == 'skipped') }}
+    runs-on: ${{ fromJSON(matrix.runner) }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-        - {arch: amd64, runner: ubuntu-latest, bins: x64}
-        - {arch: arm64, runner: ubuntu-24.04-arm, bins: arm64}
+        - {arch: amd64, runner: '"amplipi"', bins: x64}
+        - {arch: arm64, runner: '["amplipi", "ARM64"]', bins: arm64}
     steps:
     # a PR builds amd64 only (a conditional step list rather than a conditional matrix: a skipped job is not a failed one)
     - name: Skip arm64 on pull requests

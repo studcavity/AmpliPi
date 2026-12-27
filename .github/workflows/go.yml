@@ -9,7 +9,7 @@ permissions:
 jobs:
   test:
     name: Vet and test the Go module
-    runs-on: ubuntu-latest # OpenSSL 3.5+ here also runs the signing interop test
+    runs-on: amplipi # OpenSSL 3.5+ here also runs the signing interop test
     defaults:
       run:
         working-directory: os/updater

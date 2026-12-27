@@ -9,7 +9,7 @@ on:
 jobs:
   backend:
     name: Run Cypress against the mock-controller backend
-    runs-on: ubuntu-26.04
+    runs-on: amplipi
     steps:
       - uses: actions/checkout@v4
       - name: cache pip downloads and built wheels
